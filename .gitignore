@@ -1,0 +1,51 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# 환경변수 / 시크릿
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# 의존성
+node_modules/
+.pnp/
+.pnp.js
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+dist/
+*.egg-info/
+
+# 빌드 출력
+build/
+out/
+.next/
+.nuxt/
+
+# 에디터 / IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Claude Code 로컬 설정 (스킬은 포함)
+.claude/*
+!.claude/skills/
+!.claude/skills/**
+
+# 로그
+*.log
+npm-debug.log*
+
+# 실험용 다운로드 폰트 (서드파티, 재다운로드 가능 — experiments/composition-level/decompose_recompose.py 등의
+# curl 다운로드 커맨드로 복원. 라이선스는 각 폰트 원본 배포처(눈누/구글폰츠) 기준, 저장소에는 커밋하지 않음)
+experiments/composition-level/fonts/*.ttf
+experiments/composition-level/fonts/*.otf
