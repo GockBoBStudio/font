@@ -13,7 +13,7 @@ fixtures/jamo          Python 오라클(scripts/build_sample_list.py)로 만든 
 fixtures/ink           합성 획 명령 (실제 손글씨 아님)
 apps/ios               XcodeGen + UIKit 호스트, PencilKit 작성 화면
 apps/ios/CaptureKit    작성 화면의 UI 없는 로직(획 변환·역할 상태·저장 큐) + Rust 바인딩. macOS에서 swift test
-apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity
+apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity. 작성 로직(capture/)은 iOS CaptureKit을 옮긴 것이며 호스트 JVM에서 테스트
 apps/shared_ui         Flutter 관문 대기 (미연결)
 benchmarks/ink         실기기 입력 지연 기록 템플릿
 ```
@@ -40,8 +40,10 @@ scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Genera
 (cd apps/ios && xcodegen)                       # → Songeulkkol.xcodeproj
 
 scripts/build_android_core.sh [--release]       # → apps/android/app/src/generated/
-(cd apps/android && ./gradlew assembleDebug)
+(cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # JVM 테스트는 호스트 target/debug/libmobile_bridge를 JNA로 부른다
 ```
+
+Android 에뮬레이터 스모크: debug 빌드는 손가락·마우스 입력도 받으므로 `adb shell input motionevent DOWN/MOVE/UP`으로 획을 넣어 저장·생성·미리보기·재실행 복원을 확인할 수 있다. 성능 판정에는 쓰지 않는다.
 
 iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 ID>`를 적고 Xcode에서 한다.
 
@@ -90,6 +92,12 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 폰트 이름 | PostScript 이름은 가족 이름의 ASCII 영숫자. 한글 등 버려지는 글자가 있으면 원래 이름의 FNV 해시를 붙임(ASCII가 하나도 없으면 `Font` + 해시). 버전 문자열은 `ttf::version_string` = `Version 0.001;r{리비전}`이며 고유 ID(name ID 3)에도 들어감 | 설치 시 PostScript 이름 충돌 방지, 다시 만든 폰트를 OS가 구분 | 잠정. Mac 설치로 확인 |
 | 앱의 생성 경로 | `SaveQueue.generate`: 저장 큐에서 대기 명령을 모두 커밋한 뒤, 별도 직렬 생성 큐에서 `StoreHandle.generate`를 부르고 반환 바이트를 `GeneratedFont`로 돌려준다. 만들기 버튼은 펜 접촉·복원 중에 막고, 생성하는 동안에는 캔버스 입력도 막는다(생성 중 커밋되면 결과가 버려지므로). 소요 시간은 `OSSignposter`(`app.songeulkkol`/`generation`) 구간 | 저장소는 한 번만 열고, 커밋되지 않은 획이 빠진 폰트를 만들지 않으며, 생성 중에도 저장이 막히지 않게 | 확정 |
 | 내보내기 | 바이트를 임시 디렉터리에 `{가족 이름}-r{리비전}.ttf`로 써서 `UIActivityViewController`로 공유하고, 미리보기를 닫을 때 지운다(새로 쓸 때 이전 복사본도 비운다). iOS 시스템 등록은 하지 않음 | 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않음. Fonts entitlement는 5단계 | 확정 |
+| Android 작성 경로 | `InProgressStrokesView`에 펜 다운 때 문맥(표본·역할·칸)을 고정하고 `startStroke`/`addToStroke`/`finishStroke`, 취소(`ACTION_CANCEL`·`FLAG_CANCELED`)는 `cancelStroke`로 버린다. 확정 콜백(`onStrokesFinished`)에서 `Stroke.inputs`를 공통 획으로 변환해 저장 큐에 넣고 배경 뷰(`CanvasStrokeRenderer`)로 옮긴다. 확정을 기다리는 획이 있는 동안 역할 전환·만들기를 막는다 | iOS와 같은 계약·세션 규칙. 확정 콜백이 늦게 와도 펜 다운 때 문맥으로 저장 | 확정 |
+| Android 입력 도구 | release 빌드는 스타일러스만, debug 빌드는 손가락·마우스도 받는다 | 측정은 펜으로, 에뮬레이터 스모크는 마우스로 | 잠정 |
+| Android 필압·각도 | 배치의 `hasPressure`/`hasTilt`/`hasOrientation`이 거짓이면 `None`. Ink `orientationRadians`를 계약의 `azimuth_rad`에 그대로 넣는다 | 미지원을 0으로 위조하지 않음. 방향 기준축이 PencilKit azimuth와 같은지는 미확인 | 잠정. S펜 실측으로 확인 |
+| Android 네이티브 원본 | `androidx.ink:ink-storage`의 `StrokeInputBatch.encode`(획 하나의 입력 배치). 복원은 decode 후 저장 당시 칸 → 현재 칸 행렬로 그린다. 원본이 없거나 읽지 못하면 공통 획으로 재구성 | 원본 직렬화는 저장 스레드에서 하고, 실패해도 공통 획 커밋은 유지 | 확정 |
+| Android 내보내기 | 내보낼 때마다 `cacheDir/export/{시각}/{가족 이름}-r{리비전}.ttf`에 새로 써서(하루 지난 복사본만 정리, 받는 앱이 늦게 읽어도 남아 있게) `FileProvider`로 `ACTION_SEND`(`font/ttf`). 미리보기는 `cacheDir/preview/` 복사본으로 `Typeface.Builder`. 생성 결과는 Intent 대신 `SongeulkkolApp.preview`로 넘긴다 | Intent 크기 한도. 프로세스 재시작 시 미리보기는 닫힘 | 확정 |
+| Android JVM 테스트 | `app/src/test`에서 호스트용 `libmobile_bridge`를 `jna.library.path`로 로드해 세션·변환·저장 큐·생성을 실제 Rust 저장소로 검사한다. Ink 객체 변환(`InkStrokes`)은 네이티브라 제외 | iOS CaptureKit `swift test`와 같은 방식 | 확정 |
 | Rust 서식 | `rustfmt.toml` 한 줄 120자 | 기존 코드 밀도 유지 | 확정 |
 | 생성물 버전 관리 | Rust `target/`, 생성 바인딩·jniLibs, xcframework, xcodeproj, Info.plist 제외 | 스크립트·XcodeGen으로 재생성 가능 | 확정 |
 

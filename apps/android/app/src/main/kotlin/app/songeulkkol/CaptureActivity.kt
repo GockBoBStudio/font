@@ -1,33 +1,439 @@
 package app.songeulkkol
 
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Trace
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
+import androidx.ink.strokes.Stroke
+import app.songeulkkol.capture.CaptureSessionException
+import app.songeulkkol.capture.InkStrokes
+import app.songeulkkol.capture.RoleGuide
+import app.songeulkkol.capture.SaveQueue
+import app.songeulkkol.capture.SaveQueueException
+import app.songeulkkol.capture.StrokeContext
+import app.songeulkkol.capture.StrokeConverter
+import uniffi.ink_contract.Role
+import uniffi.mobile_bridge.BridgeException
 
 /**
- * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다.
+ * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다(iOS `CaptureViewController`와 같은 흐름).
  *
- * 1단계에서 구현할 것:
- * - 펜 다운 시 표본 ID·역할·좌표 변환 고정, 확정 획만 [ink_contract.Stroke]로 변환
- * - 예측 샘플 제외, 취소 이벤트의 획 폐기
- * - 확정 획을 직렬 저장 큐로 넘겨 StoreHandle.apply 호출 (입력 콜백에서 동기 I/O 금지)
+ * 입력 경로에서는 Ink 호출과 문맥 고정만 한다. 확정 획의 변환·저장 큐 넣기는 Ink의 완료 콜백에서, 저장·원본 직렬화는
+ * `SaveQueue`의 저장 스레드에서 처리한다. 표본에 들어갈 때 저장된 획을 다시 그리며, 그동안 입력을 막는다.
  */
-class CaptureActivity : ComponentActivity() {
+class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
+    private companion object {
+        const val TOOL_WIDTH_DP = 6f
+        const val FONT_FAMILY = "손글꼴 프로토타입"
+        val roleColors = mapOf(Role.L to Color.rgb(0, 122, 255), Role.V to Color.rgb(255, 59, 48), Role.T to Color.rgb(52, 199, 89))
+        val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
+    }
+
+    private val project get() = (application as SongeulkkolApp).project
+    private val session get() = project.session
+    private val saveQueue get() = project.saveQueue
+
+    private lateinit var canvasView: CaptureCanvasView
+    private lateinit var inkView: InProgressStrokesView
+    private lateinit var prompt: TextView
+    private lateinit var saveStatus: TextView
+    private val roleButtons = mutableListOf<Button>()
+    private lateinit var generateButton: Button
+
+    private val toolWidthPx by lazy { TOOL_WIDTH_DP * resources.displayMetrics.density }
+    /** 역할별 브러시. 불변이라 펜 다운·복원마다 새로 만들지 않는다. */
+    private val brushes by lazy { roleColors.mapValues { (_, color) -> InkStrokes.brush(color, toolWidthPx) } }
+
+    /** 디버그 빌드만 손가락·마우스 입력을 받는다(에뮬레이터 확인용). 측정용 release 빌드는 펜만 받는다. */
+    private val acceptsFinger by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+
+    /** 펜 다운 때 고정한 문맥. Ink가 확정 획을 넘길 때까지 유지한다. */
+    private val inFlight = mutableMapOf<InProgressStrokeId, StrokeContext>()
+    private var currentStroke: InProgressStrokeId? = null
+    private var currentPointer = MotionEvent.INVALID_POINTER_ID
+    private var inputEnabled = false
+    private var isGenerating = false
+    private var needsRedraw = false
+    /** 마지막 복원 요청 번호. 결과가 오면 이 번호와 같을 때만 반영한다. */
+    private var redrawGeneration = 0
+    /** 세션 복원 전에는 칸 크기가 바뀌어도 다시 그리지 않는다(입력이 복원 전에 열리지 않게). */
+    private var isRestored = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val ink = InProgressStrokesView(this)
-        val hint = TextView(this).apply {
-            text = "작성 화면 골격 — 입력 처리는 1단계에서 구현"
+        title = "작성"
+
+        prompt = TextView(this).apply {
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
+        saveStatus = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.GRAY)
+        }
+        canvasView = CaptureCanvasView(this).apply { onCellChanged = { if (isRestored) requestRedraw() } }
+        inkView = InProgressStrokesView(this).apply {
+            addFinishedStrokesListener(this@CaptureActivity)
+            setOnTouchListener(::onTouch)
+        }
+
+        fun button(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
+            setOnClickListener { action() }
+        }
+        fun row(vararg buttons: Button) = LinearLayout(this).apply {
+            for (b in buttons) addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        roleButtons += listOf(
+            button("이전 자모") { previousRole() },
+            button("되돌리기") { undo() },
+            button("역할 다시 쓰기") { rewrite() },
+            button("다음 자모") { nextRole(force = false) },
+            button("다음 글자") { nextSample(force = false) },
+        )
+        generateButton = button("만들기") { generate() }
+
         setContentView(
-            FrameLayout(this).apply {
-                addView(ink)
-                addView(hint)
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                padForSystemBars(extra = 16)
+                addView(prompt)
+                addView(saveStatus)
+                // 캔버스는 칸보다 넓다. 칸 밖으로 나간 획도 자르지 않고 기록한다.
+                addView(
+                    FrameLayout(this@CaptureActivity).apply {
+                        addView(canvasView)
+                        addView(inkView)
+                    },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+                )
+                addView(row(roleButtons[0], roleButtons[1], roleButtons[2]))
+                addView(row(roleButtons[3], roleButtons[4], generateButton))
             },
         )
+        saveQueue.onStatus = ::show
+        onBackPressedDispatcher.addCallback(this, deferBack)
+        refresh()
+        restore()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        saveQueue.flush()
+    }
+
+    override fun onDestroy() {
+        // 세션은 화면보다 오래 산다. 이 화면에서 시작한 획 상태를 끝내야 다시 열었을 때 버튼이 막혀 있지 않다.
+        session.endStroke()
+        saveQueue.onStatus = null
+        inkView.removeFinishedStrokesListener(this)
+        super.onDestroy()
+    }
+
+    /**
+     * 펜을 뗀 획은 Ink의 확정 콜백이 와야 저장된다. 그 전에 화면을 닫으면 획을 잃으므로, 뒤로 가기는 진행 중 획을
+     * 버리고 확정 대기 획이 들어올 때까지(최대 1초) 닫기를 미룬다.
+     */
+    private val deferBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            // 기다리는 동안 다시 눌러도 바로 닫지 않는다.
+            if (finishWhenSettled) return
+            currentStroke?.let {
+                currentStroke = null
+                inkView.cancelStroke(it)
+                inFlight.remove(it)
+            }
+            if (inFlight.isEmpty()) {
+                isEnabled = false
+                return finish()
+            }
+            finishWhenSettled = true
+            inkView.postDelayed({ if (!isFinishing) finish() }, 1000)
+        }
+    }
+    private var finishWhenSettled = false
+
+    /** 세션을 복원한 뒤 현재 표본을 다시 그린다. 그동안 입력을 막는다. */
+    private fun restore() {
+        setInputEnabled(false)
+        project.restoreIfNeeded { result ->
+            if (isDestroyed) return@restoreIfNeeded
+            if (result.isFailure) {
+                AlertDialog.Builder(this)
+                    .setMessage("저장소를 열지 못했습니다.")
+                    .setPositiveButton("다시 시도") { _, _ -> restore() }
+                    .setCancelable(false)
+                    .show()
+                return@restoreIfNeeded
+            }
+            isRestored = true
+            refresh()
+            requestRedraw()
+        }
+    }
+
+    /** 칸 크기가 정해진 뒤 현재 표본을 다시 그린다. 그때까지 입력을 막는다. */
+    private fun requestRedraw() {
+        setInputEnabled(false)
+        needsRedraw = true
+        canvasView.post {
+            if (needsRedraw && !canvasView.cellRect.isEmpty && !isDestroyed) {
+                needsRedraw = false
+                redrawCurrentSample()
+            }
+        }
+    }
+
+    // 입력
+
+    private fun onTouch(view: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            // 손바닥이 먼저 닿아도 제스처를 놓지 않는다. 뒤이어 닿는 펜은 POINTER_DOWN으로 온다.
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (currentStroke == null && inputEnabled && accepts(event.getToolType(event.actionIndex))) {
+                    begin(view, event, event.getPointerId(event.actionIndex))
+                }
+            }
+            MotionEvent.ACTION_MOVE -> currentStroke?.let { inkView.addToStroke(event, currentPointer, it) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> currentStroke?.let {
+                if (event.getPointerId(event.actionIndex) != currentPointer) return true
+                // 손바닥 등으로 시스템이 취소한 포인터는 FLAG_CANCELED로 온다(API 33+).
+                if (event.flags and MotionEvent.FLAG_CANCELED != 0) {
+                    cancel(it, event)
+                } else {
+                    currentStroke = null
+                    inkView.finishStroke(event, currentPointer, it)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> currentStroke?.let { cancel(it, event) }
+        }
+        return true
+    }
+
+    private fun accepts(tool: Int) =
+        tool == MotionEvent.TOOL_TYPE_STYLUS || (acceptsFinger && tool != MotionEvent.TOOL_TYPE_ERASER)
+
+    /** 펜 다운. 역할·표본·칸을 고정하고 Ink 획을 시작한다. */
+    private fun begin(view: View, event: MotionEvent, pointerId: Int) {
+        // 입력 이벤트를 프레임 단위로 묶지 않고 바로 받는다(Ink 권장).
+        view.requestUnbufferedDispatch(event)
+        val context = session.beginStroke(canvasView.cellRect, toolWidthPx.toDouble())
+        currentPointer = pointerId
+        val id = inkView.startStroke(event, pointerId, brushes.getValue(context.role))
+        inFlight[id] = context
+        currentStroke = id
+        deferBack.isEnabled = true
+        setRoleButtonsEnabled(false)
+    }
+
+    /** 취소된 획은 확정되지 않으므로 저장하지 않는다. 고정했던 문맥도 버린다. */
+    private fun cancel(id: InProgressStrokeId, event: MotionEvent) {
+        currentStroke = null
+        inkView.cancelStroke(id, event)
+        inFlight.remove(id)
+        endStrokeIfIdle()
+    }
+
+    /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
+    override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+        for ((id, stroke) in strokes) {
+            val context = inFlight.remove(id) ?: continue
+            val command = session.commit(context) { strokeId, order ->
+                StrokeConverter.convert(InkStrokes.points(stroke.inputs), context, strokeId, order)
+            }
+            // 표본이 바뀌기 전에 확정됐으므로 현재 표본의 획이다(획 중에는 표본 전환이 막혀 있다).
+            canvasView.add(command.stroke.strokeId, stroke)
+            val inputs = stroke.inputs
+            saveQueue.enqueue(command) { InkStrokes.nativeOriginal(inputs) }
+        }
+        inkView.removeFinishedStrokes(strokes.keys)
+        endStrokeIfIdle()
+    }
+
+    /** 확정을 기다리는 획이 없을 때만 획 상태를 끝낸다. 빠르게 이어 쓴 획의 문맥을 앞 획의 완료가 지우지 않게 한다. */
+    private fun endStrokeIfIdle() {
+        if (inFlight.isNotEmpty() || currentStroke != null) return
+        session.endStroke()
+        deferBack.isEnabled = false
+        if (finishWhenSettled) return finish()
+        setRoleButtonsEnabled(inputEnabled)
+    }
+
+    // 동작
+
+    private fun undo() {
+        val command = runCatching { session.undoLast() }.getOrNull() ?: return
+        canvasView.remove(listOf(command.strokeId))
+        saveQueue.enqueue(command)
+    }
+
+    private fun rewrite() {
+        val (command, removed) = runCatching { session.rewriteRole() }.getOrNull() ?: return
+        canvasView.remove(removed)
+        saveQueue.enqueue(command)
+    }
+
+    private fun nextRole(force: Boolean) {
+        try {
+            session.nextRole(force)
+            refresh()
+        } catch (e: CaptureSessionException.RoleEmpty) {
+            confirm("${roleNames[e.role]}을 쓰지 않았습니다. 넘어갈까요?") { nextRole(force = true) }
+        } catch (_: CaptureSessionException) {
+        }
+    }
+
+    private fun previousRole() {
+        runCatching { session.previousRole() }
+        refresh()
+    }
+
+    private fun nextSample(force: Boolean) {
+        try {
+            session.nextSample(force)
+            redrawGeneration++
+            refresh()
+            requestRedraw()
+        } catch (e: CaptureSessionException.RoleEmpty) {
+            confirm("${roleNames[e.role]}이 비어 있습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
+        } catch (_: CaptureSessionException.NoMoreSamples) {
+            prompt.text = "프로토타입 7자를 모두 작성했습니다"
+        } catch (_: CaptureSessionException) {
+        }
+    }
+
+    /**
+     * 현재 표본의 저장된 획을 다시 그린다. 저장 대기 작업을 먼저 처리하므로 방금 쓴 획도 포함된다.
+     * 원본 디코딩은 저장 스레드에서 끝내고 메인 스레드에는 완성된 획만 넘긴다.
+     */
+    private fun redrawCurrentSample() {
+        val sample = session.currentSample
+        // 앞선 복원 요청의 결과·재시도는 버린다. 칸 크기가 바뀌어 다시 그리면 옛 결과가 새 결과 위에 겹치기 때문이다.
+        val generation = ++redrawGeneration
+        canvasView.clear()
+        // 아직 쓴 획이 없는 표본은 저장소를 읽을 필요가 없다.
+        if (sample.roles.all { session.strokeIds(it).isEmpty() }) return setInputEnabled(true)
+        setInputEnabled(false)
+        val cell = canvasView.cellRect
+        val brushes = brushes
+        saveQueue.loadSample(sample.sampleId, transform = { saved ->
+            saved.mapNotNull { InkStrokes.restore(it, cell, brushes.getValue(it.stroke.role)) }
+        }) { result ->
+            if (isDestroyed || generation != redrawGeneration) return@loadSample
+            result
+                .onSuccess { restored ->
+                    for (r in restored) canvasView.add(r.strokeId, r.stroke, r.transform)
+                    setInputEnabled(true)
+                }
+                .onFailure {
+                    // 저장되지 않은 획이 있거나 저장소를 읽지 못했다. 빈 캔버스에 입력을 받지 않고 잠시 후 다시 그린다.
+                    prompt.text = "저장을 기다리는 중…"
+                    canvasView.postDelayed({
+                        if (!isDestroyed && generation == redrawGeneration) {
+                            refresh()
+                            requestRedraw()
+                        }
+                    }, 1000)
+                }
+        }
+    }
+
+    // 표시
+
+    private fun refresh() {
+        val sample = session.currentSample
+        val role = session.currentRole
+        prompt.text = "${session.sampleIndex + 1}/${session.samples.size}  ${sample.character} — ${roleNames[role]} ${sample.jamo[role].orEmpty()}"
+        prompt.setTextColor(roleColors.getValue(role))
+        canvasView.guide = RoleGuide.region(role, sample.layout)
+    }
+
+    private fun show(status: SaveQueue.Status) {
+        var text = "저장 r${status.revision}"
+        if (status.pending > 0) text += " · 대기 ${status.pending}"
+        status.lastError?.let { text += " · $it" }
+        saveStatus.text = text
+        saveStatus.setTextColor(if (status.lastError == null) Color.GRAY else Color.RED)
+    }
+
+    private fun setInputEnabled(enabled: Boolean) {
+        inputEnabled = enabled
+        setRoleButtonsEnabled(enabled && !session.isStrokeActive)
+    }
+
+    /** 펜이 닿아 있거나 복원 중이면 역할 버튼과 함께 만들기도 막는다(펜 접촉 중 생성 유예). */
+    private fun setRoleButtonsEnabled(enabled: Boolean) {
+        roleButtons.forEach { it.isEnabled = enabled }
+        generateButton.isEnabled = enabled && !isGenerating
+    }
+
+    // 생성
+
+    /**
+     * 대기 중인 획을 모두 저장한 뒤 그 리비전으로 폰트를 만들어 미리보기로 넘어간다.
+     * 생성 동안 입력을 막는다. 생성 중 획이 커밋되면 결과가 버려지기(`Superseded`) 때문이다.
+     */
+    private fun generate() {
+        isGenerating = true
+        setInputEnabled(false)
+        // 생성 소요 시간 계측(Perfetto). 글자 내용은 남기지 않는다.
+        val cookie = System.identityHashCode(this)
+        Trace.beginAsyncSection("generate", cookie)
+        saveQueue.generate(FONT_FAMILY) { result ->
+            Trace.endAsyncSection("generate", cookie)
+            isGenerating = false
+            if (isDestroyed) return@generate
+            setInputEnabled(true)
+            result
+                .onSuccess { font ->
+                    (application as SongeulkkolApp).preview = font
+                    startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_FAMILY, FONT_FAMILY))
+                }
+                .onFailure(::showGenerationError)
+        }
+    }
+
+    private fun showGenerationError(error: Throwable) {
+        val (message, retry) = when (error) {
+            is BridgeException.NothingToGenerate -> "아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요." to false
+            is BridgeException.Superseded -> "만드는 동안 작성 내용이 바뀌었어요. 다시 만들어 주세요." to true
+            // 생성 전에 대기열을 비우므로, 남아 있다면 저장이 실패하고 있다는 뜻이다.
+            is SaveQueueException.PendingCommands -> "저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요." to true
+            is BridgeException.Font -> "폰트를 만들지 못했어요. (${error.detail})" to true
+            is SaveQueueException.StoreUnavailable -> "저장소를 열지 못해 만들 수 없어요." to true
+            else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
+        }
+        val dialog = AlertDialog.Builder(this).setMessage(message)
+        if (retry) {
+            dialog.setNegativeButton("취소", null).setPositiveButton("다시 만들기") { _, _ -> generate() }
+        } else {
+            dialog.setPositiveButton("확인", null)
+        }
+        dialog.show()
+    }
+
+    private fun confirm(message: String, onConfirm: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setMessage(message)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("넘어가기") { _, _ -> onConfirm() }
+            .show()
     }
 }

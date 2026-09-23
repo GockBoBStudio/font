@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- 생성된 UniFFI 바인딩은 java.lang.ref.Cleaner(API 33)를 Class.forName으로 확인한 뒤에만 쓰고, 없으면 JNA 정리로 대체한다. -->
+    <issue id="NewApi">
+        <ignore path="src/generated/kotlin/uniffi/**" />
+    </issue>
+</lint>

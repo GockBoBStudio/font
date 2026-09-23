@@ -1,0 +1,264 @@
+package app.songeulkkol.capture
+
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import uniffi.ink_contract.Command
+import uniffi.ink_contract.Role
+import uniffi.ink_contract.Stroke
+import uniffi.mobile_bridge.BridgeException
+import uniffi.mobile_bridge.NoHandle
+import uniffi.mobile_bridge.SavedStroke
+import uniffi.mobile_bridge.StoreHandle
+
+/** 실제 Rust 저장소(호스트 라이브러리)까지 통과하는 통합 테스트. iOS `SaveQueueIntegrationTests`와 같은 시나리오. */
+class SaveQueueTest {
+    private val root: File = Files.createTempDirectory("savequeue").toFile()
+    private val queues = mutableListOf<SaveQueue>()
+
+    /** 콜백을 저장·생성 스레드에서 바로 부른다. */
+    private val immediate = Executor { it.run() }
+
+    @After
+    fun tearDown() {
+        queues.forEach { runCatching { it.close() } }
+        root.deleteRecursively()
+    }
+
+    private fun queue(openStore: ((String) -> StoreHandle)? = null) =
+        (if (openStore == null) SaveQueue(root, "prototype", "테스트", immediate) else SaveQueue(root, "prototype", "테스트", immediate, openStore))
+            .also { queues += it }
+
+    private fun <T> await(start: ((Result<T>) -> Unit) -> Unit): T {
+        val future = CompletableFuture<T>()
+        start { r -> r.fold(future::complete, future::completeExceptionally) }
+        return try {
+            future.get(10, TimeUnit.SECONDS)
+        } catch (e: ExecutionException) {
+            throw e.cause!!
+        }
+    }
+
+    private fun settledStatus(queue: SaveQueue): SaveQueue.Status? {
+        val latest = AtomicReference<SaveQueue.Status?>()
+        queue.onStatus = { latest.set(it) }
+        queue.waitUntilIdle()
+        return latest.get()
+    }
+
+    private fun active(queue: SaveQueue): List<Stroke> = await { queue.loadResumeState(it) }.active
+
+    private fun sample(queue: SaveQueue, sampleId: String): List<SavedStroke> = await { queue.loadSample(sampleId, { it }, it) }
+
+    /** 확정 콜백과 같은 경로: 세션이 명령을 만들고 원본 직렬화는 저장 스레드에 맡긴다. */
+    private fun CaptureSession.writeTo(queue: SaveQueue, vararg xy: Pair<Number, Number>) {
+        val stroke = write(*xy)
+        queue.enqueue(Command.CommitStroke(stroke)) { byteArrayOf(1, 2, 3) }
+    }
+
+    private fun CaptureSession.skipTo(character: String) {
+        while (currentSample.character != character) nextSample(force = true)
+    }
+
+    @Test
+    fun writesGakThenUndoAndRewriteAndSurvivesReopen() {
+        val session = CaptureSession().apply { skipTo("각") }
+        var queue = queue()
+        session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
+        session.nextRole()
+        session.writeTo(queue, 360 to 210, 360 to 420) // V
+        session.writeTo(queue, 360 to 300, 440 to 300)
+        session.nextRole()
+        session.writeTo(queue, 180 to 460, 420 to 460, 400 to 580) // T
+
+        var strokes = active(queue)
+        assertEquals(listOf(Role.L, Role.V, Role.V, Role.T), strokes.map { it.role })
+        assertEquals(listOf(0u, 1u, 2u, 3u), strokes.map { it.order })
+        assertTrue(strokes.all { it.syllable == 0xAC01u && it.layout.hasFinal })
+
+        // T 되돌리기, V 다시 쓰기
+        session.undoLast()?.let(queue::enqueue)
+        session.previousRole()
+        queue.enqueue(session.rewriteRole().first)
+        strokes = active(queue)
+        assertEquals(listOf(Role.L), strokes.map { it.role })
+
+        // 저장소를 닫았다 다시 열어도 리비전·획·원본이 이어진다.
+        queue.close()
+        queue = queue()
+        val status = settledStatus(queue)
+        assertEquals(6uL, status?.revision)
+        assertNull(status?.lastError)
+        val saved = sample(queue, "sample-AC01")
+        assertEquals(listOf(Role.L), saved.map { it.stroke.role })
+        assertArrayEquals(byteArrayOf(1, 2, 3), saved[0].nativeOriginal)
+    }
+
+    /** Ink에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 돌려준다. */
+    @Test
+    fun generatesFontFromCapturedStrokes() {
+        val session = CaptureSession().apply { skipTo("각") }
+        val queue = queue()
+        session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
+        session.nextRole()
+        session.writeTo(queue, 360 to 210, 360 to 420) // V
+        session.nextRole()
+        session.writeTo(queue, 180 to 460, 420 to 460, 400 to 580) // T
+
+        // 대기 명령을 먼저 커밋하므로 저장이 끝나기를 따로 기다리지 않는다.
+        val font = await { queue.generate("테스트", it) }
+        assertEquals(3uL, font.revision)
+        assertEquals("각", font.report.mapped)
+        assertTrue(font.report.writtenUnmapped.isEmpty())
+        // TrueType 시그니처(0x00010000)
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
+    @Test
+    fun generateWithoutWritingIsNothingToGenerate() {
+        val queue = queue()
+        assertThrows<BridgeException.NothingToGenerate> { await<GeneratedFont> { queue.generate("테스트", it) } }
+    }
+
+    @Test
+    fun generateFailsWhenStoreCannotOpen() {
+        val queue = queue(openStore = { throw BridgeException.Store("locked") })
+        assertThrows<SaveQueueException.StoreUnavailable> { await<GeneratedFont> { queue.generate("테스트", it) } }
+    }
+
+    /** 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다. */
+    @Test
+    fun restoredSessionContinuesWithoutOrderCollision() {
+        val queue = queue()
+        val first = CaptureSession()
+        first.writeTo(queue, 120 to 220, 250 to 380) // 가 L
+        first.nextRole()
+        first.writeTo(queue, 360 to 210, 360 to 420) // 가 V
+        first.nextSample()
+        first.writeTo(queue, 150 to 220, 400 to 220) // 고 L
+
+        val second = CaptureSession()
+        second.restore(await { queue.loadResumeState(it) })
+        assertEquals("고", second.currentSample.character)
+        assertEquals(Role.V, second.currentRole)
+        assertEquals(1, second.strokeIds(Role.L).size)
+        second.writeTo(queue, 250 to 300, 250 to 420) // 고 V
+
+        val strokes = active(queue)
+        assertEquals("순서 번호가 이어진다", listOf(0u, 1u), strokes.filter { it.syllable == 0xACE0u }.map { it.order })
+        assertEquals(strokes.size, strokes.map { it.strokeId }.toSet().size)
+    }
+
+    /** 원본 첨부 실패가 성공한 커밋에 가려지지 않고, 다시 시도하면 첨부된다. */
+    @Test
+    fun originalAttachFailureIsKeptAndRetried() {
+        val queue = queue()
+        settledStatus(queue)
+        val files = File(root, "files")
+        files.setWritable(false)
+        try {
+            val session = CaptureSession()
+            session.writeTo(queue, 120 to 220, 250 to 380)
+            session.writeTo(queue, 130 to 230, 260 to 390)
+            val status = settledStatus(queue)
+            assertNotNull(status?.lastError)
+            assertEquals("첨부 재시도만 남는다", 2, status?.pending)
+            assertEquals("첨부 실패가 이후 획 커밋을 막지 않는다", 2uL, status?.revision)
+            val saved = sample(queue, "sample-AC00")
+            assertEquals(2, saved.size)
+            assertTrue(saved.all { it.nativeOriginal == null })
+        } finally {
+            files.setWritable(true)
+        }
+        queue.flush()
+        val status = settledStatus(queue)
+        assertNull(status?.lastError)
+        assertEquals(0, status?.pending)
+        assertTrue(sample(queue, "sample-AC00").all { it.nativeOriginal != null })
+    }
+
+    /** 공통 계약 호환: Kotlin에서 만든 획(필압·각도 없음 포함)이 Rust 저장소 JSON을 거쳐 필드 그대로 돌아온다. */
+    @Test
+    fun kotlinStrokeRoundTripsThroughStore() {
+        val queue = queue()
+        val context = CaptureSession().beginStroke(cell, 6.0)
+        val bare = listOf(InputPoint(110f, 210f, 0, null, null, null), InputPoint(300.5f, 420.25f, 7, null, null, null))
+        val strokes = listOf(
+            StrokeConverter.convert(bare, context, "sample-AC00-a", 0u),
+            StrokeConverter.convert(points(120 to 220, 250 to 380, pressure = 0.25f), context, "sample-AC00-b", 1u),
+        )
+        strokes.forEach { queue.enqueue(Command.CommitStroke(it)) }
+        assertEquals(strokes, active(queue))
+    }
+
+    /** 원본 직렬화가 실패해도 공통 획 커밋은 유지된다. */
+    @Test
+    fun originalEncodeFailureDoesNotBlockCommit() {
+        val queue = queue()
+        queue.enqueue(Command.CommitStroke(CaptureSession().write(1 to 1))) { error("encode") }
+        val status = settledStatus(queue)
+        assertEquals(1uL, status?.revision)
+        assertEquals(0, status?.pending)
+    }
+
+    /** 커밋되지 않은 명령이 남아 있으면 읽기는 실패한다. 빠진 획으로 화면을 그리지 않게 한다. */
+    @Test
+    fun readFailsWhilePendingCommands() {
+        val queue = queue()
+        queue.enqueue(Command.UndoStroke("missing"))
+        assertEquals(1, assertThrows<SaveQueueException.PendingCommands> { sample(queue, "sample-AC00") }.count)
+        assertEquals(1, settledStatus(queue)?.pending)
+    }
+
+    /** 연 뒤 초기화에 실패하면 저장소를 닫는다. 배타 잠금이 남지 않아 다음 시도가 바로 성공한다. */
+    @Test
+    fun storeClosedWhenInitFailsAfterOpen() {
+        var attempts = 0
+        val queue = queue(openStore = { path ->
+            attempts += 1
+            val real = StoreHandle.open(path)
+            if (attempts > 1) {
+                real
+            } else {
+                // 연 뒤 초기화가 실패하는 저장소. 닫기는 실제 저장소로 넘긴다.
+                object : StoreHandle(NoHandle) {
+                    override fun createProjectIfMissing(projectId: String, name: String) = throw BridgeException.Store("init")
+                    override fun close() = real.close()
+                }
+            }
+        })
+        assertNotNull(settledStatus(queue)?.lastError)
+        CaptureSession().writeTo(queue, 120 to 220, 250 to 380)
+        val status = settledStatus(queue)
+        assertNull("잠금이 풀려 두 번째 열기가 성공한다", status?.lastError)
+        assertEquals(1uL, status?.revision)
+    }
+
+    /** 저장소 열기에 실패해도 다음 시도에서 다시 열고 대기 작업을 저장한다. */
+    @Test
+    fun storeOpenIsRetried() {
+        var attempts = 0
+        val queue = queue(openStore = { path ->
+            attempts += 1
+            if (attempts == 1) throw BridgeException.Store("locked")
+            StoreHandle.open(path)
+        })
+        assertNotNull(settledStatus(queue)?.lastError)
+        CaptureSession().writeTo(queue, 120 to 220, 250 to 380)
+        val status = settledStatus(queue)
+        assertNull(status?.lastError)
+        assertEquals(1uL, status?.revision)
+        assertEquals(2, attempts)
+    }
+}

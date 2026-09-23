@@ -33,6 +33,14 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all {
+            // JVM 테스트는 호스트용 코어(scripts/build_android_core.sh가 만드는 target/debug/libmobile_bridge.*)를 JNA로 부른다.
+            // iOS가 CaptureKit을 macOS `swift test`로 검증하는 방식과 같다.
+            it.systemProperty("jna.library.path", rootProject.file("../../target/debug").absolutePath)
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -45,6 +53,13 @@ dependencies {
     implementation("androidx.ink:ink-authoring:1.0.0")
     implementation("androidx.ink:ink-brush:1.0.0")
     implementation("androidx.ink:ink-strokes:1.0.0")
+    implementation("androidx.ink:ink-rendering:1.0.0")
+    // 네이티브 원본(StrokeInputBatch 인코딩)
+    implementation("androidx.ink:ink-storage:1.0.0")
     // UniFFI Kotlin 바인딩
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+
+    testImplementation("junit:junit:4.13.2")
+    // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)
+    testImplementation("net.java.dev.jna:jna:5.19.1")
 }

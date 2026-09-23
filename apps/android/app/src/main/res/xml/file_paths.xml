@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 내보내기용 임시 복사본만 공유한다(PreviewActivity). 저장소 파일은 노출하지 않는다. -->
+<paths>
+    <cache-path name="export" path="export/" />
+</paths>
