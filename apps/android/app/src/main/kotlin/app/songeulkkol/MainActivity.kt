@@ -1,0 +1,78 @@
+package app.songeulkkol
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import java.io.File
+import java.util.concurrent.Executors
+import uniffi.mobile_bridge.buildSmokeFont
+import uniffi.mobile_bridge.coreVersion
+
+/**
+ * 호스트 홈 화면. 공통 UI 프레임워크는 입력 기준선 측정 후 정하므로(TODO 1단계) 지금은 네이티브 뷰만 쓴다.
+ * 내비게이션은 호스트가 소유하고, 이후 Flutter add-to-app 화면도 이 호스트에서 연다.
+ */
+class MainActivity : ComponentActivity() {
+    // 코어 호출은 메인 스레드에서 하지 않는다. 생성 작업용 큐.
+    private val generation = Executors.newSingleThreadExecutor()
+
+    private lateinit var status: TextView
+    private lateinit var preview: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        status = TextView(this).apply { textSize = 16f }
+        preview = TextView(this).apply {
+            text = "가"
+            textSize = 96f
+            gravity = Gravity.CENTER
+        }
+        val smoke = Button(this).apply {
+            text = "스모크: Rust TTF로 ‘가’ 렌더링"
+            setOnClickListener { runSmoke() }
+        }
+        val capture = Button(this).apply {
+            text = "작성 화면 열기"
+            setOnClickListener { startActivity(Intent(this@MainActivity, CaptureActivity::class.java)) }
+        }
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(48, 96, 48, 48)
+                addView(status)
+                addView(smoke)
+                addView(capture)
+                addView(preview)
+            },
+        )
+        status.text = coreVersion()
+    }
+
+    private fun runSmoke() {
+        generation.execute {
+            val result = runCatching {
+                val file = File(cacheDir, "smoke.ttf")
+                file.writeBytes(buildSmokeFont())
+                Typeface.createFromFile(file)
+            }
+            runOnUiThread {
+                result
+                    .onSuccess {
+                        preview.typeface = it
+                        status.text = "${coreVersion()}\n스모크 성공: 사각형이 보이면 FFI→TTF 경로 정상"
+                    }
+                    .onFailure { status.text = "스모크 실패: ${it.javaClass.simpleName}" }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        generation.shutdown()
+        super.onDestroy()
+    }
+}

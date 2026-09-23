@@ -1,0 +1,16 @@
+[package]
+name = "project_store"
+description = "프로젝트 저장 서비스: SQLite 트랜잭션과 원자적 파일 게시"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ink_contract.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

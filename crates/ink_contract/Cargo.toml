@@ -1,0 +1,23 @@
+[package]
+name = "ink_contract"
+description = "플랫폼 공통 획·명령 계약 (단일 원천)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# 모바일 바인딩에서만 켠다. UniFFI Record/Enum을 파생한다.
+ffi = ["dep:uniffi"]
+# JSON Schema 산출용
+schema = ["dep:schemars"]
+
+[dependencies]
+serde.workspace = true
+uniffi = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+ink_contract = { path = ".", features = ["schema"] }

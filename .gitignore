@@ -49,3 +49,23 @@ npm-debug.log*
 # curl 다운로드 커맨드로 복원. 라이선스는 각 폰트 원본 배포처(눈누/구글폰츠) 기준, 저장소에는 커밋하지 않음)
 experiments/composition-level/fonts/*.ttf
 experiments/composition-level/fonts/*.otf
+
+# Rust
+target/
+
+# Android
+.gradle/
+local.properties
+apps/android/app/src/generated/
+apps/android/**/build/
+
+# iOS (XcodeGen 생성물·코어 빌드 산출물)
+apps/ios/*.xcodeproj/
+apps/ios/Generated/
+apps/ios/Local.xcconfig
+apps/ios/Songeulkkol/Info.plist
+xcuserdata/
+DerivedData/
+
+# Flutter (관문 통과 후)
+.dart_tool/

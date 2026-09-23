@@ -1,0 +1,50 @@
+plugins {
+    id("com.android.application")
+}
+
+android {
+    namespace = "app.songeulkkol"
+    compileSdk = 36
+    // NDK 버전은 scripts/build_android_core.sh와 맞춘다.
+    ndkVersion = "28.2.13676358"
+
+    defaultConfig {
+        applicationId = "app.songeulkkol"
+        // 잠정값. 지원 기기 후보 실측 후 확정한다(TODO 1단계).
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            // 입력 기준선 측정은 release 빌드로 한다. 서명은 로컬 debug 키를 쓴다.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            // scripts/build_android_core.sh가 생성한다(버전 관리 제외).
+            kotlin.directories.add("src/generated/kotlin")
+            jniLibs.directories.add("src/generated/jniLibs")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.ink:ink-authoring:1.0.0")
+    implementation("androidx.ink:ink-brush:1.0.0")
+    implementation("androidx.ink:ink-strokes:1.0.0")
+    // UniFFI Kotlin 바인딩
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
+}

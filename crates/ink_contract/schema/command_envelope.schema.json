@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommandEnvelope",
+  "description": "명령 봉투. `revision`은 명령이 기대하는 프로젝트 리비전이며, 다르면 거부된다.",
+  "type": "object",
+  "properties": {
+    "command": {
+      "$ref": "#/$defs/Command"
+    },
+    "project_id": {
+      "type": "string"
+    },
+    "request_id": {
+      "description": "중복 호출 방지용. 같은 `request_id`는 한 번만 적용된다.",
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "revision",
+    "request_id",
+    "command"
+  ],
+  "$defs": {
+    "Affine2D": {
+      "description": "2D 아핀 변환 `[x', y'] = [a c; b d]·[x, y] + [tx, ty]`.",
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "number",
+          "format": "double"
+        },
+        "b": {
+          "type": "number",
+          "format": "double"
+        },
+        "c": {
+          "type": "number",
+          "format": "double"
+        },
+        "d": {
+          "type": "number",
+          "format": "double"
+        },
+        "tx": {
+          "type": "number",
+          "format": "double"
+        },
+        "ty": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "tx",
+        "ty"
+      ]
+    },
+    "Command": {
+      "description": "공통 이력에 기록하는 명령. 네이티브 실행 취소와 어긋나지 않도록 모두 이 형식을 거친다.",
+      "oneOf": [
+        {
+          "description": "획 확정. 트랜잭션 커밋 후에만 저장 완료로 표시한다.",
+          "type": "object",
+          "properties": {
+            "stroke": {
+              "$ref": "#/$defs/Stroke"
+            },
+            "type": {
+              "type": "string",
+              "const": "commit_stroke"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "stroke"
+          ]
+        },
+        {
+          "description": "특정 획 실행 취소.",
+          "type": "object",
+          "properties": {
+            "stroke_id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "undo_stroke"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "stroke_id"
+          ]
+        },
+        {
+          "description": "한 표본의 한 역할을 비우고 다시 쓴다.",
+          "type": "object",
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/Role"
+            },
+            "sample_id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "rewrite_role"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "sample_id",
+            "role"
+          ]
+        }
+      ]
+    },
+    "CoordSpace": {
+      "description": "샘플 좌표가 기록된 좌표계.",
+      "oneOf": [
+        {
+          "description": "네이티브 캔버스 좌표(iOS point / Android px), y축 아래 방향.\n`Stroke::canvas_to_cell`로 음절 칸 좌표로 변환한다.",
+          "type": "string",
+          "const": "canvas"
+        },
+        {
+          "description": "음절 칸 정규화 좌표 [0,1]×[0,1], y축 아래 방향. 합성 fixture에서 사용한다.",
+          "type": "string",
+          "const": "cell"
+        }
+      ]
+    },
+    "InkSample": {
+      "description": "확정된 실제 샘플 하나. 예측 샘플은 여기에 담지 않는다.",
+      "type": "object",
+      "properties": {
+        "azimuth_rad": {
+          "description": "방위각(라디안). 미지원이면 `None`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "pressure": {
+          "description": "0..1 정규화 필압. 미지원이면 `None`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "t_ms": {
+          "description": "`TimeBase` 기준 시간.",
+          "type": "number",
+          "format": "double"
+        },
+        "tilt_rad": {
+          "description": "화면 수직 기준 기울기(라디안, 0 = 수직). 미지원이면 `None`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "t_ms"
+      ]
+    },
+    "InputSource": {
+      "description": "획 데이터를 제공한 입력 API.",
+      "oneOf": [
+        {
+          "description": "PencilKit `PKStrokePath`. 프레임워크가 가공한 경로이며 센서 원시값이 아니다.",
+          "type": "string",
+          "const": "pencil_kit_stroke_path"
+        },
+        {
+          "description": "Jetpack Ink API의 확정 입력.",
+          "type": "string",
+          "const": "android_ink"
+        },
+        {
+          "description": "테스트용 합성 데이터.",
+          "type": "string",
+          "const": "synthetic"
+        }
+      ]
+    },
+    "Role": {
+      "description": "음절 안에서 획이 속한 역할. 받침도 자음이므로 자음/모음/받침이 아니라 L/V/T로 구분한다.",
+      "oneOf": [
+        {
+          "description": "초성",
+          "type": "string",
+          "const": "L"
+        },
+        {
+          "description": "중성",
+          "type": "string",
+          "const": "V"
+        },
+        {
+          "description": "종성",
+          "type": "string",
+          "const": "T"
+        }
+      ]
+    },
+    "Stroke": {
+      "description": "확정된 획 하나의 공통 형식. 네이티브 고유 원본은 `project_store`가 별도로 보존한다.",
+      "type": "object",
+      "properties": {
+        "canvas_to_cell": {
+          "description": "샘플 좌표 → 음절 칸 정규화 좌표. 펜 다운 시점에 고정한다.",
+          "$ref": "#/$defs/Affine2D"
+        },
+        "coord_space": {
+          "$ref": "#/$defs/CoordSpace"
+        },
+        "input_source": {
+          "$ref": "#/$defs/InputSource"
+        },
+        "layout": {
+          "$ref": "#/$defs/SyllableLayout"
+        },
+        "order": {
+          "description": "표본 안에서의 획 순서.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "role": {
+          "description": "펜 다운 시점에 고정된 역할.",
+          "$ref": "#/$defs/Role"
+        },
+        "sample_id": {
+          "description": "표본(안내 음절 칸) ID. 문서의 행 순서를 영구 ID로 쓰지 않는다.",
+          "type": "string"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InkSample"
+          }
+        },
+        "schema_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "stroke_id": {
+          "type": "string"
+        },
+        "syllable": {
+          "description": "안내 음절의 코드포인트(U+AC00..U+D7A3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "time_base": {
+          "$ref": "#/$defs/TimeBase"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolInfo"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "stroke_id",
+        "sample_id",
+        "role",
+        "syllable",
+        "layout",
+        "order",
+        "coord_space",
+        "canvas_to_cell",
+        "time_base",
+        "samples",
+        "tool",
+        "input_source"
+      ]
+    },
+    "SyllableLayout": {
+      "description": "음절 배치 6종 = 중성 배치 3종 × 받침 유무. 초성 재사용 4그룹과는 다른 개념이다.",
+      "type": "object",
+      "properties": {
+        "has_final": {
+          "type": "boolean"
+        },
+        "vowel": {
+          "$ref": "#/$defs/VowelLayout"
+        }
+      },
+      "required": [
+        "vowel",
+        "has_final"
+      ]
+    },
+    "TimeBase": {
+      "description": "샘플 시간 기준.",
+      "oneOf": [
+        {
+          "description": "획 첫 샘플 기준 경과 밀리초.",
+          "type": "string",
+          "const": "stroke_relative_ms"
+        }
+      ]
+    },
+    "ToolInfo": {
+      "description": "브러시 식별. MVP 브러시는 재현 가능한 한 종류로 제한한다.",
+      "type": "object",
+      "properties": {
+        "brush_id": {
+          "type": "string"
+        },
+        "brush_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "nominal_width": {
+          "description": "음절 칸 좌표 기준 기본 두께.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "brush_id",
+        "brush_version",
+        "nominal_width"
+      ]
+    },
+    "VowelLayout": {
+      "description": "중성의 배치 방향.",
+      "oneOf": [
+        {
+          "description": "ㅏㅐㅑㅒㅓㅔㅕㅖㅣ",
+          "type": "string",
+          "const": "vertical"
+        },
+        {
+          "description": "ㅗㅛㅜㅠㅡ",
+          "type": "string",
+          "const": "horizontal"
+        },
+        {
+          "description": "ㅘㅙㅚㅝㅞㅟㅢ",
+          "type": "string",
+          "const": "mixed"
+        }
+      ]
+    }
+  }
+}

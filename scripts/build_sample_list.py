@@ -1,0 +1,161 @@
+"""Generate and verify the planned Hangul sample inventory (standard library only)."""
+from collections import Counter
+from pathlib import Path
+
+L = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'
+T = [''] + list('ㄱㄲ') + ['ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ']
+ORDER = [L.index(x) for x in 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㄲㄸㅃㅆㅉ']
+VERT = [V.index(x) for x in 'ㅏㅑㅓㅕㅣㅐㅔㅒㅖ']
+HORIZ = [V.index(x) for x in 'ㅗㅛㅜㅠㅡ']
+MIX = [V.index(x) for x in 'ㅘㅙㅚㅝㅞㅟㅢ']
+OTHER = HORIZ + MIX
+OUT = Path(__file__).resolve().parents[1] / 'docs' / 'INPUT_SAMPLES.md'
+
+
+def layout(v):
+    return '세로' if v in VERT else '가로' if v in HORIZ else '섞임'
+
+
+def glyph(row):
+    l, v, t = row
+    return chr(0xAC00 + (l * 21 + v) * 28 + t)
+
+
+def slots(row, shared_final=False):
+    l, v, t = row
+    result = {('L', l, v in VERT, bool(t)), ('V', v, bool(t))}
+    if t:
+        result.add(('T', t) if shared_final else ('T', t, layout(v)))
+    return result
+
+
+def universe(shared_final=False):
+    return set().union(*(slots((l, v, t), shared_final)
+                         for l in range(19) for v in range(21) for t in range(28)))
+
+
+def build():
+    groups = [
+        ('A. 세로 모음 · 받침 없음', [(l, VERT[i % 9], 0) for i, l in enumerate(ORDER)]),
+        ('B. 가로·섞임 모음 · 받침 없음', [(l, OTHER[i % 12], 0) for i, l in enumerate(ORDER)]),
+        ('C. 세로 모음 · 받침 있음', [(l, VERT[(i + 3) % 9], i + 1) for i, l in enumerate(ORDER)]),
+        ('D. 가로·섞임 모음 · 받침 있음', [(l, OTHER[(i + 5) % 12], i + 9) for i, l in enumerate(ORDER)]),
+    ]
+    base = [row for _, rows in groups for row in rows]
+    for kind, vowels in [('세로', VERT), ('가로', HORIZ), ('섞임', MIX)]:
+        used = {t for _, v, t in base if t and layout(v) == kind}
+        missing = [t for t in range(1, 28) if t not in used]
+        rows = [(ORDER[(i + 5) % 19], vowels[i % len(vowels)], t) for i, t in enumerate(missing)]
+        groups.append((f'{chr(69 + len(groups) - 4)}. {kind} 모음 아래 받침 보완', rows))
+    return groups
+
+
+def main():
+    groups = build()
+    base = [r for _, rows in groups[:4] for r in rows]
+    all_rows = [r for _, rows in groups for r in rows]
+    full = set().union(*(slots(r) for r in all_rows))
+    base_full = set().union(*(slots(r) for r in base))
+    base_shared = set().union(*(slots(r, True) for r in base))
+    assert len(base) == 76 and len(all_rows) == 119
+    assert len({glyph(r) for r in all_rows}) == 119
+    assert full == universe() and len(full) == 199
+    assert base_shared == universe(True) and len(base_shared) == 145
+    assert len(universe() - base_full) == 43
+    final_counts = Counter((t, layout(v)) for _, v, t in all_rows if t)
+    assert len(final_counts) == 81 and set(final_counts.values()) == {1}
+    assert len([r for r in all_rows if not r[2]]) == 38
+    for row in all_rows:
+        s = ord(glyph(row)) - 0xAC00
+        assert (s // 588, s % 588 // 28, s % 28) == row
+    lines = ['''# 최소 중복 한글 입력 표본 목록
+
+상태: 2026-09-23. [자모 구분·변환 설계](JAMO_PIPELINE.md)의 조건으로 계산한 **실험용 입력 목록**이다. 실제 손글씨 품질 검증 전이며 출시 입력량을 확정한 것은 아니다.
+
+## 사용할 목록
+
+- **현행 설계를 모두 충족: A–G, 총 119글자.** 초성 76개, 중성 42개, 종성 81개의 위치별 슬롯을 확보한다.
+- **축소 실험: A–D, 총 76글자.** 초성·중성 조건을 유지하되 종성 27종을 모음 배치와 무관하게 재사용한다는 추가 가정이 필요하다. 서로 다른 배치에서 재사용한 받침의 품질이 검증돼야 이 목록만으로 출시할 수 있다.
+- 먼저 A–D를 받고 E–G를 보완 실험으로 받으면 된다. 현행 설계에서 E–G는 선택 사항이 아니다. 재사용이 검증된 받침·배치만 보완 입력에서 제외한다.
+
+사용자의 ‘가, 갸 대신 가, 냐’ 원칙처럼 **같은 초성 형태 그룹 안에서는 초성을 한 번씩 배정하면서 모음을 순환**한다. 받침 있는 글자는 종성도 동시에 확보한다. 의미 있는 단어를 만드는 제약은 넣지 않았다. 낯선 음절도 있으므로 앱에서는 한 글자씩 크게 보여주고 초성·중성·종성을 순서대로 안내한다.
+
+## 최소량의 근거
+
+| 조건 | 필요한 최소 글자 수 | 이유 |
+|---|---:|---|
+| 받침 없는 초성 | 38 | 초성 19종 × 세로 / 가로·섞임 2그룹. 한 글자는 초성 한 개만 제공 |
+| 받침 있는 종성, 현행 조건 | 81 | 종성 27종 × 세로 / 가로 / 섞임 3배치. 한 글자는 종성 한 개만 제공 |
+| 합계 | **119** | 받침 없는 글자와 받침 있는 글자는 같은 표본으로 겸할 수 없음 |
+
+이 하한을 실제 목록이 달성하고 중성 21종 × 받침 유무와 초성 4그룹도 모두 덮으므로, **현재 슬롯 정의와 완성 음절 입력을 전제로 한 글자 수의 최솟값은 119**다. 받침 있는 글자에서 받침만 지운 결과를 받침 없는 필체의 직접 표본으로 간주하지 않는다.
+
+종성을 배치별로 구분하지 않는 축소 모델에서는 초성 19종 × 4그룹 때문에 적어도 76글자가 필요하다. A–D가 중성 42슬롯과 종성 27종도 덮으므로 그 모델의 최솟값 76을 달성한다. 199개 슬롯을 3으로 나눈 수는 위치 조건을 무시하므로 하한 계산으로 사용할 수 없다.
+
+최적화 대상은 **완성 음절 칸 수**다. 총 획 수·작성 시간·친숙한 단어 비율의 최적해라는 의미는 아니다. 독립 자모만 추가 입력하는 UX로 바꾸면 계산 조건도 달라진다.
+
+## 한눈에 보는 전체 입력 목록
+''']
+    for name, rows in groups:
+        lines += [f'**{name} — {len(rows)}글자**\n', '```text', ' '.join(glyph(r) for r in rows), '```\n']
+    lines += ['''## 글자별 확보 항목
+
+A–D에서 같은 초성 그룹의 초성 중복은 없다. 초성은 그룹이 다를 때만 다시 받는다. 중성은 가능한 한 분산하되, 필요한 초성 수가 모음 수보다 많아 일부 반복은 불가피하다. E–G는 빠진 종성·배치 슬롯을 채우며 초성과 중성은 추가 관측 자료로 보관한다.
+
+표의 `—`는 받침 없음이다. 겹받침은 분리한 홑받침 두 개가 아니라 전체 모양을 하나의 종성 표본으로 받는다. 같은 글자 안에서 초성·종성이 같아도 서로 다른 역할이므로 중복 슬롯이 아니다.
+''']
+    number = 0
+    for name, rows in groups:
+        lines += [f'### {name}\n', '| 순서 | 입력 | 초성 | 중성 | 종성 | 모음 배치 |', '|---:|:---:|:---:|:---:|:---:|:---:|']
+        for row in rows:
+            number += 1
+            l, v, t = row
+            lines.append(f'| {number} | **{glyph(row)}** | {L[l]} | {V[v]} | {T[t] or "—"} | {layout(v)} |')
+        lines.append('')
+    lines += ['''## 커버리지 검증 결과
+
+| 항목 | A–D: 76글자 | A–G: 119글자 |
+|---|---:|---:|
+| 초성 · 세로 · 받침 없음 | 19 / 19 | 19 / 19 |
+| 초성 · 가로·섞임 · 받침 없음 | 19 / 19 | 19 / 19 |
+| 초성 · 세로 · 받침 있음 | 19 / 19 | 19 / 19 |
+| 초성 · 가로·섞임 · 받침 있음 | 19 / 19 | 19 / 19 |
+| 중성 · 받침 없음 | 21 / 21 | 21 / 21 |
+| 중성 · 받침 있음 | 21 / 21 | 21 / 21 |
+| 종성 종류 · 배치 구분 없음 | 27 / 27 | 27 / 27 |''']
+    for kind in ['세로', '가로', '섞임']:
+        count = len({t for _, v, t in base if t and layout(v) == kind})
+        lines.append(f'| 종성 · {kind} 배치 | {count} / 27 | 27 / 27 |')
+    lines += [f'| 현행 모델 전체 슬롯 | {len(base_full)} / 199 | 199 / 199 |', '''
+전체 119글자에서 종성·배치 조합 81개는 각각 정확히 한 번 나온다. 동일 음절 중복은 0개다. 초성·중성까지 모든 반복을 없애는 것은 역할별 필요 수가 서로 달라 불가능하다. 추가 표본의 반복 자모는 품질 비교·대표 표본 선택에 활용한다.
+
+76글자의 역할 입력은 190회(38×2 + 38×3), 119글자는 319회(38×2 + 81×3)다. 이는 획 수나 버튼 누름 횟수가 아니며, 겹받침·복합모음은 역할 하나에 여러 획을 쓴다.
+
+## 앱 적용 및 검증
+
+1. 각 음절을 별도 칸에 보여준다. 이 목록을 문장처럼 이어 쓰게 하지 않는다.
+2. 기본 A–D부터 입력하고 단계별 미리보기를 제공한다. E–G의 필요 여부는 해당 종성 재사용 규칙의 검증 상태로 결정한다.
+3. 각 획에 표의 역할을 기록하고, 자모 저장 키는 상세 설계의 형태 그룹을 사용한다. 문서의 행 순서를 영구 표본 ID로 삼지 않는다.
+4. 작성하지 않은 글자로 재조합 품질을 확인한다. 예: 한글, 손글씨, 안녕하세요, 읽다, 앉다, 삶, 꽃, 밖. 이는 미리보기용이며 별도 작성 요구가 아니다. 실제 미작성 여부는 글자 단위로 확인한다.
+5. 76글자에서 공유한 받침과 E–G의 직접 표본을 비교해, 모음 배치별 추가 입력을 줄일 수 있는지 평가한다. 실패한 조합은 기본 목록으로 복원한다.
+
+숫자·문장부호·영문은 이 목록에 포함하지 않는다. 별도 문자 지원 계획에 따른 추가 입력량이며, 여기의 76/119글자는 현대 한글 음절 생성용 표본 수다. 독립 호환 자모 표시도 이 표본의 재사용 품질을 별도로 검증한다.
+
+## 재현
+
+[생성·검증 스크립트](../scripts/build_sample_list.py)는 외부 패키지 없이 목록을 다시 생성한다. 실행 시 이 문서를 덮어쓰므로 목록 변경은 스크립트에서 한다.
+
+```sh
+python3 scripts/build_sample_list.py
+```
+
+검사 항목: 전체 후보 음절로 정의한 필요 슬롯과의 일치, 초성·중성·종성 커버리지, 종성·배치 중복 0건, 동일 음절 중복 0건, 표본 분해·재조합 일치, 모델별 최솟값 달성. 이는 입력 커버리지 검사이며 실제 폰트 품질 검사가 아니다.
+''']
+    OUT.write_text('\n'.join(lines), encoding='utf-8')
+    print(f'Written {OUT.name}: 76 base + 43 additional = 119 syllables; 199/199 slots covered.')
+    print('Base final layout counts:', dict(Counter(layout(v) for _, v, t in base if t)))
+
+
+if __name__ == '__main__':
+    main()

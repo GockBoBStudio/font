@@ -1,0 +1,18 @@
+[package]
+name = "font_core"
+description = "자모 분해·배치·커버리지·윤곽·TTF 생성"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ink_contract.workspace = true
+thiserror.workspace = true
+write-fonts.workspace = true
+kurbo.workspace = true
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json.workspace = true
+sha2 = "0.10"

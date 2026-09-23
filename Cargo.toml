@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+ink_contract = { path = "crates/ink_contract" }
+font_core = { path = "crates/font_core" }
+project_store = { path = "crates/project_store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+thiserror = "2"
+uniffi = "0.32"
+# 생성 엔진 후보. font_core::ttf 모듈 경계 뒤에서만 사용한다.
+write-fonts = { version = "0.53", features = ["read"] }
+kurbo = "0.13"
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

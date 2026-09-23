@@ -1,0 +1,26 @@
+[package]
+name = "mobile_bridge"
+description = "Swift/Kotlin용 얇은 UniFFI 바인딩"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# iOS: staticlib → XCFramework, Android: cdylib → jniLibs, lib: 바인딩 생성·테스트용
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+ink_contract = { workspace = true, features = ["ffi"] }
+font_core.workspace = true
+project_store.workspace = true
+thiserror.workspace = true
+uniffi.workspace = true

@@ -1,0 +1,1706 @@
+[
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 0,
+  "request_id": "req-0000",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC00-L-0",
+    "sample_id": "sample-AC00",
+    "role": "L",
+    "syllable": 44032,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": false
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.25,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.25,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.35,
+      "y": 0.7,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 1,
+  "request_id": "req-0001",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC00-V-1",
+    "sample_id": "sample-AC00",
+    "role": "V",
+    "syllable": 44032,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": false
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.1,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.65,
+      "y": 0.9,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 2,
+  "request_id": "req-0002",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC00-V-2",
+    "sample_id": "sample-AC00",
+    "role": "V",
+    "syllable": 44032,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": false
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.5,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.85,
+      "y": 0.5,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 3,
+  "request_id": "req-0003",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACE0-L-0",
+    "sample_id": "sample-ACE0",
+    "role": "L",
+    "syllable": 44256,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": false
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.25,
+      "y": 0.15,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.75,
+      "y": 0.15,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.4,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 4,
+  "request_id": "req-0004",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACE0-V-1",
+    "sample_id": "sample-ACE0",
+    "role": "V",
+    "syllable": 44256,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": false
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.5,
+      "y": 0.45,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.5,
+      "y": 0.65,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 5,
+  "request_id": "req-0005",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACE0-V-2",
+    "sample_id": "sample-ACE0",
+    "role": "V",
+    "syllable": 44256,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": false
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.15,
+      "y": 0.7,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.85,
+      "y": 0.7,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 6,
+  "request_id": "req-0006",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFC-L-0",
+    "sample_id": "sample-ACFC",
+    "role": "L",
+    "syllable": 44284,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": false
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.15,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.45,
+      "y": 0.15,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.4,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 7,
+  "request_id": "req-0007",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFC-V-1",
+    "sample_id": "sample-ACFC",
+    "role": "V",
+    "syllable": 44284,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": false
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.3,
+      "y": 0.45,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.3,
+      "y": 0.62,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 8,
+  "request_id": "req-0008",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFC-V-2",
+    "sample_id": "sample-ACFC",
+    "role": "V",
+    "syllable": 44284,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": false
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.65,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.55,
+      "y": 0.65,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 9,
+  "request_id": "req-0009",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFC-V-3",
+    "sample_id": "sample-ACFC",
+    "role": "V",
+    "syllable": 44284,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": false
+    },
+    "order": 3,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.1,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.9,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 10,
+  "request_id": "req-0010",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFC-V-4",
+    "sample_id": "sample-ACFC",
+    "role": "V",
+    "syllable": 44284,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": false
+    },
+    "order": 4,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.45,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.88,
+      "y": 0.45,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 11,
+  "request_id": "req-0011",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC01-L-0",
+    "sample_id": "sample-AC01",
+    "role": "L",
+    "syllable": 44033,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.12,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.12,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.35,
+      "y": 0.45,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 12,
+  "request_id": "req-0012",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC01-V-1",
+    "sample_id": "sample-AC01",
+    "role": "V",
+    "syllable": 44033,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.05,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.65,
+      "y": 0.55,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 13,
+  "request_id": "req-0013",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC01-V-2",
+    "sample_id": "sample-AC01",
+    "role": "V",
+    "syllable": 44033,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.3,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.85,
+      "y": 0.3,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 14,
+  "request_id": "req-0014",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC01-T-3",
+    "sample_id": "sample-AC01",
+    "role": "T",
+    "syllable": 44033,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 3,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.25,
+      "y": 0.65,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.75,
+      "y": 0.65,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.92,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 15,
+  "request_id": "req-0015",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AD6D-L-0",
+    "sample_id": "sample-AD6D",
+    "role": "L",
+    "syllable": 44397,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": true
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.25,
+      "y": 0.08,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.75,
+      "y": 0.08,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.28,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 16,
+  "request_id": "req-0016",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AD6D-V-1",
+    "sample_id": "sample-AD6D",
+    "role": "V",
+    "syllable": 44397,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": true
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.12,
+      "y": 0.4,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.88,
+      "y": 0.4,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 17,
+  "request_id": "req-0017",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AD6D-V-2",
+    "sample_id": "sample-AD6D",
+    "role": "V",
+    "syllable": 44397,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": true
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.5,
+      "y": 0.4,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.5,
+      "y": 0.55,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 18,
+  "request_id": "req-0018",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AD6D-T-3",
+    "sample_id": "sample-AD6D",
+    "role": "T",
+    "syllable": 44397,
+    "layout": {
+     "vowel": "horizontal",
+     "has_final": true
+    },
+    "order": 3,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.25,
+      "y": 0.65,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.75,
+      "y": 0.65,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.92,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 19,
+  "request_id": "req-0019",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-L-0",
+    "sample_id": "sample-ACFD",
+    "role": "L",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.08,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.08,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.36,
+      "y": 0.28,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 20,
+  "request_id": "req-0020",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-V-1",
+    "sample_id": "sample-ACFD",
+    "role": "V",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.28,
+      "y": 0.3,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.28,
+      "y": 0.42,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 21,
+  "request_id": "req-0021",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-V-2",
+    "sample_id": "sample-ACFD",
+    "role": "V",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.45,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.5,
+      "y": 0.45,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 22,
+  "request_id": "req-0022",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-V-3",
+    "sample_id": "sample-ACFD",
+    "role": "V",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 3,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.05,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.55,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 23,
+  "request_id": "req-0023",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-V-4",
+    "sample_id": "sample-ACFD",
+    "role": "V",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 4,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.28,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.88,
+      "y": 0.28,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 24,
+  "request_id": "req-0024",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-ACFD-T-5",
+    "sample_id": "sample-ACFD",
+    "role": "T",
+    "syllable": 44285,
+    "layout": {
+     "vowel": "mixed",
+     "has_final": true
+    },
+    "order": 5,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.25,
+      "y": 0.66,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.75,
+      "y": 0.66,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.7,
+      "y": 0.92,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 25,
+  "request_id": "req-0025",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-L-0",
+    "sample_id": "sample-AC12",
+    "role": "L",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 0,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.12,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.12,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.35,
+      "y": 0.45,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 26,
+  "request_id": "req-0026",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-V-1",
+    "sample_id": "sample-AC12",
+    "role": "V",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 1,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.05,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.65,
+      "y": 0.55,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 27,
+  "request_id": "req-0027",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-V-2",
+    "sample_id": "sample-AC12",
+    "role": "V",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 2,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.65,
+      "y": 0.3,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.85,
+      "y": 0.3,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 28,
+  "request_id": "req-0028",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-T-3",
+    "sample_id": "sample-AC12",
+    "role": "T",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 3,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.65,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.1,
+      "y": 0.92,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.92,
+      "t_ms": 32.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.65,
+      "t_ms": 48.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 29,
+  "request_id": "req-0029",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-T-4",
+    "sample_id": "sample-AC12",
+    "role": "T",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 4,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.1,
+      "y": 0.78,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.4,
+      "y": 0.78,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 30,
+  "request_id": "req-0030",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-T-5",
+    "sample_id": "sample-AC12",
+    "role": "T",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 5,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.62,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.55,
+      "y": 0.92,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ },
+ {
+  "schema_version": 1,
+  "project_id": "fixture-project",
+  "revision": 31,
+  "request_id": "req-0031",
+  "command": {
+   "type": "commit_stroke",
+   "stroke": {
+    "schema_version": 1,
+    "stroke_id": "sample-AC12-T-6",
+    "sample_id": "sample-AC12",
+    "role": "T",
+    "syllable": 44050,
+    "layout": {
+     "vowel": "vertical",
+     "has_final": true
+    },
+    "order": 6,
+    "coord_space": "cell",
+    "canvas_to_cell": {
+     "a": 1.0,
+     "b": 0.0,
+     "c": 0.0,
+     "d": 1.0,
+     "tx": 0.0,
+     "ty": 0.0
+    },
+    "time_base": "stroke_relative_ms",
+    "samples": [
+     {
+      "x": 0.7,
+      "y": 0.62,
+      "t_ms": 0.0,
+      "pressure": 0.5
+     },
+     {
+      "x": 0.88,
+      "y": 0.92,
+      "t_ms": 16.0,
+      "pressure": 0.5
+     }
+    ],
+    "tool": {
+     "brush_id": "mono-pen",
+     "brush_version": 1,
+     "nominal_width": 0.04
+    },
+    "input_source": "synthetic"
+   }
+  }
+ }
+]
