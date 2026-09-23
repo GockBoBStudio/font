@@ -2,6 +2,8 @@ import Foundation
 import PencilKit
 
 /// 확정 획 저장 전용 직렬 큐. 저장소(`StoreHandle`)는 이 큐 안에서만 쓴다.
+/// 예외는 폰트 생성뿐이다. 생성은 오래 걸리므로 별도 직렬 생성 큐에서 `generate`만 부른다
+/// (`StoreHandle`은 스냅샷 읽기·게시 때만 내부 잠금을 잡으므로 그동안 저장이 막히지 않는다).
 ///
 /// - 입력 콜백·메인 스레드는 `enqueue`로 넣기만 하고 완료를 기다리지 않는다.
 /// - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 대기열에 남기며,
@@ -31,6 +33,8 @@ public final class SaveQueue: @unchecked Sendable {
     }
 
     private let queue = DispatchQueue(label: "app.songeulkkol.save", qos: .userInitiated)
+    /// 생성은 저장 큐를 막지 않도록 따로 돈다. 사용자가 결과를 기다리므로 우선순위는 저장과 같다.
+    private let generation = DispatchQueue(label: "app.songeulkkol.generation", qos: .userInitiated)
     private let rootDir: URL
     private let projectId: String
     private let projectName: String
@@ -100,13 +104,37 @@ public final class SaveQueue: @unchecked Sendable {
     private func read<T>(_ body: @escaping (StoreHandle, String) throws -> T, completion: @escaping (Result<T, Error>) -> Void) {
         queue.async { [self] in
             drain()
-            let result = Result { () throws -> T in
-                guard let store else { throw SaveQueueError.storeUnavailable }
-                guard commands.isEmpty else { throw SaveQueueError.pendingCommands(commands.count) }
-                return try body(store, projectId)
-            }
+            let result = Result { try body(try settledStore(), projectId) }
             DispatchQueue.main.async { completion(result) }
         }
+    }
+
+    /// 대기 명령을 모두 커밋한 뒤 그 리비전의 획으로 폰트를 만든다. `completion`은 메인 스레드에서 호출된다.
+    /// 생성 중 획이 더 커밋되면 결과는 게시되지 않고 `BridgeError.Superseded`가 된다.
+    public func generate(family: String, completion: @escaping (Result<GeneratedFont, Error>) -> Void) {
+        queue.async { [self] in
+            drain()
+            let store: StoreHandle
+            do {
+                store = try settledStore()
+            } catch {
+                return DispatchQueue.main.async { completion(.failure(error)) }
+            }
+            generation.async { [projectId] in
+                let result = Result { () throws -> GeneratedFont in
+                    let r = try store.generate(projectId: projectId, family: family)
+                    return GeneratedFont(data: r.ttf, revision: r.revision, report: r.report)
+                }
+                DispatchQueue.main.async { completion(result) }
+            }
+        }
+    }
+
+    /// 모든 명령이 커밋된 저장소. 커밋되지 않은 획이 빠진 결과를 읽거나 생성하지 않게 한다. queue 안에서만 부른다.
+    private func settledStore() throws -> StoreHandle {
+        guard let store else { throw SaveQueueError.storeUnavailable }
+        guard commands.isEmpty else { throw SaveQueueError.pendingCommands(commands.count) }
+        return store
     }
 
     /// 테스트용: 지금까지 넣은 작업이 끝날 때까지 기다린다. 메인 스레드 입력 경로에서 부르지 않는다.
@@ -200,6 +228,14 @@ public final class SaveQueue: @unchecked Sendable {
         default: return "저장 실패: \(type(of: error))"
         }
     }
+}
+
+/// 생성·검증을 통과한 폰트. 저장소 파일은 다음 생성 때 교체되므로 바이트를 들고 다닌다.
+public struct GeneratedFont {
+    public let data: Data
+    /// 생성에 쓴 스냅샷의 리비전.
+    public let revision: UInt64
+    public let report: GenerationReport
 }
 
 public enum SaveQueueError: Error, Equatable {

@@ -11,7 +11,7 @@ use crate::{
     coverage::{slots, FinalModel, Slot},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
-    ttf::{build_font, validate, FontSpec, GlyphShape, GlyphSpec, TtfError},
+    ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
 };
 
 /// 1단계 기본 모델. 종성은 배치별로 구분한다.
@@ -80,7 +80,8 @@ pub struct Generated {
 }
 
 /// 확정 획으로 TTF를 만들고 검증한다. 검증을 통과한 바이트만 돌려준다.
-pub fn generate(strokes: &[Stroke], family: &str) -> Result<Generated, GenerateError> {
+/// `revision`은 획을 읽은 프로젝트 리비전이며 버전 문자열에 들어간다(`ttf::version_string`).
+pub fn generate(strokes: &[Stroke], family: &str, revision: u64) -> Result<Generated, GenerateError> {
     let em = EmBox::DEFAULT;
     let components = components(strokes, MODEL, em);
     let index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
@@ -121,7 +122,7 @@ pub fn generate(strokes: &[Stroke], family: &str) -> Result<Generated, GenerateE
         .collect();
     let missing_slot_count = missing_slots.len();
 
-    let ttf = build_font(&FontSpec { family: family.to_owned(), version: "Version 0.001".into(), em, glyphs })?;
+    let ttf = build_font(&FontSpec { family: family.to_owned(), version: version_string(revision), em, glyphs })?;
     if validate(&ttf)?.mapped != mapped {
         return Err(TtfError::Invalid("cmap이 조합한 음절과 다름".into()).into());
     }

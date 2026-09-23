@@ -1,5 +1,4 @@
 import CaptureKit
-import CoreText
 import UIKit
 
 /// 호스트 홈 화면. 공통 UI 프레임워크는 입력 기준선 측정 후 정하므로(TODO 1단계) 지금은 UIKit만 쓴다.
@@ -52,7 +51,7 @@ final class HomeViewController: UIViewController {
 
     private func runSmoke() {
         generation.async { [weak self] in
-            let result = Result { try Self.loadSmokeFont(size: 160) }
+            let result = Result { try FontPreview.makeFont(data: try buildSmokeFont(), size: 160) }
             DispatchQueue.main.async { self?.showSmoke(result) }
         }
     }
@@ -66,15 +65,4 @@ final class HomeViewController: UIViewController {
             status.text = "스모크 실패: \(type(of: error))"
         }
     }
-
-    /// 앱 안 미리보기용으로 메모리에서 바로 폰트를 만든다. 시스템 등록(Fonts entitlement)과는 별개다.
-    private static func loadSmokeFont(size: CGFloat) throws -> UIFont {
-        let data = try buildSmokeFont()
-        guard let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData) else {
-            throw SmokeError.invalidFont
-        }
-        return CTFontCreateWithFontDescriptor(descriptor, size, nil) as UIFont
-    }
-
-    private enum SmokeError: Error { case invalidFont }
 }

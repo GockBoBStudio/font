@@ -45,6 +45,14 @@ pub enum GlyphShape {
     Composite(Vec<usize>),
 }
 
+/// 생성 엔진의 폰트 버전. 사용자 폰트는 `version_string`으로 리비전을 붙인다.
+pub const BASE_VERSION: &str = "Version 0.001";
+
+/// name 테이블의 버전 문자열. 고유 ID(name ID 3)에도 들어가 다시 만든 폰트를 OS가 구분하게 한다.
+pub fn version_string(revision: u64) -> String {
+    format!("{BASE_VERSION};r{revision}")
+}
+
 pub struct GlyphSpec {
     /// `None`이면 cmap에 넣지 않는다(자모 컴포넌트).
     pub ch: Option<char>,
@@ -234,6 +242,8 @@ pub struct Validation {
     /// 공백 문자를 뺀 cmap 매핑(코드 포인트 순).
     pub mapped: Vec<char>,
     pub composites: usize,
+    /// name ID 5(버전 문자열).
+    pub version: String,
 }
 
 const REQUIRED_TABLES: [&[u8; 4]; 10] =
@@ -260,12 +270,20 @@ pub fn validate(bytes: &[u8]) -> Result<Validation, TtfError> {
     let glyf = font.glyf().map_err(invalid)?;
     let cmap = font.cmap().map_err(invalid)?;
     let (_, _, subtable) = cmap.best_subtable().ok_or_else(|| invalid("cmap 하위 테이블 없음"))?;
+    let name = font.name().map_err(invalid)?;
+    let version = name
+        .name_record()
+        .iter()
+        .find(|r| r.name_id() == NameId::VERSION_STRING)
+        .and_then(|r| r.string(name.string_data()).ok())
+        .map(|s| s.to_string())
+        .ok_or_else(|| invalid("버전 문자열 없음"))?;
 
     // 획이 칸 밖으로 조금 나가는 것은 허용하고, 좌표 변환 오류처럼 크게 벗어난 것만 거른다.
     let in_range = |b: [i16; 4]| b.iter().all(|&v| (-upm..=2 * upm).contains(&i32::from(v)));
     // 컴포넌트는 여러 음절이 공유하므로 한 번만 확인한다.
     let mut simple_checked = vec![false; num_glyphs];
-    let mut out = Validation { mapped: Vec::new(), composites: 0 };
+    let mut out = Validation { mapped: Vec::new(), composites: 0, version };
     for (cp, gid) in subtable.iter() {
         let Some(ch) = char::from_u32(cp) else { continue };
         // gid 0 매핑은 규격상 "매핑 없음"이다(format 4 종료 구간 등).
@@ -306,7 +324,7 @@ pub fn smoke_font() -> Result<Vec<u8>, TtfError> {
     let square = Outline { contours: vec![vec![(100.0, -20.0), (100.0, 780.0), (900.0, 780.0), (900.0, -20.0)]] };
     build_font(&FontSpec {
         family: "Songeulkkol Smoke".into(),
-        version: "Version 0.001".into(),
+        version: BASE_VERSION.into(),
         em,
         glyphs: vec![GlyphSpec { ch: Some('가'), advance: em.units_per_em, shape: GlyphShape::Simple(square) }],
     })

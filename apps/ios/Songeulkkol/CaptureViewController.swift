@@ -1,4 +1,5 @@
 import CaptureKit
+import os
 import PencilKit
 import UIKit
 
@@ -10,6 +11,9 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private static let toolWidth: CGFloat = 6
     private static let roleColors: [Role: UIColor] = [.l: .systemBlue, .v: .systemRed, .t: .systemGreen]
     private static let roleNames: [Role: String] = [.l: "초성", .v: "중성", .t: "종성"]
+    private static let fontFamily = "손글꼴 프로토타입"
+    /// 생성 소요 시간 계측(Instruments). 글자 내용은 남기지 않는다.
+    private static let signposter = OSSignposter(subsystem: "app.songeulkkol", category: "generation")
 
     private let project: CaptureProject
     private var session: CaptureSession { project.session }
@@ -21,6 +25,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private let prompt = UILabel()
     private let saveStatus = UILabel()
     private var roleButtons: [UIButton] = []
+    private lazy var generateItem = UIBarButtonItem(
+        title: "만들기", primaryAction: UIAction { [weak self] _ in self?.generate() }
+    )
+    private var isGenerating = false
 
     /// 레이아웃 뒤 현재 표본을 다시 그려야 한다. 칸 크기가 정해지기 전에는 복원 좌표를 계산할 수 없다.
     private var needsRedraw = false
@@ -49,6 +57,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         view.backgroundColor = .systemBackground
 
         saveQueue.onStatus = { [weak self] in self?.show($0) }
+        navigationItem.rightBarButtonItem = generateItem
 
         cellView.layer.borderColor = UIColor.separator.cgColor
         cellView.layer.borderWidth = 1
@@ -315,8 +324,59 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         setRoleButtonsEnabled(enabled)
     }
 
+    /// 펜이 닿아 있거나 복원 중이면 역할 버튼과 함께 만들기도 막는다(펜 접촉 중 생성 유예).
     private func setRoleButtonsEnabled(_ enabled: Bool) {
         roleButtons.forEach { $0.isEnabled = enabled }
+        generateItem.isEnabled = enabled && !isGenerating
+    }
+
+    // MARK: 생성
+
+    /// 대기 중인 획을 모두 저장한 뒤 그 리비전으로 폰트를 만들어 미리보기로 넘어간다.
+    /// 생성 동안 입력을 막는다. 생성 중 획이 커밋되면 결과가 버려지고(`Superseded`),
+    /// 완료 시점에 획을 쓰는 중이면 화면 전환이 획을 끊기 때문이다. 생성은 수십 ms 수준이다.
+    private func generate() {
+        isGenerating = true
+        setInputEnabled(false)
+        let interval = Self.signposter.beginInterval("generate")
+        saveQueue.generate(family: Self.fontFamily) { [weak self] result in
+            Self.signposter.endInterval("generate", interval)
+            guard let self else { return }
+            isGenerating = false
+            setInputEnabled(true)
+            switch result {
+            case let .success(font):
+                navigationController?.pushViewController(
+                    PreviewViewController(font: font, family: Self.fontFamily), animated: true
+                )
+            case let .failure(error):
+                showGenerationError(error)
+            }
+        }
+    }
+
+    private func showGenerationError(_ error: Error) {
+        let (message, retry): (String, Bool) = switch error {
+        case BridgeError.NothingToGenerate:
+            ("아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요.", false)
+        case BridgeError.Superseded:
+            ("만드는 동안 작성 내용이 바뀌었어요. 다시 만들어 주세요.", true)
+        case SaveQueueError.pendingCommands:
+            // 생성 전에 대기열을 비우므로, 남아 있다면 저장이 실패하고 있다는 뜻이다.
+            ("저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요.", true)
+        case let BridgeError.Font(detail):
+            ("폰트를 만들지 못했어요. (\(detail))", true)
+        case SaveQueueError.storeUnavailable:
+            ("저장소를 열지 못해 만들 수 없어요.", true)
+        default:
+            ("폰트를 만들지 못했어요. (\(type(of: error)))", true)
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: retry ? "취소" : "확인", style: .cancel))
+        if retry {
+            alert.addAction(UIAlertAction(title: "다시 만들기", style: .default) { [weak self] _ in self?.generate() })
+        }
+        present(alert, animated: true)
     }
 
     private func confirm(_ message: String, onConfirm: @escaping () -> Void) {

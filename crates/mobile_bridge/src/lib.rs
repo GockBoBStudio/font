@@ -156,6 +156,8 @@ pub struct GenerationReport {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GenerationResult {
+    /// 검증된 TTF. 게시 파일(`ttf_path`)은 다음 생성 때 교체·삭제되므로 호스트는 이 바이트를 쓴다.
+    pub ttf: Vec<u8>,
     pub ttf_path: String,
     /// 생성에 쓴 스냅샷의 리비전.
     pub revision: u64,
@@ -267,16 +269,16 @@ impl StoreHandle {
     /// 현재 리비전의 활성 획으로 TTF를 만들고, 검증을 통과하면 게시한다.
     /// 저장소 잠금은 스냅샷을 읽을 때와 게시할 때만 잡으므로 생성하는 동안에도 획 저장이 막히지 않는다.
     /// 생성끼리는 직렬로 실행되며, 나중에 시작한 생성이 항상 나중에 게시한다.
-    /// 반환된 `ttf_path`는 다음 생성이 게시될 때 지워지므로 호출자는 바로 읽는다.
     pub fn generate(&self, project_id: String, family: String) -> Result<GenerationResult, BridgeError> {
         let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = self.lock().generation_snapshot(&project_id)?;
-        let generated = font_core::glyphs::generate(&snapshot.strokes, &family)?;
+        let generated = font_core::glyphs::generate(&snapshot.strokes, &family, snapshot.revision)?;
         match self.lock().publish_file(&project_id, "ttf", snapshot.revision, &generated.ttf)? {
             project_store::PublishOutcome::Published(path) => Ok(GenerationResult {
                 ttf_path: path.to_string_lossy().into_owned(),
                 revision: snapshot.revision,
                 report: generated.report.into(),
+                ttf: generated.ttf,
             }),
             project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
         }

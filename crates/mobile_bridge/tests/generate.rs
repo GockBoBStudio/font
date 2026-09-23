@@ -18,8 +18,11 @@ fn generate_publishes_validated_ttf() {
     assert_eq!(result.revision, cmds.len() as u64);
     assert_eq!(result.report.mapped, "가각값고과곽국");
     assert!(result.report.written_unmapped.is_empty());
-    let bytes = std::fs::read(&result.ttf_path).unwrap();
-    assert_eq!(font_core::ttf::validate(&bytes).unwrap().mapped.len(), 7);
+    // 반환 바이트는 게시 파일과 같고, 버전 문자열에 스냅샷 리비전이 들어간다.
+    assert_eq!(std::fs::read(&result.ttf_path).unwrap(), result.ttf);
+    let checked = font_core::ttf::validate(&result.ttf).unwrap();
+    assert_eq!(checked.mapped.len(), 7);
+    assert_eq!(checked.version, font_core::ttf::version_string(result.revision));
 
     // 같은 리비전으로 다시 생성하면 새 파일로 교체되고 이전 파일은 지워진다.
     let again = store.generate("fixture-project".into(), "테스트".into()).unwrap();

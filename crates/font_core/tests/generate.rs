@@ -4,10 +4,13 @@ use font_core::{
     coverage::Slot,
     glyphs::{generate, GenerateError},
     outline::{EmBox, Outline},
-    ttf::{build_font, validate, FontSpec, GlyphShape, GlyphSpec, TtfError},
+    ttf::{build_font, validate, FontSpec, GlyphShape, GlyphSpec, TtfError, BASE_VERSION},
 };
 use ink_contract::{Role, Stroke};
-use write_fonts::read::{tables::glyf::Glyph, FontRef, TableProvider};
+use write_fonts::{
+    read::{tables::glyf::Glyph, FontRef, TableProvider},
+    types::NameId,
+};
 
 fn fixture_strokes() -> Vec<Stroke> {
     ink_contract::fixtures::strokes("layouts_6.json")
@@ -25,7 +28,7 @@ fn component_gids(bytes: &[u8], ch: char) -> Vec<u32> {
 
 #[test]
 fn fixture_maps_exactly_the_written_syllables() {
-    let out = generate(&fixture_strokes(), "테스트").unwrap();
+    let out = generate(&fixture_strokes(), "테스트", 0).unwrap();
     // 수집한 슬롯만으로 만들 수 있는 미작성 음절은 없다: 초성이 ㄱ뿐이고 중성·종성 조합도 작성한 것뿐이다.
     assert_eq!(out.report.mapped.iter().collect::<String>(), "가각값고과곽국");
     assert!(out.report.written_unmapped.is_empty());
@@ -40,7 +43,7 @@ fn fixture_maps_exactly_the_written_syllables() {
 
 #[test]
 fn components_are_keyed_by_role_and_shape() {
-    let ttf = generate(&fixture_strokes(), "테스트").unwrap().ttf;
+    let ttf = generate(&fixture_strokes(), "테스트", 0).unwrap().ttf;
     let (ga, gak, go, gwa) = (
         component_gids(&ttf, '가'),
         component_gids(&ttf, '각'),
@@ -57,7 +60,7 @@ fn components_are_keyed_by_role_and_shape() {
 
 #[test]
 fn shared_slot_uses_the_most_recent_sample() {
-    let out = generate(&fixture_strokes(), "테스트").unwrap();
+    let out = generate(&fixture_strokes(), "테스트", 0).unwrap();
     let source = |slot: &str| {
         out.report.components.iter().find(|(s, _)| s.to_string() == slot).map(|(_, id)| id.as_str()).unwrap()
     };
@@ -71,7 +74,7 @@ fn shared_slot_uses_the_most_recent_sample() {
 fn syllable_with_missing_slot_is_reported_not_mapped() {
     let strokes: Vec<Stroke> =
         fixture_strokes().into_iter().filter(|s| !(s.syllable == '국' as u32 && s.role == Role::V)).collect();
-    let out = generate(&strokes, "테스트").unwrap();
+    let out = generate(&strokes, "테스트", 0).unwrap();
     assert!(!out.report.mapped.contains(&'국'));
     assert_eq!(out.report.written_unmapped.len(), 1);
     let (ch, missing) = &out.report.written_unmapped[0];
@@ -84,11 +87,11 @@ fn syllable_with_missing_slot_is_reported_not_mapped() {
 
 #[test]
 fn nothing_to_map_is_an_error() {
-    assert!(matches!(generate(&[], "테스트"), Err(GenerateError::NothingToMap)));
+    assert!(matches!(generate(&[], "테스트", 0), Err(GenerateError::NothingToMap)));
 }
 
 fn spec(glyphs: Vec<GlyphSpec>) -> FontSpec {
-    FontSpec { family: "Test".into(), version: "Version 0.001".into(), em: EmBox::DEFAULT, glyphs }
+    FontSpec { family: "Test".into(), version: BASE_VERSION.into(), em: EmBox::DEFAULT, glyphs }
 }
 
 fn square() -> Outline {
@@ -125,18 +128,26 @@ fn validate_rejects_mapped_empty_glyph() {
 
 #[test]
 fn korean_family_gets_distinct_ascii_postscript_name() {
-    use write_fonts::types::NameId;
-    let ps_name = |family: &str| {
-        let ttf = generate(&fixture_strokes(), family).unwrap().ttf;
-        let font = FontRef::new(&ttf).unwrap();
-        let name = font.name().unwrap();
-        let record = name.name_record().iter().find(|r| r.name_id() == NameId::POSTSCRIPT_NAME).unwrap();
-        record.string(name.string_data()).unwrap().to_string()
-    };
+    let ps_name =
+        |family: &str| name_string(&generate(&fixture_strokes(), family, 0).unwrap().ttf, NameId::POSTSCRIPT_NAME);
     let (a, b) = (ps_name("프로토타입"), ps_name("테스트"));
     assert!(a.is_ascii() && a.starts_with("Font") && a.ends_with("-Regular"), "{a}");
     assert_ne!(a, b);
     assert_eq!(ps_name("My Hand 1"), "MyHand1-Regular");
+}
+
+#[test]
+fn revision_goes_into_version_and_unique_id() {
+    let ttf = generate(&fixture_strokes(), "테스트", 32).unwrap().ttf;
+    assert_eq!(validate(&ttf).unwrap().version, "Version 0.001;r32");
+    assert!(name_string(&ttf, NameId::UNIQUE_ID).starts_with("Version 0.001;r32;"));
+}
+
+fn name_string(ttf: &[u8], id: NameId) -> String {
+    let font = FontRef::new(ttf).unwrap();
+    let name = font.name().unwrap();
+    let record = name.name_record().iter().find(|r| r.name_id() == id).unwrap();
+    record.string(name.string_data()).unwrap().to_string()
 }
 
 /// 컴포넌트 하나하나는 한도 안이어도 합치면 u16을 넘는 composite는 거부한다(래핑된 maxp 방지).
