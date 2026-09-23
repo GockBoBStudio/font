@@ -5,14 +5,15 @@ import UIKit
 /// 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다.
 ///
 /// 입력 경로에서는 획 변환과 저장 큐 넣기만 한다. 저장·원본 첨부는 `SaveQueue`의 직렬 큐에서 처리한다.
-/// 재진입 시 저장된 획을 캔버스에 다시 그리는 복원은 아직 없다.
+/// 표본에 들어갈 때 저장된 획을 다시 그린다. 복원이 끝날 때까지 입력을 막아 획 목록이 어긋나지 않게 한다.
 final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private static let toolWidth: CGFloat = 6
     private static let roleColors: [Role: UIColor] = [.l: .systemBlue, .v: .systemRed, .t: .systemGreen]
     private static let roleNames: [Role: String] = [.l: "초성", .v: "중성", .t: "종성"]
 
-    private let session = CaptureSession()
-    private var saveQueue: SaveQueue?
+    private let project: CaptureProject
+    private var session: CaptureSession { project.session }
+    private var saveQueue: SaveQueue { project.saveQueue }
 
     private let canvas = PKCanvasView()
     private let cellView = UIView()
@@ -21,6 +22,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private let saveStatus = UILabel()
     private var roleButtons: [UIButton] = []
 
+    /// 레이아웃 뒤 현재 표본을 다시 그려야 한다. 칸 크기가 정해지기 전에는 복원 좌표를 계산할 수 없다.
+    private var needsRedraw = false
     /// 앱이 알고 있는 drawing 획의 ID. `canvas.drawing.strokes`와 같은 순서·개수를 유지한다.
     private var drawnStrokeIds: [String] = []
     /// PencilKit 기본 실행 취소를 끈다. 실행 취소는 공통 이력과 맞추기 위해 이 화면이 소유한다.
@@ -32,16 +35,20 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     override var undoManager: UndoManager? { disabledUndoManager }
 
+    init(project: CaptureProject) {
+        self.project = project
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("코드로만 만든다") }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "작성"
         view.backgroundColor = .systemBackground
 
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("projects")
-        saveQueue = SaveQueue(rootDir: root, projectId: "prototype", projectName: "프로토타입") { [weak self] in
-            self?.show($0)
-        }
+        saveQueue.onStatus = { [weak self] in self?.show($0) }
 
         cellView.layer.borderColor = UIColor.separator.cgColor
         cellView.layer.borderWidth = 1
@@ -111,11 +118,44 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             buttons.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -16),
         ])
         refresh()
+        restore()
+    }
+
+    /// 세션을 복원한 뒤 레이아웃이 끝나면 현재 표본을 다시 그린다. 그동안 입력을 막는다.
+    private func restore() {
+        setInputEnabled(false)
+        project.restoreIfNeeded { [weak self] result in
+            guard let self else { return }
+            if case .failure = result {
+                let alert = UIAlertController(title: nil, message: "저장소를 열지 못했습니다.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "다시 시도", style: .default) { [weak self] _ in self?.restore() })
+                present(alert, animated: true)
+                return
+            }
+            refresh()
+            requestRedraw()
+        }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        saveQueue.flush()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateGuide()
+        if needsRedraw, !cellRect.isEmpty {
+            needsRedraw = false
+            redrawCurrentSample()
+        }
+    }
+
+    /// 다음 레이아웃에서 현재 표본을 다시 그린다. 그때까지 입력을 막는다.
+    private func requestRedraw() {
+        setInputEnabled(false)
+        needsRedraw = true
+        view.setNeedsLayout()
     }
 
     /// 음절 칸의 캔버스 좌표.
@@ -144,7 +184,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             }
             guard case let .commitStroke(stroke) = command else { continue }
             drawnStrokeIds.append(stroke.strokeId)
-            saveQueue?.enqueue(command, nativeOriginal: pk)
+            saveQueue.enqueue(command, nativeOriginal: pk)
         }
     }
 
@@ -153,13 +193,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func undo() {
         guard let command = try? session.undoLast(), case let .undoStroke(id) = command else { return }
         removeFromCanvas([id])
-        saveQueue?.enqueue(command)
+        saveQueue.enqueue(command)
     }
 
     private func rewrite() {
         guard let (command, removed) = try? session.rewriteRole() else { return }
         removeFromCanvas(removed)
-        saveQueue?.enqueue(command)
+        saveQueue.enqueue(command)
     }
 
     private func nextRole(force: Bool) {
@@ -179,9 +219,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func nextSample(force: Bool) {
         do {
             try session.nextSample(force: force)
-            canvas.drawing = PKDrawing()
-            drawnStrokeIds = []
             refresh()
+            requestRedraw()
         } catch let CaptureSessionError.roleEmpty(role) {
             confirm("\(Self.roleNames[role] ?? "")이 비어 있습니다. 다음 글자로 넘어갈까요?") { [weak self] in
                 self?.nextSample(force: true)
@@ -202,6 +241,43 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         }
         drawnStrokeIds = kept
         canvas.drawing = drawing
+    }
+
+    /// 현재 표본의 저장된 획을 다시 그린다. 저장 대기 작업을 먼저 처리하므로 방금 쓴 획도 포함된다.
+    /// 원본 디코딩은 저장 큐에서 끝내고 메인 스레드에는 완성된 drawing만 넘긴다.
+    private func redrawCurrentSample() {
+        let sample = session.currentSample
+        drawnStrokeIds = []
+        canvas.drawing = PKDrawing()
+        // 아직 쓴 획이 없는 표본은 저장소를 읽을 필요가 없다.
+        guard sample.roles.contains(where: { !session.strokeIds(for: $0).isEmpty }) else {
+            return setInputEnabled(true)
+        }
+        setInputEnabled(false)
+        let cell = cellRect
+        saveQueue.loadSample(sample.sampleId, transform: { saved in
+            saved.compactMap { s -> (String, PKStroke)? in
+                let ink = PKInk(.monoline, color: Self.roleColors[s.stroke.role] ?? .label)
+                return StrokeRestorer.restore(s, into: cell, ink: ink).map { (s.stroke.strokeId, $0) }
+            }
+        }, completion: { [weak self] result in
+            guard let self, session.currentSample.sampleId == sample.sampleId else { return }
+            switch result {
+            case let .success(restored):
+                // 목록을 먼저 바꿔 drawing 변경 콜백이 복원 획을 새 획으로 보지 않게 한다.
+                drawnStrokeIds = restored.map(\.0)
+                canvas.drawing = PKDrawing(strokes: restored.map(\.1))
+                setInputEnabled(true)
+            case .failure:
+                // 저장되지 않은 획이 있거나 저장소를 읽지 못했다. 빈 캔버스에 입력을 받지 않고 잠시 후 다시 그린다.
+                prompt.text = "저장을 기다리는 중…"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, session.currentSample.sampleId == sample.sampleId else { return }
+                    refresh()
+                    requestRedraw()
+                }
+            }
+        })
     }
 
     // MARK: 표시
@@ -232,6 +308,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         if let error = status.lastError { text += " · \(error)" }
         saveStatus.text = text
         saveStatus.textColor = status.lastError == nil ? .secondaryLabel : .systemRed
+    }
+
+    private func setInputEnabled(_ enabled: Bool) {
+        canvas.isUserInteractionEnabled = enabled
+        setRoleButtonsEnabled(enabled)
     }
 
     private func setRoleButtonsEnabled(_ enabled: Bool) {

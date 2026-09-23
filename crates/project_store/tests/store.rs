@@ -103,6 +103,37 @@ fn second_store_on_same_root_is_blocked() {
 }
 
 #[test]
+fn resume_state_counts_undone_strokes_and_sample_query_filters() {
+    let (_dir, mut store) = open_with_project();
+    let cmds = fixture("undo_rewrite.json");
+    for env in &cmds {
+        store.apply(env).unwrap();
+    }
+    // 각: 획 4개(순서 0..3) → T 실행 취소, V 재작성. 활성은 L 하나지만 다음 순서는 4다.
+    let state = store.resume_state("fixture-project").unwrap();
+    assert_eq!(state.active.len(), 1);
+    assert_eq!(state.next_order, vec![("sample-AC01".to_string(), 4)]);
+
+    let Command::CommitStroke { stroke } = &cmds[0].command else { panic!("commit fixture") };
+    store.attach_native_original("fixture-project", &stroke.stroke_id, b"pk").unwrap();
+    let saved = store.sample_strokes("fixture-project", "sample-AC01").unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].native_original.as_deref(), Some(&b"pk"[..]));
+    assert!(store.sample_strokes("fixture-project", "sample-AC00").unwrap().is_empty());
+
+    // 원본을 읽을 수 없으면 표본 전체가 실패하지 않고 원본만 없음으로 돌아온다.
+    let files = _dir.path().join("files");
+    for entry in std::fs::read_dir(&files).unwrap() {
+        let p = entry.unwrap().path();
+        std::fs::remove_file(&p).unwrap();
+        std::fs::create_dir(&p).unwrap(); // 파일 대신 디렉터리: NotFound가 아닌 읽기 오류
+    }
+    let saved = store.sample_strokes("fixture-project", "sample-AC01").unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].native_original, None);
+}
+
+#[test]
 fn native_original_survives_orphan_cleanup() {
     let (dir, mut store) = open_with_project();
     let cmds = fixture("no_pressure.json");
@@ -117,4 +148,10 @@ fn native_original_survives_orphan_cleanup() {
     let store = ProjectStore::open(dir.path()).unwrap();
     assert_eq!(store.remove_orphan_files().unwrap(), 0);
     assert_eq!(std::fs::read(&second).unwrap(), b"pk-2");
+    assert_eq!(store.native_original("fixture-project", &stroke.stroke_id).unwrap(), Some(b"pk-2".to_vec()));
+    assert_eq!(store.native_original("fixture-project", "missing").unwrap(), None);
+
+    // 원본 파일이 사라져도 오류가 아니라 없음으로 본다.
+    std::fs::remove_file(&second).unwrap();
+    assert_eq!(store.native_original("fixture-project", &stroke.stroke_id).unwrap(), None);
 }

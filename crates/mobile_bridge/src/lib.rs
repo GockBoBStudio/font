@@ -105,6 +105,25 @@ pub struct AppliedCommand {
     pub duplicate: bool,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SavedStroke {
+    pub stroke: Stroke,
+    pub native_original: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SampleOrder {
+    pub sample_id: String,
+    pub next: u32,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ResumeState {
+    pub active: Vec<Stroke>,
+    /// 실행 취소·재작성된 획까지 포함한 표본별 다음 순서.
+    pub next_order: Vec<SampleOrder>,
+}
+
 /// 저장소 디렉터리 하나에 대한 유일한 저장 서비스.
 #[derive(uniffi::Object)]
 pub struct StoreHandle {
@@ -148,6 +167,25 @@ impl StoreHandle {
     ) -> Result<(), BridgeError> {
         self.lock().attach_native_original(&project_id, &stroke_id, &bytes)?;
         Ok(())
+    }
+
+    /// 작성 화면 이어 쓰기 상태(원본 없음).
+    pub fn resume_state(&self, project_id: String) -> Result<ResumeState, BridgeError> {
+        let s = self.lock().resume_state(&project_id)?;
+        Ok(ResumeState {
+            active: s.active,
+            next_order: s.next_order.into_iter().map(|(sample_id, next)| SampleOrder { sample_id, next }).collect(),
+        })
+    }
+
+    /// 표본 하나의 활성 획과 복구용 원본. 원본이 없으면 호스트가 공통 획에서 재구성한다.
+    pub fn sample_strokes(&self, project_id: String, sample_id: String) -> Result<Vec<SavedStroke>, BridgeError> {
+        Ok(self
+            .lock()
+            .sample_strokes(&project_id, &sample_id)?
+            .into_iter()
+            .map(|s| SavedStroke { stroke: s.stroke, native_original: s.native_original })
+            .collect())
     }
 
     pub fn active_strokes(&self, project_id: String) -> Result<Vec<Stroke>, BridgeError> {

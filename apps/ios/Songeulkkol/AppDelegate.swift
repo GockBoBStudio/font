@@ -1,3 +1,4 @@
+import CaptureKit
 import UIKit
 
 @main
@@ -5,13 +6,34 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {}
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var flushTask = UIBackgroundTaskIdentifier.invalid
+    /// 저장 큐·세션은 화면이 아니라 프로젝트 단위로 산다. 작성 화면을 다시 열어도 저장소를 다시 열지 않는다.
+    private lazy var project = CaptureProject(
+        rootDir: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("projects"),
+        projectId: "prototype",
+        projectName: "프로토타입"
+    )
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         // 내비게이션은 호스트가 소유한다. 이후 Flutter add-to-app 화면도 이 스택에 올린다.
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UINavigationController(rootViewController: HomeViewController())
+        window.rootViewController = UINavigationController(rootViewController: HomeViewController(project: project))
         window.makeKeyAndVisible()
         self.window = window
+    }
+
+    /// 대기 중인 저장을 끝낼 시간을 요청한다. 실패한 작업은 대기열에 남아 다음 실행 중 재시도된다.
+    func sceneDidEnterBackground(_: UIScene) {
+        guard flushTask == .invalid else { return }
+        flushTask = UIApplication.shared.beginBackgroundTask(withName: "save-flush") { [weak self] in self?.endFlushTask() }
+        project.saveQueue.flush { [weak self] _ in self?.endFlushTask() }
+    }
+
+    private func endFlushTask() {
+        guard flushTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(flushTask)
+        flushTask = .invalid
     }
 }

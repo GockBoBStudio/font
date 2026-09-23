@@ -4,7 +4,11 @@ import PencilKit
 /// 확정 획 저장 전용 직렬 큐. 저장소(`StoreHandle`)는 이 큐 안에서만 쓴다.
 ///
 /// - 입력 콜백·메인 스레드는 `enqueue`로 넣기만 하고 완료를 기다리지 않는다.
-/// - 명령은 넣은 순서대로 적용한다. 실패한 명령과 그 뒤 명령은 버리지 않고 대기열에 남긴다.
+/// - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 대기열에 남기며,
+///   다음 `enqueue`·`flush` 때 다시 시도한다.
+/// - 원본 첨부 실패는 명령 대기열을 막지 않는다. 별도 목록에 두고 매번 다시 시도한다.
+/// - 읽기(`load*`)는 명령 대기열이 비어 있을 때만 성공한다. 커밋되지 않은 획이 빠진 결과를 돌려주지 않는다.
+/// - 저장소 열기에 실패하면 다음 시도 때 다시 연다.
 /// - `request_id`는 넣을 때 정하므로 재시도해도 한 번만 적용된다.
 public final class SaveQueue: @unchecked Sendable {
     public struct Status: Equatable {
@@ -13,81 +17,141 @@ public final class SaveQueue: @unchecked Sendable {
         public var lastError: String?
     }
 
-    private struct Item {
+    private struct PendingCommand {
         let requestId: String
         let command: Command
         /// 원본 직렬화는 입력 경로가 아니라 저장 큐에서 한다.
         let nativeOriginal: PKStroke?
     }
 
+    /// 공통 획은 커밋됐지만 원본 첨부가 실패한 항목. 직렬화는 한 번만 한다.
+    private struct PendingAttachment {
+        let strokeId: String
+        let data: Data
+    }
+
     private let queue = DispatchQueue(label: "app.songeulkkol.save", qos: .userInitiated)
+    private let rootDir: URL
     private let projectId: String
-    private let onStatus: (Status) -> Void
+    private let projectName: String
+    private let openStore: (String) throws -> StoreHandle
     // 아래는 queue 안에서만 접근한다.
     private var store: StoreHandle?
     private var revision: UInt64 = 0
-    private var items: [Item] = []
-    private var lastError: String?
+    private var commands: [PendingCommand] = []
+    private var attachments: [PendingAttachment] = []
+    private var commandError: String?
+    private var attachmentError: String?
 
-    /// 저장소 열기도 큐에서 한다. `onStatus`는 메인 스레드에서 호출된다.
-    public init(rootDir: URL, projectId: String, projectName: String, onStatus: @escaping (Status) -> Void) {
+    /// 저장 상태 구독. 메인 스레드에서 설정·호출되며, 설정하는 즉시 마지막 상태를 한 번 전달한다.
+    public var onStatus: ((Status) -> Void)? {
+        didSet { if let lastStatus { onStatus?(lastStatus) } }
+    }
+
+    /// 메인 스레드 전용.
+    private var lastStatus: Status?
+
+    /// `openStore`는 테스트에서 실패를 주입할 때만 바꾼다.
+    public init(
+        rootDir: URL, projectId: String, projectName: String,
+        openStore: @escaping (String) throws -> StoreHandle = { try StoreHandle.open(rootDir: $0) }
+    ) {
+        self.rootDir = rootDir
         self.projectId = projectId
-        self.onStatus = onStatus
-        queue.async { [self] in
-            do {
-                try FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
-                let store = try StoreHandle.open(rootDir: rootDir.path)
-                try store.createProjectIfMissing(projectId: projectId, name: projectName)
-                revision = try store.revision(projectId: projectId)
-                self.store = store
-            } catch {
-                lastError = describe(error)
-            }
-            drain()
-        }
+        self.projectName = projectName
+        self.openStore = openStore
+        queue.async { [self] in drain() }
     }
 
     public func enqueue(_ command: Command, nativeOriginal: PKStroke? = nil) {
-        let item = Item(requestId: UUID().uuidString.lowercased(), command: command, nativeOriginal: nativeOriginal)
+        let pending = PendingCommand(requestId: UUID().uuidString.lowercased(), command: command, nativeOriginal: nativeOriginal)
         queue.async { [self] in
-            items.append(item)
+            commands.append(pending)
             drain()
         }
     }
 
-    /// 테스트·종료 처리용: 지금까지 넣은 작업이 끝날 때까지 기다린다. 메인 스레드 입력 경로에서 부르지 않는다.
+    /// 대기 작업을 다시 시도한다. 화면을 떠날 때·백그라운드 진입 시 호출한다.
+    /// `completion`은 메인 스레드에서 남은 작업 수와 함께 호출된다.
+    public func flush(completion: ((Int) -> Void)? = nil) {
+        queue.async { [self] in
+            drain()
+            let pending = commands.count + attachments.count
+            if let completion { DispatchQueue.main.async { completion(pending) } }
+        }
+    }
+
+    /// 대기 작업을 먼저 처리한 뒤 이어 쓰기 상태를 읽는다. `completion`은 메인 스레드에서 호출된다.
+    public func loadResumeState(completion: @escaping (Result<ResumeState, Error>) -> Void) {
+        read({ store, projectId in try store.resumeState(projectId: projectId) }, completion: completion)
+    }
+
+    /// 대기 작업을 먼저 처리한 뒤 표본 하나의 획을 원본과 함께 읽는다.
+    /// `transform`은 저장 큐에서 실행되므로 원본 디코딩 같은 무거운 변환을 메인 스레드 밖에서 끝낼 수 있다.
+    public func loadSample<T>(
+        _ sampleId: String,
+        transform: @escaping ([SavedStroke]) -> T,
+        completion: @escaping (Result<T, Error>) -> Void
+    ) {
+        read({ store, projectId in transform(try store.sampleStrokes(projectId: projectId, sampleId: sampleId)) },
+             completion: completion)
+    }
+
+    private func read<T>(_ body: @escaping (StoreHandle, String) throws -> T, completion: @escaping (Result<T, Error>) -> Void) {
+        queue.async { [self] in
+            drain()
+            let result = Result { () throws -> T in
+                guard let store else { throw SaveQueueError.storeUnavailable }
+                guard commands.isEmpty else { throw SaveQueueError.pendingCommands(commands.count) }
+                return try body(store, projectId)
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    /// 테스트용: 지금까지 넣은 작업이 끝날 때까지 기다린다. 메인 스레드 입력 경로에서 부르지 않는다.
     public func waitUntilIdle() {
         queue.sync {}
     }
 
-    /// 테스트·복원용. 큐 안에서 읽는다.
-    public func activeStrokes() throws -> [Stroke] {
-        try queue.sync {
-            guard let store else { throw SaveQueueError.storeUnavailable }
-            return try store.activeStrokes(projectId: projectId)
-        }
-    }
-
     private func drain() {
         defer { report() }
-        guard let store else { return }
-        while let item = items.first {
+        guard let store = openStoreIfNeeded() else { return }
+        commandError = nil
+        while let pending = commands.first {
             do {
-                try apply(item, store: store)
-                items.removeFirst()
-                lastError = nil
+                let applied = try apply(requestId: pending.requestId, command: pending.command, store: store)
+                commands.removeFirst()
+                if case let .commitStroke(stroke) = pending.command, let original = pending.nativeOriginal, !applied.duplicate {
+                    attachments.append(PendingAttachment(strokeId: stroke.strokeId, data: StrokeConverter.nativeOriginal(original)))
+                }
             } catch {
-                lastError = describe(error)
-                return
+                commandError = describe(error)
+                break
+            }
+        }
+        retryAttachments(store: store)
+    }
+
+    /// 원본 첨부 실패는 공통 획 커밋을 되돌리지 않는다. 실패한 첨부만 남겨 다음에 다시 시도한다.
+    private func retryAttachments(store: StoreHandle) {
+        attachmentError = nil
+        attachments = attachments.filter { item in
+            do {
+                try store.attachNativeOriginal(projectId: projectId, strokeId: item.strokeId, bytes: item.data)
+                return false
+            } catch {
+                attachmentError = "원본 " + describe(error)
+                return true
             }
         }
     }
 
-    private func apply(_ item: Item, store: StoreHandle) throws {
+    private func apply(requestId: String, command: Command, store: StoreHandle) throws -> AppliedCommand {
         let envelope = { (revision: UInt64) in
             CommandEnvelope(
                 schemaVersion: schemaVersion(), projectId: self.projectId, revision: revision,
-                requestId: item.requestId, command: item.command
+                requestId: requestId, command: command
             )
         }
         let applied: AppliedCommand
@@ -99,21 +163,33 @@ public final class SaveQueue: @unchecked Sendable {
             applied = try store.apply(envelope: envelope(revision))
         }
         revision = applied.revision
-        if case let .commitStroke(stroke) = item.command, let original = item.nativeOriginal, !applied.duplicate {
-            // 원본 첨부 실패는 공통 획 커밋을 되돌리지 않는다. 오류만 알린다.
-            do {
-                try store.attachNativeOriginal(
-                    projectId: projectId, strokeId: stroke.strokeId, bytes: StrokeConverter.nativeOriginal(original)
-                )
-            } catch {
-                lastError = describe(error)
-            }
+        return applied
+    }
+
+    private func openStoreIfNeeded() -> StoreHandle? {
+        if let store { return store }
+        do {
+            try FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+            let store = try openStore(rootDir.path)
+            try store.createProjectIfMissing(projectId: projectId, name: projectName)
+            revision = try store.revision(projectId: projectId)
+            self.store = store
+            return store
+        } catch {
+            commandError = describe(error)
+            return nil
         }
     }
 
     private func report() {
-        let status = Status(pending: items.count, revision: revision, lastError: lastError)
-        DispatchQueue.main.async { [onStatus] in onStatus(status) }
+        let status = Status(
+            pending: commands.count + attachments.count, revision: revision, lastError: commandError ?? attachmentError
+        )
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            lastStatus = status
+            onStatus?(status)
+        }
     }
 
     /// 오류 메시지에 획·파일 내용을 넣지 않는다.
@@ -126,6 +202,8 @@ public final class SaveQueue: @unchecked Sendable {
     }
 }
 
-public enum SaveQueueError: Error {
+public enum SaveQueueError: Error, Equatable {
     case storeUnavailable
+    /// 아직 커밋되지 않은 명령이 있어 저장소 내용이 화면 상태와 다르다.
+    case pendingCommands(Int)
 }

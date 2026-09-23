@@ -76,6 +76,23 @@ pub enum StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+/// 저장된 획과 복구용 플랫폼 고유 원본.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedStroke {
+    pub stroke: Stroke,
+    /// 붙어 있지 않거나 파일이 사라졌으면 `None`(공통 획으로 복구한다).
+    pub native_original: Option<Vec<u8>>,
+}
+
+/// 작성 화면을 이어 쓰기 위한 상태.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResumeState {
+    /// 확정 순서대로의 활성 획(원본 없음).
+    pub active: Vec<Stroke>,
+    /// 표본별 다음 획 순서. 실행 취소·재작성된 획까지 포함해 계산하므로 번호가 다시 쓰이지 않는다.
+    pub next_order: Vec<(String, u32)>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Applied {
     /// 적용 후 프로젝트 리비전.
@@ -199,6 +216,61 @@ impl ProjectStore {
             self.conn.prepare("SELECT body FROM strokes WHERE project_id = ?1 AND active = 1 ORDER BY rowid")?;
         let rows = stmt.query_map([project_id], |r| r.get::<_, String>(0))?;
         rows.map(|body| Ok(serde_json::from_str(&body?)?)).collect()
+    }
+
+    /// 이어 쓰기 상태. 원본 파일은 읽지 않는다.
+    pub fn resume_state(&self, project_id: &str) -> Result<ResumeState> {
+        let mut stmt = self.conn.prepare(
+            "SELECT sample_id, MAX(json_extract(body, '$.order')) + 1 FROM strokes
+             WHERE project_id = ?1 GROUP BY sample_id ORDER BY sample_id",
+        )?;
+        let next_order = stmt
+            .query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(ResumeState { active: self.active_strokes(project_id)?, next_order })
+    }
+
+    /// 표본 하나의 활성 획과 원본. 표본 인덱스로 조회하며 한 번의 질의로 원본 참조를 함께 읽는다.
+    pub fn sample_strokes(&self, project_id: &str, sample_id: &str) -> Result<Vec<SavedStroke>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT body, native_original FROM strokes
+             WHERE project_id = ?1 AND sample_id = ?2 AND active = 1 ORDER BY rowid",
+        )?;
+        let rows = stmt.query_map(params![project_id, sample_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+        })?;
+        rows.map(|row| {
+            let (body, original) = row?;
+            // 원본은 복구용이다. 읽지 못하면(권한·손상 등) 공통 획으로 복구하도록 없음으로 둔다.
+            Ok(SavedStroke {
+                stroke: serde_json::from_str(&body)?,
+                native_original: self.read_file(original).unwrap_or(None),
+            })
+        })
+        .collect()
+    }
+
+    /// 획의 플랫폼 고유 원본. 붙어 있지 않거나 파일이 사라졌으면 `None`(공통 획으로 복구한다).
+    pub fn native_original(&self, project_id: &str, stroke_id: &str) -> Result<Option<Vec<u8>>> {
+        let name: Option<Option<String>> = self
+            .conn
+            .query_row(
+                "SELECT native_original FROM strokes WHERE project_id = ?1 AND stroke_id = ?2",
+                params![project_id, stroke_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        self.read_file(name.flatten())
+    }
+
+    /// `files/` 안의 파일. 이름이 없거나 파일이 사라졌으면 `None`.
+    fn read_file(&self, name: Option<String>) -> Result<Option<Vec<u8>>> {
+        let Some(name) = name else { return Ok(None) };
+        match fs::read(self.root.join(FILES_DIR).join(name)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// 생성 산출물(TTF 등)을 게시한다. 이전 정상본은 DB 참조가 바뀐 뒤에만 지운다.

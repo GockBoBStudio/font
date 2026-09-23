@@ -61,6 +61,22 @@ public final class CaptureSession {
         self.samples = samples
     }
 
+    /// 저장소의 이어 쓰기 상태로 순서 번호와 역할별 획 목록을 복원하고, 첫 미완료 표본의 첫 빈 역할로 이동한다.
+    /// 순서 번호는 저장소가 실행 취소된 획까지 포함해 계산하므로 다시 쓰이지 않는다.
+    public func restore(from state: ResumeState) {
+        nextOrder = Dictionary(uniqueKeysWithValues: state.nextOrder.map { ($0.sampleId, $0.next) })
+        activeStrokes = [:]
+        for s in state.active {
+            activeStrokes[RoleKey(sampleId: s.sampleId, role: s.role), default: []].append(s.strokeId)
+        }
+        pendingContext = nil
+        let firstIncomplete = samples.firstIndex { sample in
+            sample.roles.contains { activeStrokes[RoleKey(sampleId: sample.sampleId, role: $0)] == nil }
+        }
+        sampleIndex = firstIncomplete ?? samples.count - 1
+        roleIndex = currentSample.roles.firstIndex { strokeIds(for: $0).isEmpty } ?? 0
+    }
+
     public var currentSample: SampleSpec { samples[sampleIndex] }
     public var currentRole: Role { currentSample.roles[roleIndex] }
     public var isLastRole: Bool { roleIndex == currentSample.roles.count - 1 }

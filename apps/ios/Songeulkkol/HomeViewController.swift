@@ -7,8 +7,17 @@ final class HomeViewController: UIViewController {
     /// 코어 호출은 메인 스레드에서 하지 않는다. 생성 작업용 큐.
     private let generation = DispatchQueue(label: "app.songeulkkol.generation", qos: .userInitiated)
 
+    private let project: CaptureProject
     private let status = UILabel()
     private let preview = UILabel()
+
+    init(project: CaptureProject) {
+        self.project = project
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("코드로만 만든다") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -25,7 +34,8 @@ final class HomeViewController: UIViewController {
             self?.runSmoke()
         })
         let capture = UIButton(configuration: .bordered(), primaryAction: UIAction(title: "작성 화면 열기") { [weak self] _ in
-            self?.navigationController?.pushViewController(CaptureViewController(), animated: true)
+            guard let self else { return }
+            navigationController?.pushViewController(CaptureViewController(project: project), animated: true)
         })
 
         let stack = UIStackView(arrangedSubviews: [status, smoke, capture, preview])

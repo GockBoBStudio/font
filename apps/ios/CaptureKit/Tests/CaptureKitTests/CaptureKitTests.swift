@@ -148,6 +148,40 @@ final class SaveQueueIntegrationTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    private func queue(openStore: ((String) throws -> StoreHandle)? = nil) -> SaveQueue {
+        if let openStore {
+            return SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트", openStore: openStore)
+        }
+        return SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트")
+    }
+
+    /// 큐 작업을 모두 끝낸 뒤 메인 스레드로 전달된 마지막 상태.
+    private func settledStatus(_ queue: SaveQueue) -> SaveQueue.Status? {
+        var latest: SaveQueue.Status?
+        queue.onStatus = { latest = $0 }
+        queue.waitUntilIdle()
+        let exp = expectation(description: "main")
+        DispatchQueue.main.async { exp.fulfill() }
+        wait(for: [exp], timeout: 5)
+        return latest
+    }
+
+    private func waitFor<T>(_ start: (@escaping (Result<T, Error>) -> Void) -> Void) throws -> T {
+        var result: Result<T, Error>?
+        let exp = expectation(description: "load")
+        start { result = $0; exp.fulfill() }
+        wait(for: [exp], timeout: 5)
+        return try XCTUnwrap(result).get()
+    }
+
+    private func active(_ queue: SaveQueue) throws -> [Stroke] {
+        try waitFor { queue.loadResumeState(completion: $0) }.active
+    }
+
+    private func sample(_ queue: SaveQueue, _ sampleId: String) throws -> [SavedStroke] {
+        try waitFor { queue.loadSample(sampleId, transform: { $0 }, completion: $0) }
+    }
+
     private func write(_ session: CaptureSession, _ queue: SaveQueue, _ points: [(CGFloat, CGFloat)]) {
         let pk = pkStroke(points)
         session.beginStroke(cellRect: cell, toolWidth: 6)
@@ -162,7 +196,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         for _ in 0 ..< 3 { try session.nextSample(force: true) }
         XCTAssertEqual(session.currentSample.character, "각")
 
-        var queue: SaveQueue? = SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트") { _ in }
+        var queue: SaveQueue? = self.queue()
         write(session, queue!, [(120, 220), (250, 220), (240, 380)])        // L
         try session.nextRole()
         write(session, queue!, [(360, 210), (360, 420)])                    // V
@@ -171,7 +205,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         write(session, queue!, [(180, 460), (420, 460), (400, 580)])        // T
         queue!.waitUntilIdle()
 
-        var strokes = try queue!.activeStrokes()
+        var strokes = try active(queue!)
         XCTAssertEqual(strokes.map(\.role), [.l, .v, .v, .t])
         XCTAssertEqual(strokes.map(\.order), [0, 1, 2, 3])
         XCTAssertTrue(strokes.allSatisfy { $0.syllable == 0xAC01 && $0.layout.hasFinal })
@@ -181,7 +215,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         try session.previousRole()
         queue!.enqueue(try session.rewriteRole().command)
         queue!.waitUntilIdle()
-        strokes = try queue!.activeStrokes()
+        strokes = try active(queue!)
         XCTAssertEqual(strokes.map(\.role), [.l])
 
         // 다시 열어도 리비전과 획이 이어지고, 네이티브 원본은 고아 정리에서 살아남는다.
@@ -190,16 +224,146 @@ final class SaveQueueIntegrationTests: XCTestCase {
         let originals = try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }
         XCTAssertEqual(originals.count, 4)
 
-        var status: SaveQueue.Status?
-        let exp = expectation(description: "status")
-        let reopened = SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트") {
-            if status == nil { status = $0; exp.fulfill() }
-        }
-        reopened.waitUntilIdle()
-        wait(for: [exp], timeout: 5)
+        let reopened = self.queue()
+        let status = settledStatus(reopened)
         XCTAssertEqual(status?.revision, 6)
         XCTAssertNil(status?.lastError)
-        XCTAssertEqual(try reopened.activeStrokes().map(\.role), [.l])
+        XCTAssertEqual(try active(reopened).map(\.role), [.l])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }.count, 4)
+    }
+
+    /// 리뷰 #2: 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다.
+    func testRestoredSessionContinuesWithoutOrderCollision() throws {
+        let queue = self.queue()
+        let first = CaptureSession()
+        write(first, queue, [(120, 220), (250, 380)])   // 가 L
+        try first.nextRole()
+        write(first, queue, [(360, 210), (360, 420)])   // 가 V
+        try first.nextSample()
+        write(first, queue, [(150, 220), (400, 220)])   // 고 L
+
+        let second = CaptureSession()
+        second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
+        XCTAssertEqual(second.currentSample.character, "고")
+        XCTAssertEqual(second.currentRole, .v)
+        XCTAssertEqual(second.strokeIds(for: .l).count, 1)
+        write(second, queue, [(250, 300), (250, 420)])  // 고 V
+
+        let strokes = try active(queue)
+        let goOrders = strokes.filter { $0.syllable == 0xACE0 }.map(\.order)
+        XCTAssertEqual(goOrders, [0, 1], "순서 번호가 이어진다")
+        XCTAssertEqual(Set(strokes.map(\.strokeId)).count, strokes.count)
+    }
+
+    /// 실행 취소한 획의 순서 번호는 다시 연 세션에서도 다시 쓰이지 않는다.
+    func testRestoredOrderSkipsUndoneStrokes() throws {
+        let queue = self.queue()
+        let first = CaptureSession()
+        for _ in 0 ..< 3 { write(first, queue, [(120, 220), (250, 380)]) }
+        for _ in 0 ..< 2 { queue.enqueue(try XCTUnwrap(try first.undoLast())) }
+
+        let second = CaptureSession()
+        second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
+        write(second, queue, [(120, 220), (250, 380)])
+        XCTAssertEqual(try active(queue).map(\.order), [0, 3])
+    }
+
+    /// 리뷰 #1: 원본 첨부 실패가 성공한 커밋에 가려지지 않고, 다시 시도하면 첨부된다.
+    func testOriginalAttachFailureIsKeptAndRetried() throws {
+        let queue = self.queue()
+        let files = root.appendingPathComponent("files")
+        _ = settledStatus(queue)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: files.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: files.path) }
+
+        let session = CaptureSession()
+        write(session, queue, [(120, 220), (250, 380)])
+        write(session, queue, [(130, 230), (260, 390)])
+        var status = settledStatus(queue)
+        XCTAssertNotNil(status?.lastError)
+        XCTAssertEqual(status?.pending, 2, "첨부 재시도만 남는다")
+        XCTAssertEqual(status?.revision, 2, "첨부 실패가 이후 획 커밋을 막지 않는다")
+        let sampleId = SampleSpec.prototype[0].sampleId
+        let saved = try sample(queue, sampleId)
+        XCTAssertEqual(saved.count, 2, "공통 획은 모두 커밋됐다")
+        XCTAssertTrue(saved.allSatisfy { $0.nativeOriginal == nil })
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: files.path)
+        queue.flush()
+        status = settledStatus(queue)
+        XCTAssertNil(status?.lastError)
+        XCTAssertEqual(status?.pending, 0)
+        XCTAssertTrue(try sample(queue, sampleId).allSatisfy { $0.nativeOriginal != nil })
+    }
+
+    /// 커밋되지 않은 명령이 남아 있으면 읽기는 실패한다. 빠진 획으로 화면을 그리지 않게 한다.
+    func testReadFailsWhileCommandsArePending() throws {
+        let queue = self.queue()
+        queue.enqueue(.undoStroke(strokeId: "missing"))
+        XCTAssertThrowsError(try sample(queue, SampleSpec.prototype[0].sampleId)) {
+            XCTAssertEqual($0 as? SaveQueueError, .pendingCommands(1))
+        }
+        XCTAssertEqual(settledStatus(queue)?.pending, 1)
+    }
+
+    /// 리뷰 #3: 저장소 열기에 실패해도 다음 시도에서 다시 열고 대기 작업을 저장한다.
+    func testStoreOpenIsRetried() throws {
+        var attempts = 0
+        let queue = self.queue(openStore: { path in
+            attempts += 1
+            if attempts == 1 { throw BridgeError.Store(detail: "locked") }
+            return try StoreHandle.open(rootDir: path)
+        })
+        XCTAssertNotNil(settledStatus(queue)?.lastError)
+        write(CaptureSession(), queue, [(120, 220), (250, 380)])
+        let status = settledStatus(queue)
+        XCTAssertNil(status?.lastError)
+        XCTAssertEqual(status?.revision, 1)
+        XCTAssertEqual(attempts, 2)
+    }
+}
+
+final class StrokeRestorerTests: XCTestCase {
+    private let currentCell = CGRect(x: 40, y: 60, width: 200, height: 200)
+
+    private func normalized(_ s: Stroke) -> [CGPoint] {
+        s.samples.map { p in
+            let q = affineApply(m: s.canvasToCell, x: p.x, y: p.y)
+            return CGPoint(x: q.x, y: q.y)
+        }
+    }
+
+    private func assertSamePoints(_ a: [CGPoint], _ b: [CGPoint], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(a.count, b.count, file: file, line: line)
+        for (p, q) in zip(a, b) {
+            XCTAssertEqual(p.x, q.x, accuracy: 1e-3, file: file, line: line)
+            XCTAssertEqual(p.y, q.y, accuracy: 1e-3, file: file, line: line)
+        }
+    }
+
+    private func saved(original: Bool) -> SavedStroke {
+        let pk = pkStroke([(120, 220), (300, 400), (480, 580)])
+        let stroke = StrokeConverter.convert(pk, context: context(), strokeId: "id", order: 0)
+        return SavedStroke(stroke: stroke, nativeOriginal: original ? StrokeConverter.nativeOriginal(pk) : nil)
+    }
+
+    /// 원본·공통 획 어느 쪽으로 복구해도 다른 크기의 칸에서 칸 기준 위치가 유지된다.
+    private func assertRestoreKeepsCellPosition(original: Bool) throws {
+        let s = saved(original: original)
+        let restored = try XCTUnwrap(StrokeRestorer.restore(s, into: currentCell, ink: PKInk(.monoline, color: .black)))
+        let again = StrokeConverter.convert(
+            restored,
+            context: StrokeContext(sampleId: "x", role: .l, syllable: 0xAC00, layout: s.stroke.layout, cellRect: currentCell, toolWidth: 3),
+            strokeId: "id2", order: 0
+        )
+        assertSamePoints(normalized(again), normalized(s.stroke))
+    }
+
+    func testRestoreFromCommonStrokeKeepsCellPosition() throws {
+        try assertRestoreKeepsCellPosition(original: false)
+    }
+
+    func testRestoreFromNativeOriginalKeepsCellPosition() throws {
+        try assertRestoreKeepsCellPosition(original: true)
     }
 }
