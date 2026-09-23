@@ -12,6 +12,7 @@ crates/mobile_bridge   Swift/Kotlin용 UniFFI 바인딩 (staticlib/cdylib)
 fixtures/jamo          Python 오라클(scripts/build_sample_list.py)로 만든 골든 데이터
 fixtures/ink           합성 획 명령 (실제 손글씨 아님)
 apps/ios               XcodeGen + UIKit 호스트, PencilKit 작성 화면
+apps/ios/CaptureKit    작성 화면의 UI 없는 로직(획 변환·역할 상태·저장 큐) + Rust 바인딩. macOS에서 swift test
 apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity
 apps/shared_ui         Flutter 관문 대기 (미연결)
 benchmarks/ink         실기기 입력 지연 기록 템플릿
@@ -19,7 +20,7 @@ benchmarks/ink         실기기 입력 지연 기록 템플릿
 
 ## 준비물
 
-- Rust stable, 타깃 `aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android`
+- Rust stable, 타깃 `aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android x86_64-linux-android`
 - `cargo install cargo-ndk`, Android NDK 28.2.13676358, JDK 17–21(Android Studio 내장 JBR)
 - Xcode, `brew install xcodegen`
 - UniFFI 바인딩 생성기는 `mobile_bridge`의 bin 타깃이라 따로 설치하지 않는다.
@@ -32,12 +33,15 @@ python3 scripts/gen_jamo_fixtures.py            # 오라클 변경 시 골든 �
 python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
 
-scripts/build_ios_core.sh [--release]           # → apps/ios/Generated/
+scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Generated/ (iOS·시뮬레이터·macOS 슬라이스)
+(cd apps/ios/CaptureKit && swift test)          # 획 변환·역할 상태·저장 큐 (실제 Rust 저장소 통합 포함)
 (cd apps/ios && xcodegen)                       # → Songeulkkol.xcodeproj
 
 scripts/build_android_core.sh [--release]       # → apps/android/app/src/generated/
 (cd apps/android && ./gradlew assembleDebug)
 ```
+
+iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 ID>`를 적고 Xcode에서 한다.
 
 앱의 "스모크" 버튼은 Rust가 만든 TTF(가 = 사각형)를 앱 안에서 렌더링해 네이티브→FFI→TTF 경로를 확인한다.
 
@@ -58,6 +62,13 @@ scripts/build_android_core.sh [--release]       # → apps/android/app/src/gener
 | Android 빌드 JDK | Android Studio 내장 JBR(21) | 시스템 JDK 26은 AGP 호환 미확인 | 개발 환경 기준 |
 | 생성 엔진 | `write-fonts` 0.53, `font_core::ttf` 경계 뒤에서만 사용 | 교체 가능하게 격리 | 후보 유지(TODO 기술 검증) |
 | 윤곽 생성 | 상수 두께 선분 사각형(자리표시) | FFI→TTF 경로 확인용 | 1단계에서 교체 |
+| iOS 획 ID | 앱이 `{sampleId}-{UUID}`로 생성 | `PKStroke.strokeID`는 iOS 27 이상 전용 | 확정 |
+| iOS 획 샘플 | `PKStrokePath` 제어점, `stroke.transform` 적용한 캔버스 좌표. 보간점 없음 | 가공된 경로를 그대로 기록하고 출처를 `pencilKitStrokePath`로 표시 | 확정. 브러시 재현 비교는 윤곽 단계에서 |
+| iOS 필압 정규화 | `force / (480/115.2)`, 0..1 제한. 모든 점이 0이면 없음 | Apple Pencil `maximumPossibleForce` 기준 | 잠정. 실기기 force 최댓값으로 보정 |
+| PencilKit 값 정밀도 | 시간·각도 오차 ~1e-4 | PencilKit 내부 저장 정밀도. 테스트 허용치에 반영 | 관찰 |
+| 실행 취소 | 작성 화면이 소유. PencilKit `undoManager` 비활성, 되돌리기는 현재 역할의 마지막 획 | 네이티브 실행 취소와 공통 이력이 어긋나지 않게 | 확정. 세 손가락 제스처 차단은 실기기 확인 필요 |
+| 작성 화면 재진입 | 저장된 획을 캔버스에 복원하지 않음 | 1단계 첫 범위 밖 | 후속 |
+| 저장 큐 오류 처리 | 실패 명령과 이후 명령을 대기열에 유지, 리비전 불일치는 현재 리비전으로 1회 재시도 | 실제 획을 버리지 않음(TODO) | 확정 |
 | Rust 서식 | `rustfmt.toml` 한 줄 120자 | 기존 코드 밀도 유지 | 확정 |
 | 생성물 버전 관리 | Rust `target/`, 생성 바인딩·jniLibs, xcframework, xcodeproj, Info.plist 제외 | 스크립트·XcodeGen으로 재생성 가능 | 확정 |
 

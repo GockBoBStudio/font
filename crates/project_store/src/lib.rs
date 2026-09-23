@@ -110,6 +110,12 @@ impl ProjectStore {
         Ok(())
     }
 
+    /// 없을 때만 만든다. 이미 있으면 이름을 바꾸지 않는다.
+    pub fn ensure_project(&mut self, project_id: &str, name: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO projects (id, name) VALUES (?1, ?2)", params![project_id, name])?;
+        Ok(())
+    }
+
     pub fn revision(&self, project_id: &str) -> Result<u64> {
         self.conn
             .query_row("SELECT revision FROM projects WHERE id = ?1", [project_id], |r| r.get::<_, i64>(0))

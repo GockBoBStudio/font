@@ -61,7 +61,9 @@ apps/android/**/build/
 
 # iOS (XcodeGen 생성물·코어 빌드 산출물)
 apps/ios/*.xcodeproj/
-apps/ios/Generated/
+apps/ios/CaptureKit/Generated/
+apps/ios/CaptureKit/.build/
+apps/ios/CaptureKit/.swiftpm/
 apps/ios/Local.xcconfig
 apps/ios/Songeulkkol/Info.plist
 xcuserdata/

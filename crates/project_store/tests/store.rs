@@ -16,6 +16,14 @@ fn open_with_project() -> (tempfile::TempDir, ProjectStore) {
 }
 
 #[test]
+fn ensure_project_is_idempotent() {
+    let (_dir, mut store) = open_with_project();
+    store.apply(&fixture("no_pressure.json")[0]).unwrap();
+    store.ensure_project("fixture-project", "다른 이름").unwrap();
+    assert_eq!(store.revision("fixture-project").unwrap(), 1);
+}
+
+#[test]
 fn replays_fixture_and_survives_reopen() {
     let (dir, mut store) = open_with_project();
     let cmds = fixture("layouts_6.json");

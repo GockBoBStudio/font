@@ -1,11 +1,15 @@
 # XcodeGen 명세. .xcodeproj는 생성물이며 버전 관리하지 않는다.
 #   scripts/build_ios_core.sh && (cd apps/ios && xcodegen)
+# Rust 바인딩은 로컬 패키지 CaptureKit이 감싼다(CaptureKit/Generated).
 # 서명 팀은 Local.xcconfig(버전 관리 제외)에 DEVELOPMENT_TEAM = XXXXXXXXXX 로 둔다.
 name: Songeulkkol
 options:
   bundleIdPrefix: app.songeulkkol
   deploymentTarget:
     iOS: "17.0"
+packages:
+  CaptureKit:
+    path: CaptureKit
 configFiles:
   Debug: Config.xcconfig
   Release: Config.xcconfig
@@ -15,11 +19,8 @@ targets:
     platform: iOS
     sources:
       - Songeulkkol
-      - path: Generated/Swift
-        group: Generated
     dependencies:
-      - framework: Generated/MobileBridge.xcframework
-        embed: false
+      - package: CaptureKit
       - sdk: PencilKit.framework
     info:
       path: Songeulkkol/Info.plist

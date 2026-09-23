@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Rust 코어 → iOS XCFramework + Swift 바인딩.
+# macOS 슬라이스는 CaptureKit 패키지를 이 Mac에서 `swift test`로 검증하기 위한 것이다.
 #   scripts/build_ios_core.sh [--release]
-# 출력: apps/ios/Generated/{MobileBridge.xcframework,Swift} (버전 관리 제외)
+# 출력: apps/ios/CaptureKit/Generated/{MobileBridge.xcframework,Swift} (버전 관리 제외)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/apps/ios/Generated"
+OUT="$ROOT/apps/ios/CaptureKit/Generated"
 PROFILE=debug
 CARGO_FLAGS=()
 if [[ "${1:-}" == "--release" ]]; then
     PROFILE=release
     CARGO_FLAGS=(--release)
 fi
-TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim)
+TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
+export MACOSX_DEPLOYMENT_TARGET=14.0
 
 cd "$ROOT"
 for t in "${TARGETS[@]}"; do
@@ -39,6 +41,7 @@ mkdir -p "$OUT/Swift"
 xcodebuild -create-xcframework \
     -library "target/aarch64-apple-ios/$PROFILE/libmobile_bridge.a" -headers "$HEADERS" \
     -library "target/aarch64-apple-ios-sim/$PROFILE/libmobile_bridge.a" -headers "$HEADERS" \
+    -library "target/aarch64-apple-darwin/$PROFILE/libmobile_bridge.a" -headers "$HEADERS" \
     -output "$OUT/MobileBridge.xcframework" >/dev/null
 cp "$BINDINGS"/*.swift "$OUT/Swift/"
 
