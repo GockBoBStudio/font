@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 밝은 화면만 쓴다. 다크 모드를 지원하지 않으며, 시스템의 강제 어둡게 표시도 끈다(획 색·칸 안내가 흰 배경 기준). -->
+    <style name="Theme.Songeulkkol" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

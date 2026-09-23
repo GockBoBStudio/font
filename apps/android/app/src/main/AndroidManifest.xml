@@ -6,7 +6,7 @@
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.Songeulkkol">
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -16,7 +16,8 @@
             </intent-filter>
         </activity>
         <!-- 작성 화면은 독립 Activity. 공통 UI와 겹치지 않게 화면 단위로 전환한다.
-             다크 모드·창 크기·키보드 변경으로 다시 만들어지면 확정 대기 획을 잃으므로 직접 처리한다(칸 크기는 onSizeChanged). -->
+             창 크기·키보드·시스템 화면 모드(uiMode) 변경으로 다시 만들어지면 확정 대기 획을 잃으므로 직접 처리한다(칸 크기는 onSizeChanged).
+             앱은 밝은 화면만 쓰므로 uiMode 변경 때 따로 할 일은 없다. -->
         <activity
             android:name=".CaptureActivity"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation|density"

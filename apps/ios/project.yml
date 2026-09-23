@@ -27,6 +27,8 @@ targets:
       properties:
         CFBundleDisplayName: 손글꼴
         UILaunchScreen: {}
+        # 밝은 화면만 쓴다(다크 모드 미지원).
+        UIUserInterfaceStyle: Light
         UIApplicationSupportsMultipleScenes: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
