@@ -12,6 +12,7 @@ import androidx.ink.strokes.StrokeInput
 import androidx.ink.strokes.StrokeInputBatch
 import java.io.ByteArrayOutputStream
 import uniffi.ink_contract.Affine2D
+import uniffi.ink_contract.InputSource
 import uniffi.mobile_bridge.SavedStroke
 
 /** Ink 객체와 공통 획 사이의 변환. Ink는 네이티브 코드라 이 파일은 기기에서만 동작한다. */
@@ -47,16 +48,19 @@ object InkStrokes {
     class Restored(val strokeId: String, val stroke: Stroke, val transform: Matrix)
 
     /**
-     * 저장된 획을 현재 음절 칸에 맞춰 다시 그릴 Ink 획으로 만든다. 네이티브 원본을 우선 쓰고,
+     * 저장된 획을 현재 음절 칸에 맞춰 다시 그릴 Ink 획으로 만든다. Ink 원본을 우선 쓰고,
      * 없거나 읽지 못하면 공통 획에서 재구성한다. 어느 쪽이든 저장 당시 칸 → 현재 칸으로 옮긴다.
      */
     fun restore(saved: SavedStroke, cellRect: CellRect, brush: Brush): Restored? {
         val s = saved.stroke
         val transform = matrix(s.canvasToCell).apply { postConcat(inverse(matrix(StrokeConverter.canvasToCell(cellRect)))) }
-        val batch = saved.nativeOriginal?.let { runCatching { StrokeInputBatch.decode(it.inputStream()) }.getOrNull() }
+        val batch = nativeOriginal(saved)?.let { runCatching { StrokeInputBatch.decode(it.inputStream()) }.getOrNull() }
             ?: fromCommon(s) ?: return null
         return Restored(s.strokeId, Stroke(brush, batch), transform)
     }
+
+    /** Ink가 만든 원본만 디코더에 넘긴다. 다른 플랫폼 원본은 형식이 달라 네이티브 디코더에 넣지 않는다. */
+    fun nativeOriginal(saved: SavedStroke): ByteArray? = saved.nativeOriginal.takeIf { saved.stroke.inputSource == InputSource.ANDROID_INK }
 
     /** 공통 획 → Ink 입력 배치(좌표는 저장 당시 캔버스 그대로). `points`의 역변환. */
     private fun fromCommon(s: uniffi.ink_contract.Stroke): StrokeInputBatch? {

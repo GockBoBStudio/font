@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Trace
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -22,24 +23,28 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.Stroke
 import app.songeulkkol.capture.CaptureSessionException
 import app.songeulkkol.capture.InkStrokes
+import app.songeulkkol.capture.InputPoint
+import app.songeulkkol.capture.PendingStrokes
 import app.songeulkkol.capture.RoleGuide
 import app.songeulkkol.capture.SaveQueue
 import app.songeulkkol.capture.SaveQueueException
-import app.songeulkkol.capture.StrokeContext
 import app.songeulkkol.capture.StrokeConverter
+import uniffi.ink_contract.InputSource
 import uniffi.ink_contract.Role
 import uniffi.mobile_bridge.BridgeException
 
 /**
  * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다(iOS `CaptureViewController`와 같은 흐름).
  *
- * 입력 경로에서는 Ink 호출과 문맥 고정만 한다. 확정 획의 변환·저장 큐 넣기는 Ink의 완료 콜백에서, 저장·원본 직렬화는
- * `SaveQueue`의 저장 스레드에서 처리한다. 표본에 들어갈 때 저장된 획을 다시 그리며, 그동안 입력을 막는다.
+ * 입력 경로에서는 Ink 호출, 문맥 고정, 예비 점 기록만 한다. 확정 획의 변환·저장 큐 넣기는 Ink의 완료 콜백에서,
+ * 저장·원본 직렬화는 `SaveQueue`의 저장 스레드에서 처리한다. 완료 콜백 전에 화면이 멈추면 예비 점으로 먼저 저장한다.
+ * 표본에 들어갈 때 저장된 획을 다시 그리며, 그동안 입력을 막는다.
  */
 class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private companion object {
         const val TOOL_WIDTH_DP = 6f
         const val FONT_FAMILY = "손글꼴 프로토타입"
+        const val LOG_TAG = "Songeulkkol"
         val roleColors = mapOf(Role.L to Color.rgb(0, 122, 255), Role.V to Color.rgb(255, 59, 48), Role.T to Color.rgb(52, 199, 89))
         val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
     }
@@ -62,10 +67,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 디버그 빌드만 손가락·마우스 입력을 받는다(에뮬레이터 확인용). 측정용 release 빌드는 펜만 받는다. */
     private val acceptsFinger by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 
-    /** 펜 다운 때 고정한 문맥. Ink가 확정 획을 넘길 때까지 유지한다. */
-    private val inFlight = mutableMapOf<InProgressStrokeId, StrokeContext>()
+    /** 펜 다운 때 고정한 문맥과 예비 점. Ink가 확정 획을 넘길 때까지 유지한다. */
+    private val pending = PendingStrokes<InProgressStrokeId>()
     private var currentStroke: InProgressStrokeId? = null
     private var currentPointer = MotionEvent.INVALID_POINTER_ID
+    private var currentStart = 0L
     private var inputEnabled = false
     private var isGenerating = false
     private var needsRedraw = false
@@ -88,7 +94,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             gravity = Gravity.CENTER
             setTextColor(Color.GRAY)
         }
-        canvasView = CaptureCanvasView(this).apply { onCellChanged = { if (isRestored) requestRedraw() } }
+        canvasView = CaptureCanvasView(this).apply { onCellChanged = ::cellChanged }
         inkView = InProgressStrokesView(this).apply {
             addFinishedStrokesListener(this@CaptureActivity)
             setOnTouchListener(::onTouch)
@@ -136,6 +142,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     override fun onStop() {
         super.onStop()
+        // 백그라운드에서는 언제든 종료될 수 있다. 확정 콜백을 기다리지 않고 펜을 뗀 획을 먼저 저장한다.
+        commitLifted()
         saveQueue.flush()
     }
 
@@ -148,8 +156,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /**
-     * 펜을 뗀 획은 Ink의 확정 콜백이 와야 저장된다. 그 전에 화면을 닫으면 획을 잃으므로, 뒤로 가기는 진행 중 획을
-     * 버리고 확정 대기 획이 들어올 때까지(최대 1초) 닫기를 미룬다.
+     * 펜을 뗀 획은 Ink의 확정 원본으로 저장하는 것이 우선이다. 뒤로 가기는 진행 중 획을 버리고 확정 대기 획이
+     * 들어올 때까지(최대 1초) 닫기를 미룬다. 그래도 오지 않으면 예비 점으로 저장하고 닫는다.
      */
     private val deferBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -158,14 +166,19 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             currentStroke?.let {
                 currentStroke = null
                 inkView.cancelStroke(it)
-                inFlight.remove(it)
+                pending.cancel(it)
             }
-            if (inFlight.isEmpty()) {
+            if (pending.isEmpty) {
                 isEnabled = false
                 return finish()
             }
             finishWhenSettled = true
-            inkView.postDelayed({ if (!isFinishing) finish() }, 1000)
+            inkView.postDelayed({
+                if (!isFinishing) {
+                    commitLifted()
+                    finish()
+                }
+            }, 1000)
         }
     }
     private var finishWhenSettled = false
@@ -189,6 +202,22 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
     }
 
+    /**
+     * 창 크기가 바뀌어 칸이 옮겨졌다. 진행 중 획은 옛 칸 기준 문맥으로 고정돼 있으므로 버리고, 확정을 기다리는 획이
+     * 모두 저장된 뒤에 저장소 기준으로 다시 그린다(옛 좌표의 획이 새 칸 위에 남거나 두 번 그려지지 않게).
+     */
+    private fun cellChanged() {
+        if (!isRestored) return
+        currentStroke?.let {
+            currentStroke = null
+            inkView.cancelStroke(it)
+            pending.cancel(it)
+        }
+        setInputEnabled(false)
+        if (pending.isEmpty) requestRedraw() else redrawWhenSettled = true
+    }
+    private var redrawWhenSettled = false
+
     /** 칸 크기가 정해진 뒤 현재 표본을 다시 그린다. 그때까지 입력을 막는다. */
     private fun requestRedraw() {
         setInputEnabled(false)
@@ -211,7 +240,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     begin(view, event, event.getPointerId(event.actionIndex))
                 }
             }
-            MotionEvent.ACTION_MOVE -> currentStroke?.let { inkView.addToStroke(event, currentPointer, it) }
+            MotionEvent.ACTION_MOVE -> currentStroke?.let {
+                record(it, event, withHistory = true)
+                inkView.addToStroke(event, currentPointer, it)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> currentStroke?.let {
                 if (event.getPointerId(event.actionIndex) != currentPointer) return true
                 // 손바닥 등으로 시스템이 취소한 포인터는 FLAG_CANCELED로 온다(API 33+).
@@ -219,6 +251,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     cancel(it, event)
                 } else {
                     currentStroke = null
+                    record(it, event, withHistory = true)
+                    pending.lift(it)
                     inkView.finishStroke(event, currentPointer, it)
                 }
             }
@@ -236,32 +270,72 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         view.requestUnbufferedDispatch(event)
         val context = session.beginStroke(canvasView.cellRect, toolWidthPx.toDouble())
         currentPointer = pointerId
+        currentStart = event.eventTime
         val id = inkView.startStroke(event, pointerId, brushes.getValue(context.role))
-        inFlight[id] = context
+        pending.begin(id, context)
+        record(id, event, withHistory = false)
         currentStroke = id
         deferBack.isEnabled = true
         setRoleButtonsEnabled(false)
+    }
+
+    /**
+     * 예비 점 기록. 획을 잃을 때만 쓰는 값이라 Ink 규약을 추측해야 하는 기울기·방향각은 넣지 않는다.
+     * 필압은 펜일 때만 넣는다(손가락·마우스의 값은 필압이 아니다).
+     */
+    private fun record(id: InProgressStrokeId, event: MotionEvent, withHistory: Boolean) {
+        val i = event.findPointerIndex(currentPointer).takeIf { it >= 0 } ?: return
+        val stylus = event.getToolType(i) == MotionEvent.TOOL_TYPE_STYLUS
+        if (withHistory) {
+            for (h in 0 until event.historySize) {
+                val pressure = if (stylus) event.getHistoricalPressure(i, h) else null
+                pending.append(id, InputPoint(event.getHistoricalX(i, h), event.getHistoricalY(i, h), event.getHistoricalEventTime(h) - currentStart, pressure, null, null))
+            }
+        }
+        pending.append(id, InputPoint(event.getX(i), event.getY(i), event.eventTime - currentStart, if (stylus) event.getPressure(i) else null, null, null))
     }
 
     /** 취소된 획은 확정되지 않으므로 저장하지 않는다. 고정했던 문맥도 버린다. */
     private fun cancel(id: InProgressStrokeId, event: MotionEvent) {
         currentStroke = null
         inkView.cancelStroke(id, event)
-        inFlight.remove(id)
+        pending.cancel(id)
         endStrokeIfIdle()
+    }
+
+    /**
+     * 펜을 뗐지만 Ink 확정을 기다리는 획을 예비 점으로 저장한다. 원본은 없으므로 복원은 공통 획으로 한다.
+     * 실기기에서 이 경로가 실제로 쓰였는지 `logcat -s Songeulkkol`로 확인한다(개수만 남긴다).
+     */
+    private fun commitLifted() {
+        var count = 0
+        pending.commitLifted { context, points ->
+            val command = session.commit(context) { strokeId, order ->
+                StrokeConverter.convert(points, context, strokeId, order, InputSource.ANDROID_MOTION_EVENT)
+            }
+            saveQueue.enqueue(command)
+            count++
+            command.stroke.strokeId
+        }
+        if (count > 0) Log.i(LOG_TAG, "Ink 확정 전 예비 저장: ${count}획")
     }
 
     /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
         for ((id, stroke) in strokes) {
-            val context = inFlight.remove(id) ?: continue
-            val command = session.commit(context) { strokeId, order ->
-                StrokeConverter.convert(InkStrokes.points(stroke.inputs), context, strokeId, order)
-            }
             // 표본이 바뀌기 전에 확정됐으므로 현재 표본의 획이다(획 중에는 표본 전환이 막혀 있다).
-            canvasView.add(command.stroke.strokeId, stroke)
-            val inputs = stroke.inputs
-            saveQueue.enqueue(command) { InkStrokes.nativeOriginal(inputs) }
+            when (val finished = pending.takeForInk(id) ?: continue) {
+                is PendingStrokes.Finished.DrawOnly -> canvasView.add(finished.strokeId, stroke)
+                is PendingStrokes.Finished.Commit -> {
+                    val context = finished.context
+                    val command = session.commit(context) { strokeId, order ->
+                        StrokeConverter.convert(InkStrokes.points(stroke.inputs), context, strokeId, order)
+                    }
+                    canvasView.add(command.stroke.strokeId, stroke)
+                    val inputs = stroke.inputs
+                    saveQueue.enqueue(command) { InkStrokes.nativeOriginal(inputs) }
+                }
+            }
         }
         inkView.removeFinishedStrokes(strokes.keys)
         endStrokeIfIdle()
@@ -269,10 +343,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     /** 확정을 기다리는 획이 없을 때만 획 상태를 끝낸다. 빠르게 이어 쓴 획의 문맥을 앞 획의 완료가 지우지 않게 한다. */
     private fun endStrokeIfIdle() {
-        if (inFlight.isNotEmpty() || currentStroke != null) return
+        if (!pending.isEmpty || currentStroke != null) return
         session.endStroke()
         deferBack.isEnabled = false
         if (finishWhenSettled) return finish()
+        if (redrawWhenSettled) {
+            redrawWhenSettled = false
+            return requestRedraw()
+        }
         setRoleButtonsEnabled(inputEnabled)
     }
 

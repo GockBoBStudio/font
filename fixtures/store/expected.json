@@ -1,0 +1,66 @@
+{
+  "active_stroke_ids": [
+    "sample-AC00-L-0",
+    "sample-AC00-V-1",
+    "sample-AC00-V-2",
+    "sample-ACE0-L-0",
+    "sample-ACE0-V-1",
+    "sample-ACE0-V-2",
+    "sample-ACFC-L-0",
+    "sample-ACFC-V-1",
+    "sample-ACFC-V-2",
+    "sample-ACFC-V-3",
+    "sample-ACFC-V-4",
+    "sample-AC01-L-0",
+    "sample-AC01-V-1",
+    "sample-AC01-V-2",
+    "sample-AC01-T-3",
+    "sample-AD6D-L-0",
+    "sample-AD6D-V-1",
+    "sample-AD6D-V-2",
+    "sample-AD6D-T-3",
+    "sample-ACFD-L-0",
+    "sample-ACFD-V-1",
+    "sample-ACFD-V-2",
+    "sample-ACFD-V-3",
+    "sample-ACFD-V-4",
+    "sample-ACFD-T-5",
+    "sample-AC12-L-0",
+    "sample-AC12-V-1",
+    "sample-AC12-V-2",
+    "sample-AC12-T-3",
+    "sample-AC12-T-4",
+    "sample-AC12-T-5",
+    "sample-AC12-T-6"
+  ],
+  "mapped": "가각값고과곽국",
+  "missing_slot_count": 185,
+  "next_order": {
+    "sample-AC00": 4,
+    "sample-AC01": 4,
+    "sample-AC12": 7,
+    "sample-ACE0": 3,
+    "sample-ACFC": 5,
+    "sample-ACFD": 6,
+    "sample-AD6D": 4
+  },
+  "revision": 34,
+  "sample_strokes": [
+    {
+      "input_source": "android_ink",
+      "native_original": "android-ink-original",
+      "stroke_id": "sample-AC00-L-0"
+    },
+    {
+      "input_source": "pencil_kit_stroke_path",
+      "native_original": "pencil-kit-original",
+      "stroke_id": "sample-AC00-V-1"
+    },
+    {
+      "input_source": "android_motion_event",
+      "native_original": null,
+      "stroke_id": "sample-AC00-V-2"
+    }
+  ],
+  "ttf_sha256": "39443ba2e3197bf5d87747cc46682cf160fe494f331fd8f1dde137f0c799d7bc"
+}

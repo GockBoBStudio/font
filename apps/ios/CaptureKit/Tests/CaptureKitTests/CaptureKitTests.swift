@@ -1,5 +1,6 @@
 import CaptureKit
 import CoreText
+import CryptoKit
 import PencilKit
 import XCTest
 
@@ -399,5 +400,67 @@ final class StrokeRestorerTests: XCTestCase {
 
     func testRestoreFromNativeOriginalKeepsCellPosition() throws {
         try assertRestoreKeepsCellPosition(original: true)
+    }
+}
+
+/// 교차 플랫폼 기준 저장소(`fixtures/store/`, Rust `make_store_fixture` 예제가 생성). Rust·Android 테스트와 같은 파일을 열어
+/// 같은 기대값(`expected.json`)과 비교한다.
+final class StoreFixtureTests: XCTestCase {
+    private static let projectId = "fixture-project"
+    private static let sampleId = "sample-AC00"
+    private let fixtures = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().appendingPathComponent("../../../../../fixtures/store").standardizedFileURL
+    private var root: URL!
+    private var store: StoreHandle!
+
+    override func setUpWithError() throws {
+        // 잠금·생성 결과로 기준 파일이 바뀌지 않게 복사본을 연다.
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("store-fixture-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("project"), to: root)
+        store = try StoreHandle.open(rootDir: root.path)
+    }
+
+    override func tearDownWithError() throws {
+        store = nil
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testOpensWithExpectedState() throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("expected.json"))
+        let expected = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let resume = try store.resumeState(projectId: Self.projectId)
+        XCTAssertEqual(expected["revision"] as? UInt64, try store.revision(projectId: Self.projectId))
+        XCTAssertEqual(expected["active_stroke_ids"] as? [String], resume.active.map(\.strokeId))
+        XCTAssertEqual(
+            expected["next_order"] as? [String: UInt32],
+            Dictionary(uniqueKeysWithValues: resume.nextOrder.map { ($0.sampleId, $0.next) })
+        )
+
+        let sample = try store.sampleStrokes(projectId: Self.projectId, sampleId: Self.sampleId)
+        let rows = try XCTUnwrap(expected["sample_strokes"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { $0["stroke_id"] as? String }, sample.map(\.stroke.strokeId))
+        XCTAssertEqual(rows.map { $0["input_source"] as? String }, sample.map { Self.sourceName($0.stroke.inputSource) })
+        XCTAssertEqual(rows.map { $0["native_original"] as? String }, sample.map { $0.nativeOriginal.map { String(decoding: $0, as: UTF8.self) } })
+
+        let generated = try store.generate(projectId: Self.projectId, family: "기준")
+        XCTAssertEqual(expected["mapped"] as? String, generated.report.mapped)
+        XCTAssertEqual(expected["missing_slot_count"] as? UInt32, generated.report.missingSlotCount)
+        XCTAssertEqual(expected["ttf_sha256"] as? String, SHA256.hash(data: generated.ttf).map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// 다른 플랫폼 원본은 `PKDrawing` 디코더에 넘기지 않고 공통 획으로 복원한다.
+    func testOnlyPencilKitOriginalsGoToDecoder() throws {
+        let originals = try store.sampleStrokes(projectId: Self.projectId, sampleId: Self.sampleId)
+            .map { StrokeRestorer.nativeOriginal($0).map { String(decoding: $0, as: UTF8.self) } }
+        XCTAssertEqual(originals, [nil, "pencil-kit-original", nil])
+    }
+
+    private static func sourceName(_ source: InputSource) -> String {
+        switch source {
+        case .pencilKitStrokePath: "pencil_kit_stroke_path"
+        case .androidInk: "android_ink"
+        case .androidMotionEvent: "android_motion_event"
+        case .synthetic: "synthetic"
+        }
     }
 }

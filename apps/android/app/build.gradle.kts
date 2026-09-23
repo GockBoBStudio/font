@@ -38,6 +38,8 @@ android {
             // JVM 테스트는 호스트용 코어(scripts/build_android_core.sh가 만드는 target/debug/libmobile_bridge.*)를 JNA로 부른다.
             // iOS가 CaptureKit을 macOS `swift test`로 검증하는 방식과 같다.
             it.systemProperty("jna.library.path", rootProject.file("../../target/debug").absolutePath)
+            // 교차 플랫폼 기준 저장소(Rust·iOS 테스트와 같은 파일).
+            it.systemProperty("fixtures.dir", rootProject.file("../../fixtures").absolutePath)
         }
     }
 
@@ -62,4 +64,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)
     testImplementation("net.java.dev.jna:jna:5.19.1")
+    // 기준 저장소 기대값(expected.json) 읽기. android.jar의 org.json은 JVM 테스트에서 동작하지 않는다.
+    testImplementation("com.google.code.gson:gson:2.14.0")
 }

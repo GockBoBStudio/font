@@ -36,7 +36,14 @@ object StrokeConverter {
     const val BRUSH_ID = "ink-marker"
     val BRUSH_VERSION: UInt = 1u
 
-    fun convert(points: List<InputPoint>, context: StrokeContext, strokeId: String, order: UInt): Stroke = Stroke(
+    /** `source`는 Ink 확정 입력이 아닌 예비 점(`ANDROID_MOTION_EVENT`)일 때만 바꾼다. */
+    fun convert(
+        points: List<InputPoint>,
+        context: StrokeContext,
+        strokeId: String,
+        order: UInt,
+        source: InputSource = InputSource.ANDROID_INK,
+    ): Stroke = Stroke(
         schemaVersion = schemaVersion(),
         strokeId = strokeId,
         sampleId = context.sampleId,
@@ -62,7 +69,7 @@ object StrokeConverter {
             brushVersion = BRUSH_VERSION,
             nominalWidth = context.toolWidth / context.cellRect.width,
         ),
-        inputSource = InputSource.ANDROID_INK,
+        inputSource = source,
     )
 
     /** 음절 칸 → [0,1]² 변환. */

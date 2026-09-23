@@ -118,6 +118,9 @@ pub enum InputSource {
     PencilKitStrokePath,
     /// Jetpack Ink API의 확정 입력.
     AndroidInk,
+    /// Android `MotionEvent` 좌표·시간·필압(펜일 때만). Ink 확정 콜백 전에 화면이 멈춰 먼저 저장한 획이며
+    /// 기울기·방향각과 네이티브 원본이 없다.
+    AndroidMotionEvent,
     /// 테스트용 합성 데이터.
     Synthetic,
 }

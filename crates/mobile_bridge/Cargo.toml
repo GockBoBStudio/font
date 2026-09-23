@@ -27,4 +27,6 @@ uniffi.workspace = true
 
 [dev-dependencies]
 ink_contract = { workspace = true, features = ["fixtures"] }
+serde_json.workspace = true
+sha2 = "0.10"
 tempfile = "3"

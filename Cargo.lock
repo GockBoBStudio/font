@@ -514,6 +514,8 @@ dependencies = [
  "font_core",
  "ink_contract",
  "project_store",
+ "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "uniffi",

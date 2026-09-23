@@ -4,18 +4,23 @@ import PencilKit
 
 /// 저장된 획을 현재 음절 칸에 맞춰 캔버스에 다시 그릴 `PKStroke`로 만든다.
 ///
-/// 네이티브 원본을 우선 쓰고, 없으면 공통 획에서 재구성한다. 어느 쪽이든 저장 당시 칸 → 현재 칸으로
+/// PencilKit 원본을 우선 쓰고, 없으면 공통 획에서 재구성한다. 어느 쪽이든 저장 당시 칸 → 현재 칸으로
 /// 옮기므로 화면 크기·회전이 바뀌어도 칸 안의 위치가 유지된다.
 public enum StrokeRestorer {
     /// `ink`는 공통 획에서 재구성할 때만 쓴다. 원본은 저장된 잉크를 유지한다.
     public static func restore(_ saved: SavedStroke, into cellRect: CGRect, ink: PKInk) -> PKStroke? {
         let savedToCurrent = cellTransform(from: saved.stroke.canvasToCell, to: cellRect)
-        if let data = saved.nativeOriginal, let pk = try? PKDrawing(data: data).strokes.first {
+        if let data = nativeOriginal(saved), let pk = try? PKDrawing(data: data).strokes.first {
             var stroke = pk
             stroke.transform = pk.transform.concatenating(savedToCurrent)
             return stroke
         }
         return fromCommon(saved.stroke, savedToCurrent: savedToCurrent, width: saved.stroke.tool.nominalWidth * cellRect.width, ink: ink)
+    }
+
+    /// PencilKit이 만든 원본만 `PKDrawing`으로 읽는다. 다른 플랫폼 원본은 형식이 다르다.
+    public static func nativeOriginal(_ saved: SavedStroke) -> Data? {
+        saved.stroke.inputSource == .pencilKitStrokePath ? saved.nativeOriginal : nil
     }
 
     /// 공통 획 → `PKStroke`. `StrokeConverter.convert`의 역변환이며 필압이 없으면 기본 force를 쓴다.

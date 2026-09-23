@@ -105,6 +105,18 @@ class SaveQueueTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), saved[0].nativeOriginal)
     }
 
+    /** 확정 콜백 전에 예비 점으로 먼저 저장한 획: 원본 없이 공통 획만으로 그대로 읽힌다. */
+    @Test
+    fun fallbackStrokeWithoutOriginalReadsBackCommonStroke() {
+        val session = CaptureSession()
+        val queue = queue()
+        val stroke = session.write(120 to 220, 250 to 220, 240 to 380)
+        queue.enqueue(Command.CommitStroke(stroke))
+        val saved = sample(queue, stroke.sampleId).single()
+        assertNull(saved.nativeOriginal)
+        assertEquals(stroke, saved.stroke)
+    }
+
     /** Ink에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 돌려준다. */
     @Test
     fun generatesFontFromCapturedStrokes() {

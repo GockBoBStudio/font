@@ -28,11 +28,13 @@ benchmarks/ink         실기기 입력 지연 기록 템플릿
 ## 명령
 
 ```sh
+scripts/check_all.sh                            # 아래 검사 전부(Rust·Android·iOS). 커밋 전에 실행
 cargo test --workspace                          # 계약·골든·저장·TTF 테스트
 python3 scripts/gen_jamo_fixtures.py            # 오라클 변경 시 골든 재생성
 python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
 cargo run -p font_core --example gen_fixture_font -- target/fixture.ttf   # 7자 fixture 획 → TTF
+cargo run -p mobile_bridge --example make_store_fixture   # 교차 플랫폼 기준 저장소 재생성(저장 형식 변경 시에만)
 swift scripts/check_font_coretext.swift target/fixture.ttf 가고과각국곽값 # macOS CoreText 글리프·bbox 확인
 
 scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Generated/ (iOS·시뮬레이터·macOS 슬라이스)
@@ -74,7 +76,9 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 저장 큐·세션 수명 | `CaptureProject`(SceneDelegate 소유)에서 프로젝트당 한 번 연다. 화면은 주입받아 쓴다 | 화면을 다시 열 때 배타 잠금 충돌·세션 상태 초기화 방지 | 확정 |
 | 작성 화면 재진입 | 앱 실행 후 처음 한 번 저장소의 `resume_state`로 세션(역할별 활성 획, 표본별 다음 순서)을 복원하고 첫 미완료 표본·역할로 이동. 다음 순서는 실행 취소·재작성된 획까지 포함해 저장소가 계산 | 순서 번호 충돌과 보이지 않는 활성 획 방지. Android도 같은 저장소 계산을 씀 | 확정 |
 | 표본 다시 그리기 | 쓴 획이 있는 표본만 `sample_strokes`(표본 인덱스, 원본 참조 함께 조회)로 읽고, 원본 디코딩·`PKStroke` 복원은 저장 큐에서 끝낸 뒤 메인 스레드에 넘김 | 표본 전환마다 프로젝트 전체를 읽거나 메인 스레드에서 디코딩하지 않음 | 확정 |
-| 캔버스 복원 원천 | 네이티브 원본 우선, 없으면 공통 획에서 `PKStroke` 재구성. 저장 당시 칸 → 현재 칸으로 옮김 | 플랫폼 고유 데이터 없이도 복구(TODO). 화면 크기·회전 변화 대응 | 확정 |
+| 캔버스 복원 원천 | 네이티브 원본 우선, 없으면 공통 획에서 `PKStroke` 재구성. 저장 당시 칸 → 현재 칸으로 옮김. 원본은 획 출처(`input_source`)가 자기 플랫폼일 때만 디코더에 넘기고, 다른 플랫폼 획은 공통 획으로 복원 | 플랫폼 고유 데이터 없이도 복구(TODO). 화면 크기·회전 변화 대응. 다른 형식 바이트를 네이티브 디코더에 넣지 않음 | 확정 |
+| 입력 출처 추가 | `InputSource::AndroidMotionEvent`를 추가하고 `SCHEMA_VERSION`은 1로 유지 | 기존 값의 의미가 바뀌지 않고 저장된 데이터도 그대로 읽힌다. 새 값을 모르는 이전 앱 버전은 이 획을 읽지 못하지만 출시 전이라 해당 없음 | 확정 |
+| 교차 플랫폼 저장 호환 | `fixtures/store/`: Rust 예제(`make_store_fixture`)가 만든 저장소 하나(7자 + Android·PencilKit 원본 획 + 원본 없는 획 + 실행 취소)와 기대값 `expected.json`. Rust·Android JVM·iOS 테스트가 복사본을 열어 이어 쓰기 상태·표본 획·출처·원본·생성 매핑·TTF SHA-256을 비교 | TODO "양쪽에서 동일한 표본 파일을 열어 검증". TTF는 `head` 시각을 0으로 두어 결정적 | 확정 |
 | 저장 큐 오류 처리 | 명령은 순서대로 커밋하고, 실패한 명령과 이후 명령은 대기열에 유지해 다음 `enqueue`·`flush` 때 재시도. 원본 첨부 실패는 별도 목록에서 매번 재시도하며 명령 대기열을 막지 않음. 저장소 열기 실패도 다음 시도에 재시도. 리비전 불일치는 현재 리비전으로 1회 재시도 | 실제 획·원본을 버리지 않음(TODO) | 확정 |
 | 읽기와 대기 명령 | 커밋되지 않은 명령이 남아 있으면 `load*`는 실패. 작성 화면은 빈 캔버스에 입력을 받지 않고 1초 뒤 다시 그림. 복원 실패 시 "다시 시도" 알림 | 화면에 없는 획을 세션이 활성으로 보는 상태 방지 | 확정 |
 | 다시 그리기 시점 | 복원·표본 전환 후 다음 레이아웃(`viewDidLayoutSubviews`)에서 칸 크기가 정해진 뒤 실행 | 레이아웃 전 칸 크기 0으로 좌표 변환이 무한대가 되는 문제 방지 | 확정 |
@@ -93,6 +97,7 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 앱의 생성 경로 | `SaveQueue.generate`: 저장 큐에서 대기 명령을 모두 커밋한 뒤, 별도 직렬 생성 큐에서 `StoreHandle.generate`를 부르고 반환 바이트를 `GeneratedFont`로 돌려준다. 만들기 버튼은 펜 접촉·복원 중에 막고, 생성하는 동안에는 캔버스 입력도 막는다(생성 중 커밋되면 결과가 버려지므로). 소요 시간은 `OSSignposter`(`app.songeulkkol`/`generation`) 구간 | 저장소는 한 번만 열고, 커밋되지 않은 획이 빠진 폰트를 만들지 않으며, 생성 중에도 저장이 막히지 않게 | 확정 |
 | 내보내기 | 바이트를 임시 디렉터리에 `{가족 이름}-r{리비전}.ttf`로 써서 `UIActivityViewController`로 공유하고, 미리보기를 닫을 때 지운다(새로 쓸 때 이전 복사본도 비운다). iOS 시스템 등록은 하지 않음 | 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않음. Fonts entitlement는 5단계 | 확정 |
 | Android 작성 경로 | `InProgressStrokesView`에 펜 다운 때 문맥(표본·역할·칸)을 고정하고 `startStroke`/`addToStroke`/`finishStroke`, 취소(`ACTION_CANCEL`·`FLAG_CANCELED`)는 `cancelStroke`로 버린다. 확정 콜백(`onStrokesFinished`)에서 `Stroke.inputs`를 공통 획으로 변환해 저장 큐에 넣고 배경 뷰(`CanvasStrokeRenderer`)로 옮긴다. 확정을 기다리는 획이 있는 동안 역할 전환·만들기를 막는다 | iOS와 같은 계약·세션 규칙. 확정 콜백이 늦게 와도 펜 다운 때 문맥으로 저장 | 확정 |
+| Android 확정 전 손실 방지 | 입력 경로에서 현재 포인터의 점(과거 샘플 포함, 필압은 펜일 때만, 기울기·방향각 없음)을 `PendingStrokes`에 함께 모은다. 펜을 뗐지만 확정 콜백이 오지 않은 획은 `onStop`과 뒤로 가기 1초 시한에 이 점으로 먼저 저장(출처 `android_motion_event`, 원본 없음, 복원은 공통 획)하고, 뒤늦은 Ink 획은 다시 저장하지 않고 그리기만 한다. 예비 저장이 일어나면 `logcat -s Songeulkkol`에 개수만 남긴다. `CaptureActivity`는 `configChanges`로 다크 모드·창 크기·키보드 변경 때 다시 만들어지지 않게 한다. 창 크기가 바뀌면 진행 중 획은 버리고(옛 칸 기준 문맥), 확정 대기 획이 저장된 뒤 저장소 기준으로 다시 그린다 | 저장 원천은 Ink 확정 입력으로 유지하고, 공개 MotionEvent→`StrokeInput` 변환이 없어 규약을 추측하는 값은 예비 경로에만 둔다 | 확정. **남는 손실 범위**: 화면이 보이는 채로 강제 종료되면 펜 업 전 획과 확정 대기 획, 저장 스레드가 커밋하기 전 대기열이 사라진다 |
 | Android 입력 도구 | release 빌드는 스타일러스만, debug 빌드는 손가락·마우스도 받는다 | 측정은 펜으로, 에뮬레이터 스모크는 마우스로 | 잠정 |
 | Android 필압·각도 | 배치의 `hasPressure`/`hasTilt`/`hasOrientation`이 거짓이면 `None`. Ink `orientationRadians`를 계약의 `azimuth_rad`에 그대로 넣는다 | 미지원을 0으로 위조하지 않음. 방향 기준축이 PencilKit azimuth와 같은지는 미확인 | 잠정. S펜 실측으로 확인 |
 | Android 네이티브 원본 | `androidx.ink:ink-storage`의 `StrokeInputBatch.encode`(획 하나의 입력 배치). 복원은 decode 후 저장 당시 칸 → 현재 칸 행렬로 그린다. 원본이 없거나 읽지 못하면 공통 획으로 재구성 | 원본 직렬화는 저장 스레드에서 하고, 실패해도 공통 획 커밋은 유지 | 확정 |
