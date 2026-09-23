@@ -32,6 +32,8 @@ cargo test --workspace                          # 계약·골든·저장·TTF �
 python3 scripts/gen_jamo_fixtures.py            # 오라클 변경 시 골든 재생성
 python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
+cargo run -p font_core --example gen_fixture_font -- target/fixture.ttf   # 7자 fixture 획 → TTF
+swift scripts/check_font_coretext.swift target/fixture.ttf 가고과각국곽값 # macOS CoreText 글리프·bbox 확인
 
 scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Generated/ (iOS·시뮬레이터·macOS 슬라이스)
 (cd apps/ios/CaptureKit && swift test)          # 획 변환·역할 상태·저장 큐 (실제 Rust 저장소 통합 포함)
@@ -76,6 +78,16 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 다시 그리기 시점 | 복원·표본 전환 후 다음 레이아웃(`viewDidLayoutSubviews`)에서 칸 크기가 정해진 뒤 실행 | 레이아웃 전 칸 크기 0으로 좌표 변환이 무한대가 되는 문제 방지 | 확정 |
 | 읽을 수 없는 원본 | 표본 조회에서 원본 읽기 오류는 없음으로 보고 공통 획으로 복구 | 원본 하나 때문에 표본 전체를 다시 그리지 못하는 문제 방지 | 확정 |
 | 저장 재시도 시점 | 작성 화면을 떠날 때, 백그라운드 진입 시(`beginBackgroundTask`로 시간 확보) | 마지막 획 유실 방지 | 확정. 강제 종료 시 메모리 대기열은 사라지며 커밋된 획만 남음 |
+| 컴포넌트 키 | `coverage::slots`의 슬롯(초성 4그룹 가설, 중성 받침 유무, 종성 배치별) 그대로 | 커버리지 계산과 생성이 같은 키를 써야 "매핑 가능" 판단이 일치 | 잠정. 2단계 표본 검증에서 확정 |
+| 슬롯 중복 표본 | 한 슬롯을 여러 표본이 제공하면 가장 나중에 확정된 획이 속한 표본 하나를 쓴다(예: 고·과의 초성 ㄱ → 과) | 재작성한 표본이 바로 반영되도록. 표본 간 평균·선택 UI는 품질 보정 단계에서 판단 | 잠정 |
+| 컴포넌트 배치 | 원래 음절 칸 위치 그대로(composite 오프셋 0, 변환 없음). 빈 슬롯을 다른 슬롯에서 빌리지 않고, 슬롯이 하나라도 없는 음절은 매핑하지 않은 채 보고서(`written_unmapped`)에 남긴다 | JAMO_PIPELINE §6 "몰래 채우지 않음". 7자 fixture는 정확히 7자만 매핑 | 1단계 잠정. 재사용·합성 규칙은 2단계 |
+| 윤곽 합치기 | 하지 않음. 선분 사각형을 겹쳐 두고 모두 시계 방향이라 nonzero 규칙으로 채워짐 | CoreText 렌더링 확인. 합집합 연산은 품질 문제가 보일 때 도입 | 잠정 |
+| 생성 검증·게시 | `ttf::validate`로 재파싱해 매핑 글자 집합이 조합한 음절과 같은지 확인(필수 테이블, 공백 아닌 cmap 글자가 빈 윤곽 아님, composite 참조가 단순 글리프, bbox 범위)한 결과만 게시. 스냅샷 뒤에 명령(획 확정·실행 취소·재작성)이 적용됐거나 더 새로운 리비전의 TTF가 이미 있으면 게시하지 않고 `Superseded`(같은 리비전 재생성은 허용). 그래서 작성 중에 끝난 생성 결과는 버려지므로, M3에서는 저장 대기열을 비운 뒤 입력이 없을 때 생성한다 | TODO "수정·취소된 작업은 기존 정상 TTF를 덮어쓰지 않는다". 전체 검증기(OTS 등)는 5단계 | 확정 |
+| 생성 잠금 범위 | 브리지 `generate`는 스냅샷 읽기·게시 때만 저장소 잠금을 잡고, 윤곽·TTF 생성은 잠금 밖에서 한다. 생성끼리는 별도 잠금으로 직렬 실행한다. 반환한 `ttf_path`는 다음 게시 때 지워지므로 호출자가 바로 읽는다 | 생성 중에도 저장 큐의 획 저장이 막히지 않게. 같은 리비전의 두 생성이 뒤바뀐 순서로 게시되어 새 결과를 덮어쓰고 그 파일을 지우는 일 방지 | 확정 |
+| 생성 스냅샷 | 리비전과 활성 획을 한 잠금 안에서 두 번 읽는다(별도 읽기 트랜잭션 없음) | 저장소 연결이 하나이고 쓰기는 `&mut self`라 사이에 명령이 끼어들 수 없음. 계획(읽기 트랜잭션)과 다르지만 동등 | 확정 |
+| 작성 부족 | 매핑할 음절이 하나도 없으면 `GenerateError::NothingToMap` → 브리지 `BridgeError::NothingToGenerate` | 앱이 "작성이 더 필요함"과 폰트 오류를 구분해 안내 | 확정 |
+| 오래된 생성 결과 | 저장소는 `PublishOutcome::Superseded`를 돌려주고, 브리지는 이를 `BridgeError::Superseded{current}`로 던진다(보고서는 버림) | 호출자는 이미 게시된 최신 TTF를 쓰면 되므로 오래된 보고서가 필요 없음. 계획(결과값으로 반환)과 다름 | 잠정. M3 미리보기에서 재검토 |
+| 폰트 이름 | PostScript 이름은 가족 이름의 ASCII 영숫자. 한글 등 버려지는 글자가 있으면 원래 이름의 FNV 해시를 붙임(ASCII가 하나도 없으면 `Font` + 해시). 버전 문자열은 `Version 0.001` 고정 | 설치 시 PostScript 이름 충돌 방지. 재생성본 구분(버전·고유 ID에 리비전 반영)은 M3 설치 확인 때 정함 | 잠정 |
 | Rust 서식 | `rustfmt.toml` 한 줄 120자 | 기존 코드 밀도 유지 | 확정 |
 | 생성물 버전 관리 | Rust `target/`, 생성 바인딩·jniLibs, xcframework, xcodeproj, Info.plist 제외 | 스크립트·XcodeGen으로 재생성 가능 | 확정 |
 

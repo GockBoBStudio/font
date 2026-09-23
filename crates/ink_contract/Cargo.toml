@@ -12,11 +12,14 @@ default = []
 ffi = ["dep:uniffi"]
 # JSON Schema 산출용
 schema = ["dep:schemars"]
+# 테스트·예제에서 `fixtures/ink/` 기준 사례를 읽는다.
+fixtures = ["dep:serde_json"]
 
 [dependencies]
 serde.workspace = true
 uniffi = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

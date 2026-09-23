@@ -1,9 +1,10 @@
 //! 공통 생성 코어.
 //!
 //! 처리 순서: 안내 음절 분해(`jamo`) → 필요 슬롯 계산(`coverage`) → 역할별 획 윤곽(`outline`)
-//! → 음절 배치·조합 → TTF(`ttf`). 조합 단계는 1단계 프로토타입에서 추가한다.
+//! → 슬롯별 컴포넌트·음절 조합(`glyphs`) → TTF(`ttf`).
 
 pub mod coverage;
+pub mod glyphs;
 pub mod jamo;
 pub mod outline;
 pub mod ttf;

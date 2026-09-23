@@ -1,4 +1,5 @@
 import CaptureKit
+import CoreText
 import PencilKit
 import XCTest
 
@@ -230,6 +231,29 @@ final class SaveQueueIntegrationTests: XCTestCase {
         XCTAssertNil(status?.lastError)
         XCTAssertEqual(try active(reopened).map(\.role), [.l])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }.count, 4)
+    }
+
+    /// PencilKit에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 게시한다.
+    func testGeneratesFontFromCapturedStrokes() throws {
+        let session = CaptureSession()
+        for _ in 0 ..< 3 { try session.nextSample(force: true) }
+        do { // 저장 큐가 닫혀야 저장소를 다시 열 수 있다.
+            let queue = self.queue()
+            write(session, queue, [(120, 220), (250, 220), (240, 380)])      // L
+            try session.nextRole()
+            write(session, queue, [(360, 210), (360, 420)])                  // V
+            try session.nextRole()
+            write(session, queue, [(180, 460), (420, 460), (400, 580)])      // T
+            queue.waitUntilIdle()
+        }
+
+        let store = try StoreHandle.open(rootDir: root.path)
+        let result = try store.generate(projectId: "prototype", family: "테스트")
+        XCTAssertEqual(result.revision, 3)
+        XCTAssertEqual(result.report.mapped, "각")
+        XCTAssertTrue(result.report.writtenUnmapped.isEmpty)
+        let data = try Data(contentsOf: URL(fileURLWithPath: result.ttfPath))
+        XCTAssertNotNil(CTFontManagerCreateFontDescriptorFromData(data as CFData))
     }
 
     /// 리뷰 #2: 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다.

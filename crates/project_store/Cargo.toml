@@ -13,4 +13,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ink_contract = { workspace = true, features = ["fixtures"] }
 tempfile = "3"

@@ -25,6 +25,12 @@ pub enum BridgeError {
     Store { detail: String },
     #[error("font: {detail}")]
     Font { detail: String },
+    /// 필요한 자모를 모두 갖춘 음절이 아직 없다. 폰트 오류가 아니라 작성이 더 필요한 상태.
+    #[error("nothing to generate yet")]
+    NothingToGenerate,
+    /// 이 생성 작업보다 새로운 리비전의 TTF가 이미 게시돼 있어 결과를 버렸다. 최신 결과를 쓰면 된다.
+    #[error("superseded by revision {current}")]
+    Superseded { current: u64 },
 }
 
 impl From<project_store::StoreError> for BridgeError {
@@ -124,10 +130,76 @@ pub struct ResumeState {
     pub next_order: Vec<SampleOrder>,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MissingSlots {
+    pub syllable: String,
+    /// 사용자 안내용 표기(예: `중성 ㅜ(받침)`).
+    pub slots: Vec<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ComponentSource {
+    pub slot: String,
+    pub sample_id: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GenerationReport {
+    /// 매핑한 음절을 코드 포인트 순으로 이어 붙인 문자열. 미리보기 텍스트로 바로 쓴다.
+    pub mapped: String,
+    /// 작성했지만 빠진 슬롯 때문에 만들지 못한 음절.
+    pub written_unmapped: Vec<MissingSlots>,
+    pub components: Vec<ComponentSource>,
+    /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
+    pub missing_slot_count: u32,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GenerationResult {
+    pub ttf_path: String,
+    /// 생성에 쓴 스냅샷의 리비전.
+    pub revision: u64,
+    pub report: GenerationReport,
+}
+
+impl From<font_core::glyphs::GenerationReport> for GenerationReport {
+    fn from(r: font_core::glyphs::GenerationReport) -> Self {
+        Self {
+            mapped: r.mapped.into_iter().collect(),
+            written_unmapped: r
+                .written_unmapped
+                .into_iter()
+                .map(|(ch, slots)| MissingSlots {
+                    syllable: ch.to_string(),
+                    slots: slots.iter().map(ToString::to_string).collect(),
+                })
+                .collect(),
+            components: r
+                .components
+                .into_iter()
+                .map(|(slot, sample_id)| ComponentSource { slot: slot.to_string(), sample_id })
+                .collect(),
+            missing_slot_count: r.missing_slot_count as u32,
+        }
+    }
+}
+
+impl From<font_core::glyphs::GenerateError> for BridgeError {
+    fn from(e: font_core::glyphs::GenerateError) -> Self {
+        match e {
+            font_core::glyphs::GenerateError::NothingToMap => Self::NothingToGenerate,
+            font_core::glyphs::GenerateError::Ttf(e) => e.into(),
+        }
+    }
+}
+
 /// 저장소 디렉터리 하나에 대한 유일한 저장 서비스.
 #[derive(uniffi::Object)]
 pub struct StoreHandle {
     inner: Mutex<project_store::ProjectStore>,
+    /// 생성 작업을 한 번에 하나씩 실행한다. 같은 리비전의 두 요청이 뒤바뀐 순서로 게시되어
+    /// 오래된 요청(예: 이전 폰트 이름)이 새 결과를 덮어쓰고 그 파일을 지우는 일을 막는다.
+    generation: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -136,7 +208,7 @@ impl StoreHandle {
     pub fn open(root_dir: String) -> Result<Arc<Self>, BridgeError> {
         let store = project_store::ProjectStore::open(root_dir)?;
         store.remove_orphan_files()?;
-        Ok(Arc::new(Self { inner: Mutex::new(store) }))
+        Ok(Arc::new(Self { inner: Mutex::new(store), generation: Mutex::new(()) }))
     }
 
     pub fn create_project(&self, project_id: String, name: String) -> Result<(), BridgeError> {
@@ -190,6 +262,24 @@ impl StoreHandle {
 
     pub fn active_strokes(&self, project_id: String) -> Result<Vec<Stroke>, BridgeError> {
         Ok(self.lock().active_strokes(&project_id)?)
+    }
+
+    /// 현재 리비전의 활성 획으로 TTF를 만들고, 검증을 통과하면 게시한다.
+    /// 저장소 잠금은 스냅샷을 읽을 때와 게시할 때만 잡으므로 생성하는 동안에도 획 저장이 막히지 않는다.
+    /// 생성끼리는 직렬로 실행되며, 나중에 시작한 생성이 항상 나중에 게시한다.
+    /// 반환된 `ttf_path`는 다음 생성이 게시될 때 지워지므로 호출자는 바로 읽는다.
+    pub fn generate(&self, project_id: String, family: String) -> Result<GenerationResult, BridgeError> {
+        let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let generated = font_core::glyphs::generate(&snapshot.strokes, &family)?;
+        match self.lock().publish_file(&project_id, "ttf", snapshot.revision, &generated.ttf)? {
+            project_store::PublishOutcome::Published(path) => Ok(GenerationResult {
+                ttf_path: path.to_string_lossy().into_owned(),
+                revision: snapshot.revision,
+                report: generated.report.into(),
+            }),
+            project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
+        }
     }
 }
 

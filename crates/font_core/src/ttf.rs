@@ -1,11 +1,11 @@
 //! 정적 TTF 생성. 생성 엔진 후보(`write-fonts`)는 이 모듈 밖으로 노출하지 않는다.
 //!
-//! 현재는 단순 글리프만 만든다. 자모 글리프를 참조하는 composite glyph 조합은 1단계에서 추가한다.
+//! 자모 컴포넌트는 단순 글리프, 음절은 컴포넌트를 참조하는 composite glyph(깊이 1)로 만든다.
 
 use write_fonts::{
     tables::{
         cmap::Cmap,
-        glyf::{GlyfLocaBuilder, Glyph, SimpleGlyph},
+        glyf::{Anchor, Component, ComponentFlags, CompositeGlyph, GlyfLocaBuilder, Glyph, SimpleGlyph, Transform},
         head::Head,
         hhea::Hhea,
         hmtx::{Hmtx, LongMetric},
@@ -14,7 +14,7 @@ use write_fonts::{
         os2::Os2,
         post::Post,
     },
-    types::{FWord, Fixed, GlyphId, NameId, UfWord, Version16Dot16},
+    types::{FWord, Fixed, GlyphId, GlyphId16, NameId, UfWord, Version16Dot16},
     FontBuilder, OffsetMarker,
 };
 
@@ -24,18 +24,32 @@ use crate::outline::{EmBox, Outline};
 pub enum TtfError {
     #[error("글리프 수 초과: {0}")]
     TooManyGlyphs(usize),
+    /// TrueType 필드(u16) 한도를 넘는 점·윤곽·컴포넌트 수. 획이 너무 많거나 길다.
+    #[error("글리프 크기 초과: {0}")]
+    TooLarge(String),
     #[error("cmap 충돌: {0}")]
     CmapConflict(String),
     #[error("윤곽 오류: {0}")]
     Outline(String),
     #[error("테이블 생성 실패: {0}")]
     Build(String),
+    #[error("잘못된 컴포넌트 참조: {0}")]
+    Component(String),
+    #[error("검증 실패: {0}")]
+    Invalid(String),
+}
+
+pub enum GlyphShape {
+    Simple(Outline),
+    /// `FontSpec::glyphs` 안의 단순 글리프 인덱스. 컴포넌트는 원래 음절 칸 위치를 그대로 쓰므로 오프셋이 없다.
+    Composite(Vec<usize>),
 }
 
 pub struct GlyphSpec {
-    pub ch: char,
+    /// `None`이면 cmap에 넣지 않는다(자모 컴포넌트).
+    pub ch: Option<char>,
     pub advance: u16,
-    pub outline: Outline,
+    pub shape: GlyphShape,
 }
 
 pub struct FontSpec {
@@ -52,13 +66,43 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
     let notdef = notdef_outline(em);
 
     // gid 0 = .notdef, 1 = space, 2.. = spec.glyphs
+    const FIRST: usize = 2;
     let mut glyphs: Vec<(Option<char>, u16, Glyph)> =
         vec![(None, upm / 2, simple(&notdef)?), (Some(' '), upm / 3, Glyph::Empty)];
     for g in &spec.glyphs {
-        let glyph = if g.outline.contours.is_empty() { Glyph::Empty } else { simple(&g.outline)? };
-        glyphs.push((Some(g.ch), g.advance, glyph));
+        let glyph = match &g.shape {
+            GlyphShape::Simple(o) if o.contours.is_empty() => Glyph::Empty,
+            GlyphShape::Simple(o) => simple(o)?,
+            GlyphShape::Composite(_) => Glyph::Empty, // 단순 글리프를 모두 만든 뒤 채운다.
+        };
+        glyphs.push((g.ch, g.advance, glyph));
     }
     let num_glyphs = u16::try_from(glyphs.len()).map_err(|_| TtfError::TooManyGlyphs(glyphs.len()))?;
+    let (mut max_composite_points, mut max_composite_contours, mut max_components) = (0u16, 0u16, 0u16);
+    for (i, g) in spec.glyphs.iter().enumerate() {
+        let GlyphShape::Composite(refs) = &g.shape else { continue };
+        let (mut points, mut contours) = (0usize, 0usize);
+        let mut parts = Vec::with_capacity(refs.len());
+        for &r in refs {
+            let Some((_, _, Glyph::Simple(base))) = glyphs.get(r + FIRST) else {
+                return Err(TtfError::Component(format!("글리프 {i} → {r}: 윤곽 있는 단순 글리프가 아님")));
+            };
+            points += point_count(base);
+            contours += base.contours.len();
+            let gid = GlyphId16::new((r + FIRST) as u16);
+            parts.push((
+                Component::new(gid, Anchor::Offset { x: 0, y: 0 }, Transform::default(), ComponentFlags::default()),
+                base.bbox,
+            ));
+        }
+        let composite = CompositeGlyph::try_from_iter(parts)
+            .map_err(|_| TtfError::Component(format!("글리프 {i}: 컴포넌트 없음")))?;
+        max_composite_points = max_composite_points.max(limit(points, || format!("글리프 {i} 점 {points}개"))?);
+        max_composite_contours =
+            max_composite_contours.max(limit(contours, || format!("글리프 {i} 윤곽 {contours}개"))?);
+        max_components = max_components.max(limit(refs.len(), || format!("글리프 {i} 컴포넌트 {}개", refs.len()))?);
+        glyphs[i + FIRST].2 = Glyph::Composite(composite);
+    }
 
     let mut glyf_builder = GlyfLocaBuilder::new();
     let (mut x_min, mut y_min, mut x_max, mut y_max) = (i16::MAX, i16::MAX, i16::MIN, i16::MIN);
@@ -66,17 +110,20 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
     let mut metrics = Vec::with_capacity(glyphs.len());
     for (_, advance, glyph) in &glyphs {
         glyf_builder.add_glyph(glyph).map_err(|e| TtfError::Build(e.to_string()))?;
-        let lsb = match glyph {
-            Glyph::Simple(s) => {
-                x_min = x_min.min(s.bbox.x_min);
-                y_min = y_min.min(s.bbox.y_min);
-                x_max = x_max.max(s.bbox.x_max);
-                y_max = y_max.max(s.bbox.y_max);
-                max_contours = max_contours.max(s.contours.len() as u16);
-                max_points = max_points.max(s.contours.iter().map(|c| c.len() as u16).sum::<u16>());
-                s.bbox.x_min
+        if let Glyph::Simple(s) = glyph {
+            // 단순 글리프 한도는 `simple()`에서 이미 확인했다.
+            max_contours = max_contours.max(s.contours.len() as u16);
+            max_points = max_points.max(point_count(s) as u16);
+        }
+        let lsb = match glyph.bbox() {
+            Some(b) => {
+                x_min = x_min.min(b.x_min);
+                y_min = y_min.min(b.y_min);
+                x_max = x_max.max(b.x_max);
+                y_max = y_max.max(b.y_max);
+                b.x_min
             }
-            _ => 0,
+            None => 0,
         };
         metrics.push(LongMetric::new(*advance, lsb));
     }
@@ -120,8 +167,8 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
         num_glyphs,
         max_points: Some(max_points),
         max_contours: Some(max_contours),
-        max_composite_points: Some(0),
-        max_composite_contours: Some(0),
+        max_composite_points: Some(max_composite_points),
+        max_composite_contours: Some(max_composite_contours),
         max_zones: Some(1),
         max_twilight_points: Some(0),
         max_storage: Some(0),
@@ -129,8 +176,8 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
         max_instruction_defs: Some(0),
         max_stack_elements: Some(0),
         max_size_of_instructions: Some(0),
-        max_component_elements: Some(0),
-        max_component_depth: Some(0),
+        max_component_elements: Some(max_components),
+        max_component_depth: Some(u16::from(max_components > 0)),
     };
     let chars: Vec<u32> = glyphs.iter().filter_map(|g| g.0.map(u32::from)).collect();
     let os2 = Os2 {
@@ -181,6 +228,78 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
     Ok(builder.build())
 }
 
+/// 게시 전 검증 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Validation {
+    /// 공백 문자를 뺀 cmap 매핑(코드 포인트 순).
+    pub mapped: Vec<char>,
+    pub composites: usize,
+}
+
+const REQUIRED_TABLES: [&[u8; 4]; 10] =
+    [b"head", b"hhea", b"maxp", b"OS/2", b"hmtx", b"cmap", b"loca", b"glyf", b"name", b"post"];
+
+fn invalid(e: impl std::fmt::Display) -> TtfError {
+    TtfError::Invalid(e.to_string())
+}
+
+/// `build_font`가 만든 TTF를 다시 파싱해 그 규칙대로 만들어졌는지 확인한다: 필수 테이블,
+/// 공백이 아닌 매핑 글자의 윤곽 존재, composite 참조가 단순 글리프(깊이 1), 윤곽 범위.
+/// 규격 전체를 보는 검증기(OTS/fontspec) 연동은 5단계에서 한다.
+pub fn validate(bytes: &[u8]) -> Result<Validation, TtfError> {
+    use write_fonts::read::{tables::glyf::Glyph as Read, FontRef, TableProvider};
+    let font = FontRef::new(bytes).map_err(invalid)?;
+    for tag in REQUIRED_TABLES {
+        if font.table_data(write_fonts::types::Tag::new(tag)).is_none() {
+            return Err(invalid(format!("{} 테이블 없음", String::from_utf8_lossy(tag))));
+        }
+    }
+    let upm = i32::from(font.head().map_err(invalid)?.units_per_em());
+    let num_glyphs = font.maxp().map_err(invalid)?.num_glyphs() as usize;
+    let loca = font.loca(None).map_err(invalid)?;
+    let glyf = font.glyf().map_err(invalid)?;
+    let cmap = font.cmap().map_err(invalid)?;
+    let (_, _, subtable) = cmap.best_subtable().ok_or_else(|| invalid("cmap 하위 테이블 없음"))?;
+
+    // 획이 칸 밖으로 조금 나가는 것은 허용하고, 좌표 변환 오류처럼 크게 벗어난 것만 거른다.
+    let in_range = |b: [i16; 4]| b.iter().all(|&v| (-upm..=2 * upm).contains(&i32::from(v)));
+    // 컴포넌트는 여러 음절이 공유하므로 한 번만 확인한다.
+    let mut simple_checked = vec![false; num_glyphs];
+    let mut out = Validation { mapped: Vec::new(), composites: 0 };
+    for (cp, gid) in subtable.iter() {
+        let Some(ch) = char::from_u32(cp) else { continue };
+        // gid 0 매핑은 규격상 "매핑 없음"이다(format 4 종료 구간 등).
+        if ch.is_whitespace() || gid.to_u32() == 0 {
+            continue;
+        }
+        let glyph = |gid| loca.get_glyf(gid, &glyf).map_err(|e| invalid(format!("U+{cp:04X}: {e}")));
+        let bbox = match glyph(gid)? {
+            None => return Err(invalid(format!("U+{cp:04X}: 빈 윤곽"))),
+            Some(Read::Simple(g)) => [g.x_min(), g.y_min(), g.x_max(), g.y_max()],
+            Some(Read::Composite(g)) => {
+                for c in g.components() {
+                    let target = GlyphId::from(c.glyph);
+                    let index = target.to_u32() as usize;
+                    if simple_checked.get(index) == Some(&true) {
+                        continue;
+                    }
+                    if index >= num_glyphs || !matches!(glyph(target)?, Some(Read::Simple(_))) {
+                        return Err(invalid(format!("U+{cp:04X}: 컴포넌트 {index}가 단순 글리프가 아님")));
+                    }
+                    simple_checked[index] = true;
+                }
+                out.composites += 1;
+                [g.x_min(), g.y_min(), g.x_max(), g.y_max()]
+            }
+        };
+        if !in_range(bbox) {
+            return Err(invalid(format!("U+{cp:04X}: 윤곽 범위 초과 {bbox:?}")));
+        }
+        out.mapped.push(ch);
+    }
+    Ok(out)
+}
+
 /// FFI 관통 확인용: U+AC00(가)에 사각형 하나를 매핑한 폰트.
 pub fn smoke_font() -> Result<Vec<u8>, TtfError> {
     let em = EmBox::DEFAULT;
@@ -189,8 +308,17 @@ pub fn smoke_font() -> Result<Vec<u8>, TtfError> {
         family: "Songeulkkol Smoke".into(),
         version: "Version 0.001".into(),
         em,
-        glyphs: vec![GlyphSpec { ch: '가', advance: em.units_per_em, outline: square }],
+        glyphs: vec![GlyphSpec { ch: Some('가'), advance: em.units_per_em, shape: GlyphShape::Simple(square) }],
     })
+}
+
+fn point_count(g: &SimpleGlyph) -> usize {
+    g.contours.iter().map(|c| c.len()).sum()
+}
+
+/// maxp·glyf의 u16 필드에 들어가는지 확인한다.
+fn limit(n: usize, what: impl FnOnce() -> String) -> Result<u16, TtfError> {
+    u16::try_from(n).map_err(|_| TtfError::TooLarge(what()))
 }
 
 fn simple(outline: &Outline) -> Result<Glyph, TtfError> {
@@ -204,7 +332,10 @@ fn simple(outline: &Outline) -> Result<Glyph, TtfError> {
         }
         path.close_path();
     }
-    SimpleGlyph::from_bezpath(&path).map(Glyph::Simple).map_err(|e| TtfError::Outline(format!("{e:?}")))
+    let glyph = SimpleGlyph::from_bezpath(&path).map_err(|e| TtfError::Outline(format!("{e:?}")))?;
+    limit(point_count(&glyph), || format!("단순 글리프 점 {}개", point_count(&glyph)))?;
+    limit(glyph.contours.len(), || format!("단순 글리프 윤곽 {}개", glyph.contours.len()))?;
+    Ok(Glyph::Simple(glyph))
 }
 
 fn notdef_outline(em: EmBox) -> Outline {
@@ -219,8 +350,21 @@ fn notdef_outline(em: EmBox) -> Outline {
     }
 }
 
+/// PostScript 이름은 ASCII 영숫자만 허용된다. 한글처럼 버려지는 글자가 있으면 원래 이름의 해시를 붙여
+/// 설치 시 서로 다른 폰트가 같은 이름으로 충돌하지 않게 한다(예: "손글씨 A"와 "내 글씨 A").
+fn postscript_family(family: &str) -> String {
+    let ascii: String = family.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if family.is_ascii() && !ascii.is_empty() {
+        return ascii;
+    }
+    // FNV-1a: 빌드·플랫폼과 무관하게 같은 이름이면 같은 값.
+    let hash = family.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    let prefix = if ascii.is_empty() { "Font" } else { &ascii };
+    format!("{prefix}{:08X}", hash as u32)
+}
+
 fn name_table(family: &str, version: &str) -> Name {
-    let ps_name: String = family.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>() + "-Regular";
+    let ps_name = postscript_family(family) + "-Regular";
     let full = format!("{family} Regular");
     let entries = [
         (NameId::FAMILY_NAME, family.to_string()),

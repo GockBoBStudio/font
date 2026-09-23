@@ -1,11 +1,11 @@
 //! 컴포넌트 슬롯과 입력 표본 목록. `scripts/build_sample_list.py`의 포팅이며,
 //! `fixtures/jamo/`의 골든 데이터로 동일성을 검증한다.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fmt};
 
 use ink_contract::VowelLayout;
 
-use crate::jamo::{vowel_layout, InitialGroup, Syllable, L_CHARS, L_COUNT, T_COUNT, V_CHARS};
+use crate::jamo::{vowel_layout, InitialGroup, Syllable, L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS};
 
 /// 폰트 생성에 필요한 위치별 자모 조건.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -23,6 +23,29 @@ pub enum Slot {
         t: u8,
         layout: Option<VowelLayout>,
     },
+}
+
+/// 사용자 안내·보고서용 표기. 예: `초성 ㄱ(세로·받침)`, `중성 ㅏ(받침 없음)`, `종성 ㄱ(세로)`.
+impl fmt::Display for Slot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let finals = |has: bool| if has { "받침" } else { "받침 없음" };
+        match *self {
+            Slot::Initial { l, group } => {
+                let shape = if group.vertical { "세로" } else { "가로·섞임" };
+                write!(f, "초성 {}({shape}·{})", L_CHARS[l as usize], finals(group.has_final))
+            }
+            Slot::Medial { v, has_final } => write!(f, "중성 {}({})", V_CHARS[v as usize], finals(has_final)),
+            Slot::Final { t, layout } => {
+                write!(f, "종성 {}", T_CHARS[t as usize].unwrap_or('?'))?;
+                match layout {
+                    None => Ok(()),
+                    Some(VowelLayout::Vertical) => f.write_str("(세로)"),
+                    Some(VowelLayout::Horizontal) => f.write_str("(가로)"),
+                    Some(VowelLayout::Mixed) => f.write_str("(섞임)"),
+                }
+            }
+        }
+    }
 }
 
 /// 종성을 배치별로 구분할지 여부.

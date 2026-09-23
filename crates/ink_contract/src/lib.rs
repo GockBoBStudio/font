@@ -214,3 +214,25 @@ pub struct CommandEnvelope {
 pub fn json_schema() -> schemars::Schema {
     schemars::schema_for!(CommandEnvelope)
 }
+
+/// `fixtures/ink/`의 기준 사례. 테스트·예제 전용.
+#[cfg(feature = "fixtures")]
+pub mod fixtures {
+    use super::{Command, CommandEnvelope, Stroke};
+
+    pub fn commands(name: &str) -> Vec<CommandEnvelope> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/ink/").to_owned() + name;
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// 획 확정 명령만 있는 사례의 획(확정 순서).
+    pub fn strokes(name: &str) -> Vec<Stroke> {
+        commands(name)
+            .into_iter()
+            .map(|env| match env.command {
+                Command::CommitStroke { stroke } => stroke,
+                other => panic!("{name}: 획 확정이 아닌 명령 {other:?}"),
+            })
+            .collect()
+    }
+}

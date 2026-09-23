@@ -24,3 +24,7 @@ font_core.workspace = true
 project_store.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
+
+[dev-dependencies]
+ink_contract = { workspace = true, features = ["fixtures"] }
+tempfile = "3"

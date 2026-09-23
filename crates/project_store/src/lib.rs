@@ -84,6 +84,23 @@ pub struct SavedStroke {
     pub native_original: Option<Vec<u8>>,
 }
 
+/// 생성 작업이 읽는 특정 리비전의 활성 획.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    pub revision: u64,
+    /// 확정 순서.
+    pub strokes: Vec<Stroke>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublishOutcome {
+    Published(PathBuf),
+    /// 스냅샷 뒤에 프로젝트가 바뀌었거나 더 새로운 리비전의 산출물이 이미 있어 게시하지 않았다.
+    Superseded {
+        current: u64,
+    },
+}
+
 /// 작성 화면을 이어 쓰기 위한 상태.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResumeState {
@@ -218,6 +235,11 @@ impl ProjectStore {
         rows.map(|body| Ok(serde_json::from_str(&body?)?)).collect()
     }
 
+    /// 생성 입력. 연결이 하나뿐이고 쓰기는 `&mut self`라 두 읽기 사이에 명령이 끼어들지 않는다.
+    pub fn generation_snapshot(&self, project_id: &str) -> Result<Snapshot> {
+        Ok(Snapshot { revision: self.revision(project_id)?, strokes: self.active_strokes(project_id)? })
+    }
+
     /// 이어 쓰기 상태. 원본 파일은 읽지 않는다.
     pub fn resume_state(&self, project_id: &str) -> Result<ResumeState> {
         let mut stmt = self.conn.prepare(
@@ -274,16 +296,31 @@ impl ProjectStore {
     }
 
     /// 생성 산출물(TTF 등)을 게시한다. 이전 정상본은 DB 참조가 바뀐 뒤에만 지운다.
-    pub fn publish_file(&mut self, project_id: &str, kind: &str, revision: u64, bytes: &[u8]) -> Result<PathBuf> {
-        let (file_name, path) = self.write_file(&format!("{project_id}-{kind}-r{revision}"), bytes)?;
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let previous: Option<String> = tx
+    /// `revision`은 산출물을 만든 스냅샷의 리비전이다. 그 뒤로 명령(획 확정·실행 취소·재작성)이 적용됐거나
+    /// 더 새로운 리비전의 산출물이 이미 있으면 덮어쓰지 않는다(수정·취소된 생성 작업).
+    pub fn publish_file(
+        &mut self,
+        project_id: &str,
+        kind: &str,
+        revision: u64,
+        bytes: &[u8],
+    ) -> Result<PublishOutcome> {
+        let previous: Option<(String, u64)> = self
+            .conn
             .query_row(
-                "SELECT file_name FROM artifacts WHERE project_id = ?1 AND kind = ?2",
+                "SELECT file_name, revision FROM artifacts WHERE project_id = ?1 AND kind = ?2",
                 params![project_id, kind],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)),
             )
             .optional()?;
+        let project = self.revision(project_id)?;
+        let current = previous.as_ref().map_or(project, |(_, published)| project.max(*published));
+        if current > revision {
+            return Ok(PublishOutcome::Superseded { current });
+        }
+        let (file_name, path) = self.write_file(&format!("{project_id}-{kind}-r{revision}"), bytes)?;
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let previous = previous.map(|(name, _)| name);
         tx.execute(
             "INSERT INTO artifacts (project_id, kind, file_name, revision) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (project_id, kind) DO UPDATE SET file_name = excluded.file_name, revision = excluded.revision",
@@ -293,7 +330,7 @@ impl ProjectStore {
         if let Some(prev) = previous {
             let _ = fs::remove_file(self.root.join(FILES_DIR).join(prev));
         }
-        Ok(path)
+        Ok(PublishOutcome::Published(path))
     }
 
     /// 확정된 획에 플랫폼 고유 원본을 붙인다. 공통 획 커밋과 별도로, 저장 큐에서 이어서 호출한다.

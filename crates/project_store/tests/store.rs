@@ -1,12 +1,7 @@
-use std::path::PathBuf;
-
-use ink_contract::{Command, CommandEnvelope, Role};
-use project_store::{ProjectStore, StoreError};
-
-fn fixture(name: &str) -> Vec<CommandEnvelope> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ink").join(name);
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
+use ink_contract::{
+    fixtures::commands as fixture, fixtures::strokes as fixture_strokes, Command, CommandEnvelope, Role,
+};
+use project_store::{ProjectStore, PublishOutcome, StoreError};
 
 fn open_with_project() -> (tempfile::TempDir, ProjectStore) {
     let dir = tempfile::tempdir().unwrap();
@@ -81,8 +76,12 @@ fn failed_command_leaves_no_partial_state() {
 #[test]
 fn publish_replaces_previous_file_and_cleans_orphans() {
     let (dir, mut store) = open_with_project();
-    let first = store.publish_file("fixture-project", "ttf", 1, b"one").unwrap();
-    let second = store.publish_file("fixture-project", "ttf", 2, b"two").unwrap();
+    let published = |outcome| match outcome {
+        PublishOutcome::Published(path) => path,
+        other => panic!("게시되지 않음: {other:?}"),
+    };
+    let first = published(store.publish_file("fixture-project", "ttf", 1, b"one").unwrap());
+    let second = published(store.publish_file("fixture-project", "ttf", 2, b"two").unwrap());
     assert!(!first.exists());
     assert_eq!(std::fs::read(&second).unwrap(), b"two");
     assert_eq!(store.artifact_path("fixture-project", "ttf").unwrap(), Some(second.clone()));
@@ -91,6 +90,72 @@ fn publish_replaces_previous_file_and_cleans_orphans() {
     std::fs::write(dir.path().join("files/.leftover.tmp"), b"x").unwrap();
     assert_eq!(store.remove_orphan_files().unwrap(), 1);
     assert!(second.exists());
+}
+
+#[test]
+fn older_revision_does_not_replace_published_file() {
+    let (_dir, mut store) = open_with_project();
+    let PublishOutcome::Published(newer) = store.publish_file("fixture-project", "ttf", 5, b"new").unwrap() else {
+        panic!("게시되지 않음");
+    };
+    assert_eq!(
+        store.publish_file("fixture-project", "ttf", 3, b"old").unwrap(),
+        PublishOutcome::Superseded { current: 5 }
+    );
+    assert_eq!(store.artifact_path("fixture-project", "ttf").unwrap(), Some(newer.clone()));
+    assert_eq!(std::fs::read(&newer).unwrap(), b"new");
+    // 게시하지 않은 바이트는 파일로도 남기지 않는다.
+    assert_eq!(store.remove_orphan_files().unwrap(), 0);
+    // 같은 리비전은 다시 게시할 수 있다(재생성).
+    assert!(matches!(store.publish_file("fixture-project", "ttf", 5, b"again").unwrap(), PublishOutcome::Published(_)));
+}
+
+/// 스냅샷 뒤에 실행 취소가 커밋되면, 더 새로운 산출물이 아직 없어도 그 스냅샷으로 만든 결과를 게시하지 않는다.
+#[test]
+fn snapshot_invalidated_by_later_command_is_not_published() {
+    let (_dir, mut store) = open_with_project();
+    let cmds = fixture("layouts_6.json");
+    for env in &cmds[..2] {
+        store.apply(env).unwrap();
+    }
+    let PublishOutcome::Published(normal) = store.publish_file("fixture-project", "ttf", 2, b"normal").unwrap() else {
+        panic!("게시되지 않음");
+    };
+
+    for env in &cmds[2..4] {
+        store.apply(env).unwrap();
+    }
+    let snapshot = store.generation_snapshot("fixture-project").unwrap();
+    assert_eq!(snapshot.revision, 4);
+    let Command::CommitStroke { stroke } = &cmds[3].command else { unreachable!() };
+    store
+        .apply(&CommandEnvelope {
+            revision: 4,
+            request_id: "undo-after-snapshot".into(),
+            command: Command::UndoStroke { stroke_id: stroke.stroke_id.clone() },
+            ..cmds[0].clone()
+        })
+        .unwrap();
+
+    assert_eq!(
+        store.publish_file("fixture-project", "ttf", snapshot.revision, b"stale").unwrap(),
+        PublishOutcome::Superseded { current: 5 }
+    );
+    assert_eq!(store.artifact_path("fixture-project", "ttf").unwrap(), Some(normal.clone()));
+    assert_eq!(std::fs::read(&normal).unwrap(), b"normal");
+    assert_eq!(store.remove_orphan_files().unwrap(), 0);
+}
+
+#[test]
+fn generation_snapshot_matches_applied_commands() {
+    let (_dir, mut store) = open_with_project();
+    let cmds = fixture("layouts_6.json");
+    for env in &cmds {
+        store.apply(env).unwrap();
+    }
+    let snapshot = store.generation_snapshot("fixture-project").unwrap();
+    assert_eq!(snapshot.revision, cmds.len() as u64);
+    assert_eq!(snapshot.strokes, fixture_strokes("layouts_6.json"));
 }
 
 #[test]
