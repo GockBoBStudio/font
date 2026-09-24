@@ -78,6 +78,16 @@ fn base_groups_without_rules_leave_finals_missing() {
     assert_eq!(out.report.missing_slot_count, 43);
     assert!(out.report.derived.is_empty());
     assert!(out.report.mapped.len() < SYLLABLE_COUNT as usize);
+
+    // 빈 슬롯마다 한 번씩, 받침 보완 그룹 43자를 목록 순서대로 요청한다.
+    let supplement = &out.report.supplement;
+    let supplementary: Vec<_> =
+        sample_groups().into_iter().filter(|g| g.supplementary).flat_map(|g| g.syllables).collect();
+    assert_eq!(supplement.iter().map(|q| q.syllable).collect::<Vec<_>>(), supplementary);
+    assert!(supplement.iter().all(|q| ['E', 'F', 'G'].contains(&q.group)));
+    let requested: Vec<Slot> = supplement.iter().flat_map(|q| q.slots.clone()).collect();
+    assert_eq!(requested.iter().collect::<std::collections::BTreeSet<_>>().len(), requested.len());
+    assert_eq!(requested.len(), out.report.missing_slot_count);
 }
 
 #[test]
@@ -86,6 +96,7 @@ fn base_groups_with_final_reuse_map_every_syllable() {
     let out = generate_with(&strokes(&A_TO_D), "테스트", 0, rules).unwrap();
     assert_eq!(out.report.mapped.len(), SYLLABLE_COUNT as usize);
     assert_eq!(out.report.missing_slot_count, 0);
+    assert!(out.report.supplement.is_empty());
     assert_eq!(out.report.derived.len(), 43);
     for (slot, path) in &out.report.derived {
         let (Slot::Final { t, layout }, SlotPath::Reuse(Slot::Final { t: from_t, layout: from_layout })) = (slot, path)
@@ -105,7 +116,20 @@ fn rules_never_replace_direct_samples() {
     let none = generate_with(&written, "테스트", 0, Rules::NONE).unwrap();
     let all = generate_with(&written, "테스트", 0, Rules { reuse_final: true, compound_final: true }).unwrap();
     assert!(all.report.derived.is_empty());
+    assert!(none.report.supplement.is_empty());
     assert_eq!(all.ttf, none.ttf);
+}
+
+#[test]
+fn skipped_role_is_requested_again() {
+    let skipped = sample_groups().into_iter().find(|g| g.id == 'E').unwrap().syllables[0];
+    let written: Vec<Stroke> =
+        strokes(&A_TO_G).into_iter().filter(|s| !(s.syllable == skipped.codepoint() && s.role == Role::T)).collect();
+    let out = generate_with(&written, "테스트", 0, Rules::NONE).unwrap();
+    assert_eq!(out.report.missing_slot_count, 1);
+    let [request] = &out.report.supplement[..] else { panic!("{:?}", out.report.supplement) };
+    assert_eq!((request.syllable, request.group), (skipped, 'E'));
+    assert!(matches!(request.slots[..], [Slot::Final { t, .. }] if t == skipped.t));
 }
 
 #[test]

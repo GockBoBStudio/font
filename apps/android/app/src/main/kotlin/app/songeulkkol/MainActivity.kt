@@ -12,6 +12,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import uniffi.mobile_bridge.buildSmokeFont
 import uniffi.mobile_bridge.coreVersion
+import uniffi.mobile_bridge.sampleSummary
 
 /**
  * 호스트 홈 화면. 공통 UI 프레임워크는 입력 기준선 측정 후 정하므로(TODO 1단계) 지금은 네이티브 뷰만 쓴다.
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
             text = "작성 화면 열기"
             setOnClickListener { startActivity(Intent(this@MainActivity, CaptureActivity::class.java)) }
         }
+        val amount = TextView(this).apply { text = sampleSummary() }
         setContentView(
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 addView(status)
                 addView(smoke)
                 addView(capture)
+                addView(amount)
                 addView(preview)
             },
         )

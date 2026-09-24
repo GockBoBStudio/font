@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ink_contract::{Role, Stroke};
 
 use crate::{
-    coverage::{derive, slots, FinalModel, Rules, Slot, SlotPath},
+    coverage::{derive, slots, supplement_requests, FinalModel, Rules, Slot, SlotPath, SupplementRequest},
     jamo::Syllable,
     outline::{side_by_side, stroke_outline, EmBox, Outline},
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
@@ -65,6 +65,8 @@ pub struct GenerationReport {
     pub derived: Vec<(Slot, SlotPath)>,
     /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
     pub missing_slot_count: usize,
+    /// 빈 슬롯을 채우려면 더 쓸 표본(목록 순서). 길이가 추가 작성량이다.
+    pub supplement: Vec<SupplementRequest>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -150,6 +152,7 @@ pub fn generate_with(
         })
         .collect();
     let missing_slot_count = missing_slots.len();
+    let supplement = supplement_requests(missing_slots, MODEL);
 
     let ttf = build_font(&FontSpec { family: family.to_owned(), version: version_string(revision), em, glyphs })?;
     if validate(&ttf)?.mapped != mapped {
@@ -163,6 +166,7 @@ pub fn generate_with(
             components: sources,
             derived: derived.into_iter().collect(),
             missing_slot_count,
+            supplement,
         },
     })
 }

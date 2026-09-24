@@ -59,6 +59,13 @@ class PreviewActivity : ComponentActivity() {
             summary.setTextColor(Color.RED)
         }
         val hint = footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
+        val supplement = TextView(this).apply {
+            textSize = 16f
+            if (report.supplement.isNotEmpty()) {
+                text = "더 쓸 글자 ${report.supplement.size}자\n" +
+                    report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
+            }
+        }
         val missing = TextView(this).apply {
             textSize = 16f
             if (report.writtenUnmapped.isNotEmpty()) {
@@ -73,7 +80,7 @@ class PreviewActivity : ComponentActivity() {
         val space = (16 * resources.displayMetrics.density).toInt()
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            for (v in listOf(export, summary, sample, hint, missing)) {
+            for (v in listOf(export, summary, sample, hint, supplement, missing)) {
                 addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = space })
             }
         }

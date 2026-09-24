@@ -32,8 +32,7 @@ public struct SampleSpec: Equatable {
 
     /// 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. Android와 같다.
     public static let standard: [SampleSpec] = sampleGroups().flatMap { g in
-        let label = g.supplementary ? "\(g.id)·보완" : g.id
-        return g.syllables.map { SampleSpec(character: Character(Unicode.Scalar($0)!), groupLabel: label)! }
+        g.syllables.map { SampleSpec(character: Character(Unicode.Scalar($0)!), groupLabel: g.label)! }
     }
 
     /// TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용.

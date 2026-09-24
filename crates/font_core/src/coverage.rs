@@ -209,3 +209,31 @@ pub fn sample_groups() -> Vec<SampleGroup> {
     }
     groups
 }
+
+/// 빈 슬롯을 채우려고 더 쓸 표본 하나와 그 이유.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplementRequest {
+    pub syllable: Syllable,
+    /// 표본 목록의 그룹(A–G).
+    pub group: char,
+    /// 받침 보완 그룹(E–G)의 표본인지.
+    pub supplementary: bool,
+    /// 이 표본이 채우는 빈 슬롯. 사용자에게 보여 줄 이유다.
+    pub slots: Vec<Slot>,
+}
+
+/// 빈 슬롯을 표본 목록 순서대로 처음 채우는 음절에 배정한다. A–G가 모든 슬롯을 덮으므로 빈 슬롯은 모두 요청이 된다.
+/// 역할을 건너뛴 표본은 그 슬롯이 비어 있으므로 다시 요청된다.
+pub fn supplement_requests(mut left: BTreeSet<Slot>, model: FinalModel) -> Vec<SupplementRequest> {
+    let mut out = Vec::new();
+    for group in sample_groups() {
+        for syllable in group.syllables {
+            let slots: Vec<Slot> = slots(syllable, model).into_iter().filter(|s| left.remove(s)).collect();
+            if !slots.is_empty() {
+                out.push(SupplementRequest { syllable, group: group.id, supplementary: group.supplementary, slots });
+            }
+        }
+    }
+    debug_assert!(left.is_empty(), "표본 목록이 덮지 못하는 빈 슬롯: {left:?}");
+    out
+}

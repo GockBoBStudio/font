@@ -50,10 +50,7 @@ data class SampleSpec(
 
         /** 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. iOS와 같다. */
         val standard: List<SampleSpec> by lazy {
-            sampleGroups().flatMap { g ->
-                val label = if (g.supplementary) "${g.id}·보완" else g.id
-                g.syllables.map { of(Char(it.toInt()), label)!! }
-            }
+            sampleGroups().flatMap { g -> g.syllables.map { of(Char(it.toInt()), g.label)!! } }
         }
 
         /** TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용. */

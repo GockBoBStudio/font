@@ -37,7 +37,10 @@ final class HomeViewController: UIViewController {
             navigationController?.pushViewController(CaptureViewController(project: project), animated: true)
         })
 
-        let stack = UIStackView(arrangedSubviews: [status, smoke, capture, preview])
+        let amount = UILabel()
+        amount.text = sampleSummary()
+
+        let stack = UIStackView(arrangedSubviews: [status, smoke, capture, amount, preview])
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false

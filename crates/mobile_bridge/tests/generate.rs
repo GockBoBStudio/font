@@ -19,6 +19,13 @@ fn generate_publishes_validated_ttf() {
     assert_eq!(result.revision, cmds.len() as u64);
     assert_eq!(result.report.mapped, "가각값고과곽국");
     assert!(result.report.written_unmapped.is_empty());
+    // 7자로는 빈 슬롯이 남아 목록의 표본을 더 요청한다. 요청 이유를 모두 더하면 빈 슬롯 수와 같다.
+    let supplement = &result.report.supplement;
+    let reasons: usize = supplement.iter().map(|q| q.slots.len()).sum();
+    assert_eq!(reasons, result.report.missing_slot_count as usize);
+    assert_eq!(supplement[0].group_label, "A");
+    assert!(supplement.iter().any(|q| q.group_label == "G·보완"));
+    assert!(supplement.iter().flat_map(|q| &q.slots).any(|s| s.starts_with("종성 ") && s.ends_with("(섞임)")));
     // 반환 바이트는 게시 파일과 같고, 버전 문자열에 스냅샷 리비전이 들어간다.
     assert_eq!(std::fs::read(&result.ttf_path).unwrap(), result.ttf);
     let checked = font_core::ttf::validate(&result.ttf).unwrap();
@@ -70,6 +77,9 @@ fn full_sample_list_generates_every_syllable() {
     assert_eq!(groups.iter().map(|g| g.syllables.len()).sum::<usize>(), 119);
     let kinds: Vec<(&str, bool)> = groups.iter().map(|g| (g.id.as_str(), g.supplementary)).collect();
     assert_eq!(kinds, [("A", false), ("B", false), ("C", false), ("D", false), ("E", true), ("F", true), ("G", true)]);
+    let labels: Vec<&str> = groups.iter().map(|g| g.label.as_str()).collect();
+    assert_eq!(labels, ["A", "B", "C", "D", "E·보완", "F·보완", "G·보완"]);
+    assert_eq!(mobile_bridge::sample_summary(), "모두 119자(기본 76 + 받침 보완 43)");
 
     let mut revision = 0;
     for &syllable in groups.iter().flat_map(|g| &g.syllables) {
@@ -102,6 +112,7 @@ fn full_sample_list_generates_every_syllable() {
     assert_eq!(result.report.mapped.chars().count(), 11_172);
     assert_eq!(result.report.missing_slot_count, 0);
     assert!(result.report.written_unmapped.is_empty());
+    assert!(result.report.supplement.is_empty());
     assert_eq!(font_core::ttf::validate(&result.ttf).unwrap().mapped.len(), 11_172);
     println!("전체 생성 {elapsed:?}, TTF {} B", result.ttf.len());
 }

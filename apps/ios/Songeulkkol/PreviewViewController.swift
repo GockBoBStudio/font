@@ -44,6 +44,13 @@ final class PreviewViewController: UIViewController {
 
         let hint = Self.footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
 
+        let supplement = UILabel()
+        supplement.numberOfLines = 0
+        supplement.font = .preferredFont(forTextStyle: .body)
+        if !report.supplement.isEmpty {
+            let lines = report.supplement.map { "\($0.syllable) (\($0.groupLabel)) — \($0.slots.joined(separator: ", "))" }
+            supplement.text = "더 쓸 글자 \(report.supplement.count)자\n" + lines.joined(separator: "\n")
+        }
         let missing = UILabel()
         missing.numberOfLines = 0
         missing.font = .preferredFont(forTextStyle: .body)
@@ -52,7 +59,7 @@ final class PreviewViewController: UIViewController {
             missing.text = "만들지 못한 글자\n" + lines.joined(separator: "\n")
         }
 
-        let stack = UIStackView(arrangedSubviews: [summary, sample, hint, missing])
+        let stack = UIStackView(arrangedSubviews: [summary, sample, hint, supplement, missing])
         stack.axis = .vertical
         stack.spacing = 16
         // 만들지 못한 글자 목록이 길거나 키보드가 올라와도 모든 내용에 닿을 수 있게 스크롤 안에 둔다.

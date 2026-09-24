@@ -99,10 +99,21 @@ pub fn decompose(codepoint: u32) -> Option<Decomposed> {
     })
 }
 
+/// 진행 표시·보완 요청에 쓰는 그룹 이름. 예: `A`, `E·보완`.
+fn group_label(id: char, supplementary: bool) -> String {
+    if supplementary {
+        format!("{id}·보완")
+    } else {
+        id.to_string()
+    }
+}
+
 /// 작성 표본 그룹 하나. 음절은 작성 순서의 코드 포인트다.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SampleGroupInfo {
     pub id: String,
+    /// 진행 표시용 이름(예: `E·보완`).
+    pub label: String,
     pub syllables: Vec<u32>,
     /// 모음 배치별 받침 보완 그룹(E–G).
     pub supplementary: bool,
@@ -115,10 +126,22 @@ pub fn sample_groups() -> Vec<SampleGroupInfo> {
         .into_iter()
         .map(|g| SampleGroupInfo {
             id: g.id.to_string(),
+            label: group_label(g.id, g.supplementary),
             syllables: g.syllables.iter().map(|s| s.codepoint()).collect(),
             supplementary: g.supplementary,
         })
         .collect()
+}
+
+/// 시작 전에 알리는 작성량. 예: `모두 119자(기본 76 + 받침 보완 43)`.
+/// 생성은 규칙을 쓰지 않으므로(`font_core::glyphs::generate`) 받침 보완도 필수라 합계를 먼저 쓴다.
+#[uniffi::export]
+pub fn sample_summary() -> String {
+    let (supplement, base): (Vec<_>, Vec<_>) =
+        font_core::coverage::sample_groups().into_iter().partition(|g| g.supplementary);
+    let count = |groups: &[font_core::coverage::SampleGroup]| groups.iter().map(|g| g.syllables.len()).sum::<usize>();
+    let (base, supplement) = (count(&base), count(&supplement));
+    format!("모두 {}자(기본 {base} + 받침 보완 {supplement})", base + supplement)
 }
 
 /// FFI 관통 확인용 TTF(가 = 사각형).
@@ -165,6 +188,16 @@ pub struct ComponentSource {
     pub sample_id: String,
 }
 
+/// 빈 슬롯을 채우려고 더 쓸 표본 하나.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SupplementRequest {
+    pub syllable: String,
+    /// 표본 그룹 이름(예: `E·보완`). `SampleGroupInfo::label`과 같다.
+    pub group_label: String,
+    /// 이 표본이 채울 빈 슬롯의 사용자 안내용 표기(예: `종성 ㄳ(세로)`). 요청 이유다.
+    pub slots: Vec<String>,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GenerationReport {
     /// 매핑한 음절을 코드 포인트 순으로 이어 붙인 문자열. 미리보기 텍스트로 바로 쓴다.
@@ -174,6 +207,8 @@ pub struct GenerationReport {
     pub components: Vec<ComponentSource>,
     /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
     pub missing_slot_count: u32,
+    /// 빈 슬롯을 채우려면 더 쓸 표본(목록 순서). 길이가 추가 작성량이다.
+    pub supplement: Vec<SupplementRequest>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -204,6 +239,15 @@ impl From<font_core::glyphs::GenerationReport> for GenerationReport {
                 .map(|(slot, sample_id)| ComponentSource { slot: slot.to_string(), sample_id })
                 .collect(),
             missing_slot_count: r.missing_slot_count as u32,
+            supplement: r
+                .supplement
+                .into_iter()
+                .map(|q| SupplementRequest {
+                    syllable: q.syllable.to_char().to_string(),
+                    group_label: group_label(q.group, q.supplementary),
+                    slots: q.slots.iter().map(ToString::to_string).collect(),
+                })
+                .collect(),
         }
     }
 }
