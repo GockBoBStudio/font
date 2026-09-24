@@ -23,6 +23,42 @@ private func context(_ role: Role = .l) -> StrokeContext {
     return StrokeContext(sampleId: s.sampleId, role: role, syllable: s.syllable, layout: s.layout, cellRect: cell, toolWidth: 6)
 }
 
+/// 칸 [0,1]² 좌표를 `cell` 기준 캔버스 좌표로.
+private func at(_ x: CGFloat, _ y: CGFloat) -> (CGFloat, CGFloat) { (cell.minX + x * cell.width, cell.minY + y * cell.height) }
+
+/// '가'를 필순대로: ㄱ, ㅏ 세로획, ㅏ 곁획. Android `Fixtures.kt`와 같다.
+private let ga = [
+    [at(0.1, 0.2), at(0.45, 0.2), at(0.4, 0.8)],
+    [at(0.75, 0.05), at(0.75, 0.95)],
+    [at(0.75, 0.5), at(0.9, 0.5)],
+]
+
+/// '간'(초성 구역 x < 0.62, y < 0.58)을 받침 전까지: ㄱ, 초·중성 경계 바로 왼쪽의 세로획, ㅏ 세로획, ㅏ 곁획.
+/// 둘째 획은 초성 구역 안이지만 초성 획수(ㄱ 1획)를 넘으므로 처음엔 중성이다. ㅏ 두 획이 오면 ㅏ가 2획이라 초성으로 바뀐다.
+private let gan = [
+    [at(0.1, 0.1), at(0.45, 0.1), at(0.4, 0.5)],
+    [at(0.6, 0.1), at(0.6, 0.5)],
+    [at(0.75, 0.05), at(0.75, 0.55)],
+    [at(0.75, 0.3), at(0.9, 0.3)],
+]
+
+extension CaptureSession {
+    /// 펜 다운 → 확정까지 한 획. `drawingDidChange`에서 하는 변환과 같다.
+    @discardableResult
+    fileprivate func commitStroke(_ points: [(CGFloat, CGFloat)]) -> Committed { commitStroke(pkStroke(points)) }
+
+    fileprivate func commitStroke(_ pk: PKStroke) -> Committed {
+        beginStroke(cellRect: cell, toolWidth: 6)
+        let ctx = contextForCommittedStroke(cellRect: cell, toolWidth: 6)
+        endStroke()
+        return commit(context: ctx) { id, order in StrokeConverter.convert(pk, context: ctx, strokeId: id, order: order) }
+    }
+
+    /// 한 획을 쓰고 저장할 획만 돌려준다.
+    @discardableResult
+    fileprivate func write(_ points: [(CGFloat, CGFloat)]) -> Stroke { commitStroke(points).stroke }
+}
+
 final class StrokeConverterTests: XCTestCase {
     func testConvertsControlPointsWithTransformAndCellMapping() {
         let stroke = pkStroke([(0, 0), (200, 200), (400, 400)], transform: CGAffineTransform(translationX: 100, y: 200))
@@ -92,60 +128,168 @@ final class CaptureSessionTests: XCTestCase {
                        ["A", "B", "C", "D", "E·보완", "F·보완", "G·보완"])
     }
 
-    func testRoleIsFixedAtPenDownAndSwitchBlockedWhileWriting() throws {
+    func testEditsBlockedWhileWriting() throws {
         let session = CaptureSession(samples: SampleSpec.prototype)
+        session.write(ga[0])
         session.beginStroke(cellRect: cell, toolWidth: 6)
-        XCTAssertThrowsError(try session.nextRole(force: true)) {
-            XCTAssertEqual($0 as? CaptureSessionError, .strokeInProgress)
+        func assertBlocked(_ body: () throws -> Void, line: UInt = #line) {
+            XCTAssertThrowsError(try body(), line: line) { XCTAssertEqual($0 as? CaptureSessionError, .strokeInProgress) }
         }
-        let ctx = session.contextForCommittedStroke(cellRect: cell, toolWidth: 6)
-        XCTAssertEqual(ctx.role, .l)
-        session.endStroke()
-        _ = session.commit(context: ctx) { id, order in StrokeConverter.convert(pkStroke([(1, 1)]), context: ctx, strokeId: id, order: order) }
-        try session.nextRole()
-        XCTAssertEqual(session.currentRole, .v)
+        assertBlocked { _ = try session.undoLast() }
+        assertBlocked { _ = try session.rewriteSample() }
+        assertBlocked { _ = try session.setBoundaries(first: 1, second: 1) }
+        assertBlocked { _ = try session.completeSample() }
+        assertBlocked { try session.nextSample(force: true) }
+        session.endStroke() // 취소: drawing에 추가되지 않음
+        XCTAssertEqual(session.currentStrokeIds.count, 1)
     }
 
-    func testEmptyRoleNeedsConfirmationAndCancelledStrokeIsDropped() throws {
+    func testStrokesWrittenInOneGoAreSplitAsTheyCome() throws {
         let session = CaptureSession(samples: SampleSpec.prototype)
-        session.beginStroke(cellRect: cell, toolWidth: 6)
-        session.endStroke() // 취소: drawing에 추가되지 않음
-        XCTAssertThrowsError(try session.nextRole()) { XCTAssertEqual($0 as? CaptureSessionError, .roleEmpty(.l)) }
-        try session.nextRole(force: true)
-        XCTAssertThrowsError(try session.nextRole(force: true)) { XCTAssertEqual($0 as? CaptureSessionError, .noMoreRoles) }
-        XCTAssertThrowsError(try session.nextSample()) { XCTAssertEqual($0 as? CaptureSessionError, .roleEmpty(.l)) }
+        let committed = ga.map { session.commitStroke($0) }
+        XCTAssertEqual(committed.map(\.stroke.role), [.l, .v, .v])
+        XCTAssertTrue(committed.allSatisfy { $0.reassign == nil }, "쓰는 중 앞 획 역할이 바뀌지 않음")
+        XCTAssertEqual(session.currentRoles, [.l, .v, .v])
+        XCTAssertEqual(session.currentStrokeIds, committed.map(\.stroke.strokeId))
+        XCTAssertEqual(session.provisionalRole, .v, "다음 펜 다운의 임시 역할은 직전 획의 역할")
+        XCTAssertNil(try session.completeSample(), "모든 역할에 획이 있어 마칠 때 바뀌지 않음")
+    }
+
+    func testLaterStrokesCanReassignEarlierOnes() throws {
+        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "간"))])
+        let committed = gan.map { session.commitStroke($0) }
+        XCTAssertEqual(committed.map(\.stroke.role), [.l, .v, .v, .v])
+        XCTAssertEqual(committed.prefix(3).map(\.reassign), [nil, nil, nil])
+        let second = committed[1].stroke.strokeId
+        XCTAssertEqual(committed[3].reassign, .assignRoles(sampleId: "sample-AC04", assignments: [RoleAssignment(strokeId: second, role: .l)]))
+        XCTAssertEqual(session.currentRoles, [.l, .l, .v, .v])
+        XCTAssertEqual(committed[3].commands, [.commitStroke(stroke: committed[3].stroke), try XCTUnwrap(committed[3].reassign)])
+    }
+
+    func testCompletingFillsEmptyRolesAndAsksOnce() throws {
+        let session = CaptureSession(samples: ["간", "가"].compactMap { SampleSpec(character: $0) })
+        gan.forEach { session.write($0) }
+        XCTAssertFalse(session.needsCheck, "쓰는 중에는 여백을 보지 않는다")
+        let review = try session.completeSample()
+        XCTAssertNotNil(review?.reassign, "받침이 비어 다시 나누고 확인을 요청한다")
+        XCTAssertEqual(session.currentRoles.last, .t)
+        XCTAssertNil(try session.completeSample(), "같은 획으로 다시 마치면 넘어간다")
+        try session.nextSample()
+        XCTAssertEqual(session.currentSample.character, "가")
+    }
+
+    func testAmbiguousSplitAsksOnceWithoutReassigning() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        // 둘째 세로획이 초성 구역 안(x 0.5)이지만 중성 구역과 0.11 떨어져, 획수 비용과 거의 비긴다(여백 0.013).
+        session.write(ga[0])
+        session.write([at(0.5, 0.1), at(0.5, 0.9)])
+        session.write([at(0.75, 0.05), at(0.75, 0.95)])
+        XCTAssertEqual(session.currentRoles, [.l, .l, .v])
+        XCTAssertFalse(session.needsCheck)
+        let review = try XCTUnwrap(try session.completeSample(), "애매하면 확인을 요청한다")
+        XCTAssertNil(review.reassign)
+        XCTAssertTrue(session.needsCheck)
+        XCTAssertNil(try session.completeSample(), "한 번 더 누르면 넘어간다")
+        // 획이 바뀌면 다시 확인한다.
+        _ = try session.undoLast()
+        session.write([at(0.75, 0.05), at(0.75, 0.95)])
+        XCTAssertNotNil(try session.completeSample())
+    }
+
+    func testGrabOnlyNearHandles() {
+        // 받침 있는 4획, 경계 1·3. 반 칸 안에서만 잡는다.
+        XCTAssertEqual(grabHandle(x: 1.2, reach: 0.5, first: 1, second: 3, hasFinal: true), 1)
+        XCTAssertEqual(grabHandle(x: 2.6, reach: 0.5, first: 1, second: 3, hasFinal: true), 2)
+        XCTAssertEqual(grabHandle(x: 0.4, reach: 0.3, first: 1, second: 3, hasFinal: true), 0, "칸 가운데는 어느 손잡이에서도 멀다")
+        XCTAssertEqual(grabHandle(x: 3.8, reach: 3.0, first: 1, second: 4, hasFinal: false), 1, "받침 없는 음절은 앞 손잡이뿐")
+        XCTAssertEqual(grabHandle(x: 4.0, reach: 0.5, first: 4, second: 4, hasFinal: true), 1, "끝에서 겹치면 앞 손잡이")
+    }
+
+    func testRolesOutOfOrderAreDetected() {
+        XCTAssertTrue(inOrder([.l, .l, .v, .t]))
+        XCTAssertTrue(inOrder([]))
+        XCTAssertFalse(inOrder([.l, .v, .l]))
+    }
+
+    func testDragKeepsBoundariesValid() {
+        for n in 1 ... 4 {
+            for hasFinal in [true, false] {
+                for first in 0 ... n {
+                    for second in 0 ... n where validBoundaries(first: first, second: second, count: n, hasFinal: hasFinal) {
+                        for handle in hasFinal ? [1, 2] : [1] {
+                            for at in -1 ... n + 1 {
+                                let r = dragBoundary(handle: handle, at: at, first: first, second: second, count: n)
+                                XCTAssertTrue(validBoundaries(first: r.first, second: r.second, count: n, hasFinal: hasFinal),
+                                              "\(n) \(hasFinal) (\(first),\(second)) \(handle)→\(at)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(dragBoundary(handle: 1, at: 3, first: 1, second: 2, count: 3) == (1, 2), "앞 손잡이는 뒤 손잡이를 넘지 않는다")
+        XCTAssertTrue(dragBoundary(handle: 1, at: 3, first: 1, second: 3, count: 3) == (3, 3), "끝에서는 겹칠 수 있다")
+        XCTAssertTrue(dragBoundary(handle: 2, at: 1, first: 1, second: 3, count: 3) == (1, 2), "중성은 비울 수 없다")
+    }
+
+    func testBoundaryBarPinsRolesAndLaterStrokesFollow() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let ids = ga.map { session.write($0).strokeId }
+        XCTAssertEqual(
+            try session.setBoundaries(first: 2, second: 3),
+            .assignRoles(sampleId: "sample-AC00", assignments: [RoleAssignment(strokeId: ids[1], role: .l)])
+        )
+        XCTAssertNil(try session.setBoundaries(first: 2, second: 3), "바뀐 획이 없음")
+        XCTAssertFalse(session.needsCheck)
+        // 고정한 앞 획은 그대로 두고 새 획만 나눈다.
+        session.write([at(0.8, 0.3), at(0.9, 0.3)])
+        XCTAssertEqual(session.currentRoles, [.l, .l, .v, .v])
+    }
+
+    func testValidBoundariesAllowOnlyTrailingEmptyRoles() {
+        XCTAssertTrue(validBoundaries(first: 1, second: 1, count: 1, hasFinal: true)) // 초성만 씀
+        XCTAssertTrue(validBoundaries(first: 1, second: 2, count: 2, hasFinal: true)) // 종성 아직
+        XCTAssertTrue(validBoundaries(first: 1, second: 2, count: 3, hasFinal: true))
+        XCTAssertFalse(validBoundaries(first: 1, second: 1, count: 3, hasFinal: true)) // 중성 없이 종성
+        XCTAssertFalse(validBoundaries(first: 0, second: 1, count: 3, hasFinal: true))
+        XCTAssertFalse(validBoundaries(first: 1, second: 2, count: 3, hasFinal: false)) // 받침 없는 음절: 두 번째 손잡이는 끝
+        XCTAssertTrue(validBoundaries(first: 3, second: 3, count: 3, hasFinal: false))
+    }
+
+    func testUndoRemovesLastStrokeAndResplits() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let ids = ga.map { session.write($0).strokeId }
+        XCTAssertEqual(try session.undoLast(), [.undoStroke(strokeId: ids[2])])
+        XCTAssertEqual(session.currentRoles, [.l, .v])
+        _ = try session.undoLast()
+        _ = try session.undoLast()
+        XCTAssertTrue(try session.undoLast().isEmpty)
+    }
+
+    func testRewriteClearsWholeSample() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let ids = ga.map { session.write($0).strokeId }
+        let (commands, removed) = try session.rewriteSample()
+        XCTAssertEqual(commands, [.rewriteRole(sampleId: "sample-AC00", role: .l), .rewriteRole(sampleId: "sample-AC00", role: .v)])
+        XCTAssertEqual(removed, ids)
+        XCTAssertTrue(session.currentStrokeIds.isEmpty)
+        XCTAssertTrue(try session.rewriteSample().commands.isEmpty, "빈 표본은 명령 없음")
+    }
+
+    func testIncompleteSampleNeedsConfirmation() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        session.write(ga[0])
+        XCTAssertNil(try session.completeSample(), "한 획으로는 모든 역할을 채울 수 없음")
+        XCTAssertThrowsError(try session.nextSample()) { XCTAssertEqual($0 as? CaptureSessionError, .roleEmpty(.v)) }
         try session.nextSample(force: true)
         XCTAssertEqual(session.currentSample.character, "고")
-        XCTAssertEqual(session.currentRole, .l)
+        XCTAssertTrue(session.currentRoles.isEmpty)
     }
 
-    func testUndoTargetsLastStrokeOfCurrentRoleOnly() throws {
-        let session = CaptureSession(samples: SampleSpec.prototype)
-        var ids: [String] = []
-        func write() {
-            let ctx = session.contextForCommittedStroke(cellRect: cell, toolWidth: 6)
-            let cmd = session.commit(context: ctx) { id, order in
-                StrokeConverter.convert(pkStroke([(1, 1)]), context: ctx, strokeId: id, order: order)
-            }
-            if case let .commitStroke(stroke) = cmd { ids.append(stroke.strokeId) }
-        }
-        write()
-        try session.nextRole()
-        write()
-        write()
-        XCTAssertEqual(try session.undoLast(), .undoStroke(strokeId: ids[2]))
-        XCTAssertEqual(try session.undoLast(), .undoStroke(strokeId: ids[1]))
-        XCTAssertNil(try session.undoLast(), "다른 역할(L) 획은 되돌리지 않음")
-        XCTAssertEqual(session.strokeIds(for: .l), [ids[0]])
-    }
-
-    func testRoleGuideStaysInsideCell() {
-        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
-        for s in SampleSpec.prototype {
-            for r in s.roles {
-                XCTAssertTrue(unit.contains(RoleGuide.region(role: r, layout: s.layout)), "\(s.character) \(r)")
-            }
-        }
+    func testEveryListedSyllableHasGhost() throws {
+        // 목록 음절은 모두 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
+        for s in SampleSpec.standard { XCTAssertTrue(RoleGuide.hasGhost(s), s.character) }
+        XCTAssertFalse(RoleGuide.hasGhost(try XCTUnwrap(SampleSpec(character: "뷁"))))
     }
 }
 
@@ -197,43 +341,48 @@ final class SaveQueueIntegrationTests: XCTestCase {
         try waitFor { queue.loadSample(sampleId, transform: { $0 }, completion: $0) }
     }
 
+    /// `drawingDidChange`와 같은 경로: 세션이 명령을 만들고 원본 직렬화는 저장 큐에 맡긴다. 역할 재배정도 한 묶음으로 넣는다.
     private func write(_ session: CaptureSession, _ queue: SaveQueue, _ points: [(CGFloat, CGFloat)]) {
         let pk = pkStroke(points)
-        session.beginStroke(cellRect: cell, toolWidth: 6)
-        let ctx = session.contextForCommittedStroke(cellRect: cell, toolWidth: 6)
-        session.endStroke()
-        let cmd = session.commit(context: ctx) { id, order in StrokeConverter.convert(pk, context: ctx, strokeId: id, order: order) }
-        queue.enqueue(cmd, nativeOriginal: pk)
+        queue.enqueue(session.commitStroke(pk).commands, nativeOriginal: pk)
     }
 
-    func testWritesGakThenUndoAndRewriteAndSurvivesReopen() throws {
-        let session = CaptureSession(samples: SampleSpec.prototype)
-        for _ in 0 ..< 3 { try session.nextSample(force: true) }
-        XCTAssertEqual(session.currentSample.character, "각")
+    private func skip(_ session: CaptureSession, to character: String) throws {
+        while session.currentSample.character != character { try session.nextSample(force: true) }
+    }
 
+    /// '각'을 한 번에 쓴다: ㄱ, ㅏ 두 획, 받침 ㄱ.
+    private func writeGak(_ session: CaptureSession, _ queue: SaveQueue) {
+        write(session, queue, [(120, 220), (250, 220), (240, 380)])
+        write(session, queue, [(360, 210), (360, 420)])
+        write(session, queue, [(360, 300), (440, 300)])
+        write(session, queue, [(180, 460), (420, 460), (400, 580)])
+    }
+
+    func testWritesGakThenFixUndoRewriteAndSurvivesReopen() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        try skip(session, to: "각")
         var queue: SaveQueue? = self.queue()
-        write(session, queue!, [(120, 220), (250, 220), (240, 380)])        // L
-        try session.nextRole()
-        write(session, queue!, [(360, 210), (360, 420)])                    // V
-        write(session, queue!, [(360, 300), (440, 300)])
-        try session.nextRole()
-        write(session, queue!, [(180, 460), (420, 460), (400, 580)])        // T
-        queue!.waitUntilIdle()
+        writeGak(session, queue!)
 
         var strokes = try active(queue!)
         XCTAssertEqual(strokes.map(\.role), [.l, .v, .v, .t])
         XCTAssertEqual(strokes.map(\.order), [0, 1, 2, 3])
         XCTAssertTrue(strokes.allSatisfy { $0.syllable == 0xAC01 && $0.layout.hasFinal })
 
-        // T 되돌리기, V 다시 쓰기
-        if let undo = try session.undoLast() { queue!.enqueue(undo) }
-        try session.previousRole()
-        queue!.enqueue(try session.rewriteRole().command)
-        queue!.waitUntilIdle()
-        strokes = try active(queue!)
-        XCTAssertEqual(strokes.map(\.role), [.l])
+        // 경계 막대로 곁획을 받침으로 고치면 저장소도 같은 역할이다.
+        queue!.enqueue(try XCTUnwrap(try session.setBoundaries(first: 1, second: 2)))
+        XCTAssertEqual(try active(queue!).map(\.role), [.l, .v, .t, .t])
 
-        // 다시 열어도 리비전과 획이 이어지고, 네이티브 원본은 고아 정리에서 살아남는다.
+        // 받침 되돌리기, 글자 다시 쓰기
+        queue!.enqueue(try session.undoLast())
+        XCTAssertEqual(try active(queue!).count, 3)
+        queue!.enqueue(try session.rewriteSample().commands)
+        strokes = try active(queue!)
+        XCTAssertTrue(strokes.isEmpty)
+        let revision = try XCTUnwrap(settledStatus(queue!)).revision
+
+        // 다시 열어도 리비전이 이어지고, 네이티브 원본은 고아 정리에서 살아남는다.
         queue = nil
         let files = root.appendingPathComponent("files")
         let originals = try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }
@@ -241,26 +390,98 @@ final class SaveQueueIntegrationTests: XCTestCase {
 
         let reopened = self.queue()
         let status = settledStatus(reopened)
-        XCTAssertEqual(status?.revision, 6)
+        XCTAssertEqual(status?.revision, revision)
         XCTAssertNil(status?.lastError)
-        XCTAssertEqual(try active(reopened).map(\.role), [.l])
+        XCTAssertTrue(try sample(reopened, "sample-AC01").isEmpty)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }.count, 4)
+    }
+
+    /// 뒤 획 때문에 바뀐 앞 획의 역할이 획 저장과 한 묶음으로 저장되고, 되돌리면 되돌아간다. 원본은 새 획에 붙는다.
+    func testAutomaticReassignIsSavedWithStrokeAndUndone() throws {
+        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "간"))])
+        let queue = self.queue()
+        gan.forEach { write(session, queue, $0) }
+        XCTAssertEqual(try active(queue).map(\.role), [.l, .l, .v, .v])
+        XCTAssertEqual(try active(queue).map(\.role), session.currentRoles)
+        XCTAssertEqual(settledStatus(queue)?.revision, 5, "획 4 + 재배정 1: 묶음이어도 명령마다 리비전이 오른다")
+        XCTAssertTrue(try sample(queue, "sample-AC04").allSatisfy { $0.nativeOriginal != nil })
+
+        let undo = try session.undoLast()
+        XCTAssertEqual(undo.count, 2)
+        queue.enqueue(undo)
+        XCTAssertEqual(try active(queue).map(\.role), [.l, .v, .v])
+    }
+
+    /// 다시 연 세션은 저장된 역할을 고정한다. 새 획이 와도 앞 획은 바뀌지 않는다.
+    func testRestoredRolesStayPinned() throws {
+        let queue = self.queue()
+        let spec = try XCTUnwrap(SampleSpec(character: "간"))
+        let first = CaptureSession(samples: [spec])
+        gan.prefix(2).forEach { write(first, queue, $0) }
+        let second = CaptureSession(samples: [spec])
+        second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
+        XCTAssertEqual(second.currentRoles, [.l, .v])
+        gan.dropFirst(2).forEach { write(second, queue, $0) }
+        // 둘째 획이 중성으로 고정돼 ㅏ(2획) 다음 획은 받침이다.
+        XCTAssertEqual(second.currentRoles, [.l, .v, .v, .t])
+        XCTAssertEqual(try active(queue).map(\.role), second.currentRoles)
+    }
+
+    /// 단계 입력으로 역할 순서가 섞인 채 저장된 표본: 복원한 역할은 그대로 두고, 새 획은 그 뒤 역할로 나눈다.
+    func testRestoredOutOfOrderRolesKeepLabelsAndSplitNewStrokes() throws {
+        let queue = self.queue()
+        let spec = try XCTUnwrap(SampleSpec(character: "간"))
+        let first = CaptureSession(samples: [spec])
+        var vowel = first.write(gan[2])
+        vowel.role = .v
+        var initial = first.write(gan[0])
+        initial.role = .l
+        queue.enqueue([.commitStroke(stroke: vowel), .commitStroke(stroke: initial)])
+
+        let second = CaptureSession(samples: [spec])
+        second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
+        XCTAssertFalse(second.rolesInOrder)
+        write(second, queue, [at(0.2, 0.7), at(0.2, 0.9), at(0.8, 0.9)]) // 받침 ㄴ
+        XCTAssertEqual(second.currentRoles, [.v, .l, .t])
+        XCTAssertEqual(try active(queue).map(\.role), second.currentRoles)
+    }
+
+    /// 묶음은 함께 저장되거나 함께 남는다. 되돌릴 획이 없으면 같은 묶음의 새 획도 저장되지 않고 대기열에 남는다.
+    func testFailingBatchKeepsAllItsCommands() {
+        let queue = self.queue()
+        let stroke = CaptureSession(samples: SampleSpec.prototype).write(ga[0])
+        queue.enqueue([.commitStroke(stroke: stroke), .undoStroke(strokeId: "missing")])
+        let status = settledStatus(queue)
+        XCTAssertEqual(status?.revision, 0)
+        XCTAssertEqual(status?.pending, 1)
+        XCTAssertNotNil(status?.lastError)
+    }
+
+    /// 재배정 대상이 없으면 재배정만 버린다. 같은 묶음의 새 획은 저장되고 대기열이 막히지 않는다.
+    func testMissingReassignTargetDropsOnlyReassign() throws {
+        let queue = self.queue()
+        let pk = pkStroke(ga[0])
+        let stroke = CaptureSession(samples: SampleSpec.prototype).write(ga[0])
+        let reassign = Command.assignRoles(sampleId: stroke.sampleId, assignments: [RoleAssignment(strokeId: "missing", role: .v)])
+        queue.enqueue([.commitStroke(stroke: stroke), reassign], nativeOriginal: pk)
+        let status = settledStatus(queue)
+        XCTAssertEqual(status?.revision, 1)
+        XCTAssertEqual(status?.pending, 0)
+        XCTAssertNotNil(status?.lastError, "버린 재배정을 알린다")
+        XCTAssertEqual(try active(queue), [stroke])
+        XCTAssertNotNil(try sample(queue, stroke.sampleId).first?.nativeOriginal, "원본도 붙는다")
     }
 
     /// PencilKit에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 게시한다.
     func testGeneratesFontFromCapturedStrokes() throws {
         let session = CaptureSession(samples: SampleSpec.prototype)
-        for _ in 0 ..< 3 { try session.nextSample(force: true) }
+        try skip(session, to: "각")
         let queue = self.queue()
-        write(session, queue, [(120, 220), (250, 220), (240, 380)])      // L
-        try session.nextRole()
-        write(session, queue, [(360, 210), (360, 420)])                  // V
-        try session.nextRole()
-        write(session, queue, [(180, 460), (420, 460), (400, 580)])      // T
+        writeGak(session, queue)
 
         // 대기 명령을 먼저 커밋하므로 저장이 끝나기를 따로 기다리지 않는다.
         let font = try waitFor { queue.generate(family: "테스트", completion: $0) }
-        XCTAssertEqual(font.revision, 3)
+        XCTAssertEqual(font.revision, settledStatus(queue)?.revision)
         XCTAssertEqual(font.report.mapped, "각")
         XCTAssertTrue(font.report.writtenUnmapped.isEmpty)
         XCTAssertNotNil(CTFontManagerCreateFontDescriptorFromData(font.data as CFData))
@@ -280,22 +501,20 @@ final class SaveQueueIntegrationTests: XCTestCase {
         }
     }
 
-    /// 리뷰 #2: 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다.
+    /// 리뷰 #2: 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본에서 이어진다.
     func testRestoredSessionContinuesWithoutOrderCollision() throws {
         let queue = self.queue()
         let first = CaptureSession(samples: SampleSpec.prototype)
-        write(first, queue, [(120, 220), (250, 380)])   // 가 L
-        try first.nextRole()
-        write(first, queue, [(360, 210), (360, 420)])   // 가 V
+        write(first, queue, [(120, 220), (250, 380)])   // 가 ㄱ
+        write(first, queue, [(360, 210), (360, 420)])   // 가 ㅏ
         try first.nextSample()
-        write(first, queue, [(150, 220), (400, 220)])   // 고 L
+        write(first, queue, [(150, 220), (400, 220)])   // 고 ㄱ
 
         let second = CaptureSession(samples: SampleSpec.prototype)
         second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
         XCTAssertEqual(second.currentSample.character, "고")
-        XCTAssertEqual(second.currentRole, .v)
-        XCTAssertEqual(second.strokeIds(for: .l).count, 1)
-        write(second, queue, [(250, 300), (250, 420)])  // 고 V
+        XCTAssertEqual(second.currentRoles, [.l])
+        write(second, queue, [(250, 300), (250, 420)])  // 고 ㅗ
 
         let strokes = try active(queue)
         let goOrders = strokes.filter { $0.syllable == 0xACE0 }.map(\.order)
@@ -308,7 +527,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         let queue = self.queue()
         let first = CaptureSession(samples: SampleSpec.prototype)
         for _ in 0 ..< 3 { write(first, queue, [(120, 220), (250, 380)]) }
-        for _ in 0 ..< 2 { queue.enqueue(try XCTUnwrap(try first.undoLast())) }
+        for _ in 0 ..< 2 { queue.enqueue(try first.undoLast()) }
 
         let second = CaptureSession(samples: SampleSpec.prototype)
         second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
@@ -380,9 +599,10 @@ final class SaveQueueIntegrationTests: XCTestCase {
         })
         let session = CaptureSession(samples: SampleSpec.prototype)
         let count = SaveQueue.maxPendingCommands + 1
-        for i in 0 ..< count - 1 { write(session, queue, [(120, 220 + CGFloat(i)), (250, 380)]) }
+        // 리비전은 명령마다 오르므로 획 저장 명령만 넣어 획 수와 맞춘다.
+        for i in 0 ..< count - 1 { queue.enqueue(.commitStroke(stroke: session.write([(120, 220 + CGFloat(i)), (250, 380)]))) }
         XCTAssertEqual(settledStatus(queue)?.backlogged, true)
-        write(session, queue, [(130, 230), (260, 390)])
+        queue.enqueue(.commitStroke(stroke: session.write([(130, 230), (260, 390)])))
         var status = settledStatus(queue)
         XCTAssertEqual(status?.pending, count, "한도를 넘긴 획도 받는다")
         XCTAssertEqual(status?.revision, 0)

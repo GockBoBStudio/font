@@ -6,32 +6,52 @@ import PencilKit
 /// (`StoreHandle`은 스냅샷 읽기·게시 때만 내부 잠금을 잡으므로 그동안 저장이 막히지 않는다).
 ///
 /// - 입력 콜백·메인 스레드는 `enqueue`로 넣기만 하고 완료를 기다리지 않는다.
-/// - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 대기열에 남기며,
-///   다음 `enqueue`·`flush` 때 다시 시도한다.
+/// - 명령은 넣은 순서대로 처리한다. 한 번에 넣은 명령 묶음(한 동작)은 한 트랜잭션으로 함께 커밋되거나 함께 남는다.
+///   실패한 묶음과 그 뒤 묶음은 버리지 않고 대기열에 남기며, 다음 `enqueue`·`flush` 때 다시 시도한다.
+///   예외: 역할 재배정의 대상 획이 없으면(`TargetNotFound`) 다시 시도해도 같으므로 재배정만 버리고 오류를 알린다.
+///   재배정 하나 때문에 새 획이 저장되지 않고 대기열이 막히지 않게 한다.
 /// - 원본 첨부 실패는 명령 대기열을 막지 않는다. 별도 목록에 두고 매번 다시 시도한다.
 /// - 작업이 남아 있으면 `retryInterval` 뒤에 스스로 다시 시도한다. 입력이 막혀 `enqueue`가 없어도 대기열이 빈다.
-/// - 커밋되지 않은 명령이 `maxPendingCommands`개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
+/// - 커밋되지 않은 묶음이 `maxPendingCommands`개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
 ///   작성 화면이 다음 입력을 막는다.
 /// - 읽기(`load*`)는 명령 대기열이 비어 있을 때만 성공한다. 커밋되지 않은 획이 빠진 결과를 돌려주지 않는다.
 /// - 저장소 열기에 실패하면 다음 시도 때 다시 연다.
 /// - `request_id`는 넣을 때 정하므로 재시도해도 한 번만 적용된다.
 public final class SaveQueue: @unchecked Sendable {
     /// 평소 대기량은 0~1이다. 저장이 계속 실패할 때 잃을 수 있는 획을 두 음절 정도로 묶는다. Android와 같은 값.
+    /// 묶음 수로 센다. 획 하나의 저장과 역할 재배정은 한 묶음이라 대략 획 수다.
     public static let maxPendingCommands = 20
 
     public struct Status: Equatable {
+        /// 커밋되지 않은 묶음과 원본 첨부 대기 수.
         public var pending: Int
         public var revision: UInt64
         public var lastError: String?
-        /// 커밋되지 않은 명령이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다).
+        /// 커밋되지 않은 묶음이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다).
         public var backlogged: Bool
     }
 
-    private struct PendingCommand {
-        let requestId: String
-        let command: Command
-        /// 원본 직렬화는 입력 경로가 아니라 저장 큐에서 한다.
+    /// 한 사용자 동작이 만든 명령들. 저장소에 한 트랜잭션으로 적용한다.
+    private struct PendingBatch {
+        let commands: [Command]
+        /// 묶음 안 `CommitStroke` 획의 원본. 직렬화는 입력 경로가 아니라 저장 큐에서 한다.
         let nativeOriginal: PKStroke?
+        let requestIds: [String]
+
+        init(commands: [Command], nativeOriginal: PKStroke?, requestIds: [String]? = nil) {
+            self.commands = commands
+            self.nativeOriginal = nativeOriginal
+            self.requestIds = requestIds ?? commands.map { _ in UUID().uuidString.lowercased() }
+        }
+
+        /// 역할 재배정을 뺀 묶음. 남은 명령의 요청 ID는 그대로라 이미 적용됐는지 저장소가 알아본다.
+        func withoutReassign() -> PendingBatch {
+            let keep = commands.indices.filter {
+                if case .assignRoles = commands[$0] { return false }
+                return true
+            }
+            return PendingBatch(commands: keep.map { commands[$0] }, nativeOriginal: nativeOriginal, requestIds: keep.map { requestIds[$0] })
+        }
     }
 
     /// 공통 획은 커밋됐지만 원본 첨부가 실패한 항목. 직렬화는 한 번만 한다.
@@ -52,7 +72,7 @@ public final class SaveQueue: @unchecked Sendable {
     private var retryScheduled = false
     private var store: StoreHandle?
     private var revision: UInt64 = 0
-    private var commands: [PendingCommand] = []
+    private var batches: [PendingBatch] = []
     private var attachments: [PendingAttachment] = []
     private var commandError: String?
     private var attachmentError: String?
@@ -79,9 +99,15 @@ public final class SaveQueue: @unchecked Sendable {
     }
 
     public func enqueue(_ command: Command, nativeOriginal: PKStroke? = nil) {
-        let pending = PendingCommand(requestId: UUID().uuidString.lowercased(), command: command, nativeOriginal: nativeOriginal)
+        enqueue([command], nativeOriginal: nativeOriginal)
+    }
+
+    /// 한 동작의 명령들을 함께 저장한다. 중간에 멈춰도 일부만 저장되지 않는다.
+    public func enqueue(_ commands: [Command], nativeOriginal: PKStroke? = nil) {
+        guard !commands.isEmpty else { return }
+        let pending = PendingBatch(commands: commands, nativeOriginal: nativeOriginal)
         queue.async { [self] in
-            commands.append(pending)
+            batches.append(pending)
             drain()
         }
     }
@@ -91,7 +117,7 @@ public final class SaveQueue: @unchecked Sendable {
     public func flush(completion: ((Int) -> Void)? = nil) {
         queue.async { [self] in
             drain()
-            let pending = commands.count + attachments.count
+            let pending = batches.count + attachments.count
             if let completion { DispatchQueue.main.async { completion(pending) } }
         }
     }
@@ -144,7 +170,7 @@ public final class SaveQueue: @unchecked Sendable {
     /// 모든 명령이 커밋된 저장소. 커밋되지 않은 획이 빠진 결과를 읽거나 생성하지 않게 한다. queue 안에서만 부른다.
     private func settledStore() throws -> StoreHandle {
         guard let store else { throw SaveQueueError.storeUnavailable }
-        guard commands.isEmpty else { throw SaveQueueError.pendingCommands(commands.count) }
+        guard batches.isEmpty else { throw SaveQueueError.pendingCommands(batches.count) }
         return store
     }
 
@@ -160,16 +186,26 @@ public final class SaveQueue: @unchecked Sendable {
         }
         guard let store = openStoreIfNeeded() else { return }
         commandError = nil
-        while let pending = commands.first {
+        while let pending = batches.first {
             do {
-                let applied = try apply(requestId: pending.requestId, command: pending.command, store: store)
-                commands.removeFirst()
-                if case let .commitStroke(stroke) = pending.command, let original = pending.nativeOriginal, !applied.duplicate {
-                    attachments.append(PendingAttachment(strokeId: stroke.strokeId, data: StrokeConverter.nativeOriginal(original)))
+                let applied = try apply(pending, store: store)
+                batches.removeFirst()
+                // 묶음은 함께 적용되므로 중복 여부도 모두 같다.
+                let commit = pending.commands.lazy.compactMap { command -> Stroke? in
+                    if case let .commitStroke(stroke) = command { return stroke }
+                    return nil
+                }.first
+                if let commit, let original = pending.nativeOriginal, applied.first?.duplicate == false {
+                    attachments.append(PendingAttachment(strokeId: commit.strokeId, data: StrokeConverter.nativeOriginal(original)))
                 }
             } catch {
                 commandError = describe(error)
-                break
+                // 대상 획이 없으면 다시 시도해도 같은 결과다. 역할 재배정 때문이면 재배정만 버리고 나머지(새 획 저장)는 살린다.
+                guard case BridgeError.TargetNotFound = error else { break }
+                let reduced = pending.withoutReassign()
+                if reduced.commands.count == pending.commands.count { break }
+                batches.removeFirst()
+                if !reduced.commands.isEmpty { batches.insert(reduced, at: 0) }
             }
         }
         retryAttachments(store: store)
@@ -177,7 +213,7 @@ public final class SaveQueue: @unchecked Sendable {
 
     /// 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다.
     private func scheduleRetry() {
-        guard !retryScheduled, !commands.isEmpty || !attachments.isEmpty else { return }
+        guard !retryScheduled, !batches.isEmpty || !attachments.isEmpty else { return }
         retryScheduled = true
         queue.asyncAfter(deadline: .now() + retryInterval) { [weak self] in
             guard let self else { return }
@@ -200,22 +236,25 @@ public final class SaveQueue: @unchecked Sendable {
         }
     }
 
-    private func apply(requestId: String, command: Command, store: StoreHandle) throws -> AppliedCommand {
-        let envelope = { (revision: UInt64) in
-            CommandEnvelope(
-                schemaVersion: schemaVersion(), projectId: self.projectId, revision: revision,
-                requestId: requestId, command: command
-            )
+    /// 묶음의 봉투는 리비전을 하나씩 늘려 만든다(저장소가 명령마다 리비전을 올린다).
+    private func apply(_ batch: PendingBatch, store: StoreHandle) throws -> [AppliedCommand] {
+        let envelopes = { (revision: UInt64) in
+            batch.commands.enumerated().map { i, command in
+                CommandEnvelope(
+                    schemaVersion: schemaVersion(), projectId: self.projectId, revision: revision + UInt64(i),
+                    requestId: batch.requestIds[i], command: command
+                )
+            }
         }
-        let applied: AppliedCommand
+        let applied: [AppliedCommand]
         do {
-            applied = try store.apply(envelope: envelope(revision))
+            applied = try store.applyAll(envelopes: envelopes(revision))
         } catch BridgeError.StaleRevision {
             // 저장 주체는 이 큐 하나뿐이므로 보통 일어나지 않는다. 현재 리비전으로 한 번만 다시 시도한다.
             revision = try store.revision(projectId: projectId)
-            applied = try store.apply(envelope: envelope(revision))
+            applied = try store.applyAll(envelopes: envelopes(revision))
         }
-        revision = applied.revision
+        if let last = applied.last { revision = last.revision }
         return applied
     }
 
@@ -236,8 +275,8 @@ public final class SaveQueue: @unchecked Sendable {
 
     private func report() {
         let status = Status(
-            pending: commands.count + attachments.count, revision: revision, lastError: commandError ?? attachmentError,
-            backlogged: commands.count >= Self.maxPendingCommands
+            pending: batches.count + attachments.count, revision: revision, lastError: commandError ?? attachmentError,
+            backlogged: batches.count >= Self.maxPendingCommands
         )
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -250,6 +289,7 @@ public final class SaveQueue: @unchecked Sendable {
     private func describe(_ error: Error) -> String {
         switch error {
         case let BridgeError.StaleRevision(expected, actual): return "리비전 불일치 (\(expected) ≠ \(actual))"
+        case BridgeError.TargetNotFound: return "저장 실패: 대상 획 없음"
         case let BridgeError.Store(detail): return "저장 실패: \(detail)"
         default: return "저장 실패: \(type(of: error))"
         }
@@ -266,6 +306,6 @@ public struct GeneratedFont {
 
 public enum SaveQueueError: Error, Equatable {
     case storeUnavailable
-    /// 아직 커밋되지 않은 명령이 있어 저장소 내용이 화면 상태와 다르다.
+    /// 아직 커밋되지 않은 묶음이 있어 저장소 내용이 화면 상태와 다르다.
     case pendingCommands(Int)
 }

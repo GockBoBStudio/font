@@ -39,7 +39,7 @@ import uniffi.mobile_bridge.BridgeException
  * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·실행 취소를 이 화면이 소유한다.
  *
  * 한 음절을 버튼 없이 이어 쓴다. 획을 확정할 때마다 세션이 역할을 다시 나누고, 화면은 획과 경계 막대를 역할 색으로 칠한다.
- * 틀리면 경계 막대로 고친다(JAMO_PIPELINE 4절). iOS `CaptureViewController`는 아직 역할을 버튼으로 정한다.
+ * 틀리면 경계 막대로 고친다(JAMO_PIPELINE 4절). iOS `CaptureViewController`와 같은 흐름이다.
  *
  * 입력 경로에서는 Ink 호출, 문맥 고정, 예비 점 기록만 한다. 확정 획의 변환·저장 큐 넣기는 Ink의 완료 콜백에서,
  * 저장·원본 직렬화는 `SaveQueue`의 저장 스레드에서 처리한다. 완료 콜백 전에 화면이 멈추면 예비 점으로 먼저 저장한다.

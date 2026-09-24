@@ -19,6 +19,11 @@ targets:
     platform: iOS
     sources:
       - Songeulkkol
+      # 흐린 안내 글자(Noto Sans KR 부분 글꼴, OFL). `scripts/gen_guide.py`가 만드는 Android 자산 하나를 함께 쓴다.
+      - path: ../android/app/src/main/assets/guide/NotoSansKR-guide.ttf
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/guide/OFL.txt
+        buildPhase: resources
     dependencies:
       - package: CaptureKit
       - sdk: PencilKit.framework

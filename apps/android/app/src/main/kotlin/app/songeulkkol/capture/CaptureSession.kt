@@ -107,8 +107,7 @@ data class Review(val reassign: Command.AssignRoles?)
  *
  * 역할은 버튼으로 정하지 않는다. 획을 확정할 때마다 그 표본의 획 전체를 순서대로 다시 나눈다(Rust `font_core::segment`,
  * JAMO_PIPELINE 4절). 경계 막대로 고친 획과 저장소에서 복원한 획은 고정해 두고, 그 뒤에 쓴 획만 나눈다.
- * 역할이 바뀐 획은 곧바로 `AssignRoles`로 저장하므로 저장소가 늘 화면과 같은 역할을 갖는다.
- * iOS는 아직 역할을 버튼으로 정하는 단계 입력이다.
+ * 역할이 바뀐 획은 곧바로 `AssignRoles`로 저장하므로 저장소가 늘 화면과 같은 역할을 갖는다. iOS `CaptureSession`과 같다.
  */
 class CaptureSession(val samples: List<SampleSpec>) {
     /** 확정 순서대로의 획. 비용은 이 화면에서 쓴 획만 있다(복원한 획은 고정이라 다시 나누지 않는다). */

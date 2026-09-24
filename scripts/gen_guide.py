@@ -2,7 +2,7 @@
 
 - 입력: Noto Sans KR(OFL) `experiments/composition-level/fonts/NotoSansKR-Static400.ttf`(gitignore 대상, 로컬 파일).
   음절 목록은 `cargo run -p font_core --example guide_syllables`로 받는다(`coverage::guide_syllables`).
-- 출력 1: `apps/android/app/src/main/assets/guide/NotoSansKR-guide.ttf`. 목록 음절만 남긴 부분 글꼴.
+- 출력 1: `apps/android/app/src/main/assets/guide/NotoSansKR-guide.ttf`. 목록 음절만 남긴 부분 글꼴. iOS도 이 파일을 번들 자원으로 참조한다(`apps/ios/project.yml`).
 - 출력 2: `crates/font_core/src/guide_data.rs`. 음절마다 초·중·종성 구역(음절 칸 [0,1]², y 아래, 사각형 1~2개).
 - 확인용: `target/guide_check.png`. 흐린 글자 위에 역할 구역을 칠한 한 장. 목록을 바꾸면 다시 실행하고 눈으로 본다.
 

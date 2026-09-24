@@ -3,7 +3,10 @@ import os
 import PencilKit
 import UIKit
 
-/// 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다.
+/// 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·실행 취소를 이 화면이 소유한다.
+///
+/// 한 음절을 버튼 없이 이어 쓴다. 획을 확정할 때마다 세션이 역할을 다시 나누고, 화면은 획과 경계 막대를 역할 색으로 칠한다.
+/// 틀리면 경계 막대로 고친다(JAMO_PIPELINE 4절). Android `CaptureActivity`와 같은 흐름이다.
 ///
 /// 입력 경로에서는 획 변환과 저장 큐 넣기만 한다. 저장·원본 첨부는 `SaveQueue`의 직렬 큐에서 처리한다.
 /// 표본에 들어갈 때 저장된 획을 다시 그린다. 복원이 끝날 때까지 입력을 막아 획 목록이 어긋나지 않게 한다.
@@ -20,11 +23,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private var saveQueue: SaveQueue { project.saveQueue }
 
     private let canvas = PKCanvasView()
-    private let cellView = UIView()
-    private let guideLayer = CAShapeLayer()
+    private let cellView = GuideCellView()
     private let prompt = UILabel()
     private let saveStatus = UILabel()
-    private var roleButtons: [UIButton] = []
+    /// 다시 나눈 결과 확인 요청 같은 짧은 안내. 다음 획·글자에서 지운다.
+    private let notice = UILabel()
+    private lazy var boundaryBar = BoundaryBarView(roleColors: Self.roleColors)
+    private var editButtons: [UIButton] = []
     private lazy var generateItem = UIBarButtonItem(
         title: "만들기", primaryAction: UIAction { [weak self] _ in self?.generate() }
     )
@@ -36,8 +41,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     /// 레이아웃 뒤 현재 표본을 다시 그려야 한다. 칸 크기가 정해지기 전에는 복원 좌표를 계산할 수 없다.
     private var needsRedraw = false
-    /// 앱이 알고 있는 drawing 획의 ID. `canvas.drawing.strokes`와 같은 순서·개수를 유지한다.
-    private var drawnStrokeIds: [String] = []
+    /// 앱이 확정 처리한 drawing 획. `canvas.drawing.strokes` 앞쪽과 같은 순서를 유지한다.
+    /// `inkRole`은 획 잉크가 지금 띤 역할 색이다(모르면 `nil`). `PKInk.color`를 다시 읽어 비교하지 않는다.
+    private var drawn: [(id: String, inkRole: Role?)] = []
+    /// 캔버스 도구의 잉크 역할. 바뀔 때만 도구를 다시 정한다.
+    private var toolRole: Role?
     /// PencilKit 기본 실행 취소를 끈다. 실행 취소는 공통 이력과 맞추기 위해 이 화면이 소유한다.
     private let disabledUndoManager: UndoManager = {
         let manager = UndoManager()
@@ -63,13 +71,12 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         saveQueue.onStatus = { [weak self] in self?.show($0) }
         navigationItem.rightBarButtonItem = generateItem
 
-        cellView.layer.borderColor = UIColor.separator.cgColor
-        cellView.layer.borderWidth = 1
-        cellView.isUserInteractionEnabled = false
-        guideLayer.fillColor = UIColor.systemYellow.withAlphaComponent(0.15).cgColor
-        cellView.layer.addSublayer(guideLayer)
-
-        canvas.drawingPolicy = .pencilOnly
+        #if DEBUG
+            // 시뮬레이터 확인용. 측정용 release 빌드는 펜만 받는다(Android debug 빌드의 손가락 허용과 같다).
+            canvas.drawingPolicy = .anyInput
+        #else
+            canvas.drawingPolicy = .pencilOnly
+        #endif
         canvas.isScrollEnabled = false
         canvas.minimumZoomScale = 1
         canvas.maximumZoomScale = 1
@@ -82,28 +89,31 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         saveStatus.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         saveStatus.textColor = .secondaryLabel
         saveStatus.textAlignment = .center
+        notice.font = .systemFont(ofSize: 15)
+        notice.textColor = .systemOrange
+        notice.textAlignment = .center
+        notice.numberOfLines = 0
+        boundaryBar.onBoundaries = { [weak self] in self?.setBoundaries(first: $0, second: $1) }
 
         func button(_ title: String, _ action: @escaping () -> Void) -> UIButton {
             let b = UIButton(configuration: .bordered(), primaryAction: UIAction(title: title) { _ in action() })
-            roleButtons.append(b)
+            editButtons.append(b)
             return b
         }
         let buttons = UIStackView(arrangedSubviews: [
-            button("이전 자모") { [weak self] in self?.previousRole() },
             button("되돌리기") { [weak self] in self?.undo() },
-            button("역할 다시 쓰기") { [weak self] in self?.rewrite() },
-            button("다음 자모") { [weak self] in self?.nextRole(force: false) },
+            button("글자 다시 쓰기") { [weak self] in self?.rewrite() },
             button("다음 글자") { [weak self] in self?.nextSample(force: false) },
         ])
         buttons.spacing = 12
         buttons.distribution = .fillEqually
 
-        for v in [prompt, saveStatus, cellView, canvas, buttons] as [UIView] {
+        for v in [prompt, saveStatus, notice, cellView, canvas, boundaryBar, buttons] as [UIView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(v)
         }
         let guide = view.safeAreaLayoutGuide
-        let preferredCellWidth = cellView.widthAnchor.constraint(equalToConstant: 560)
+        let preferredCellWidth = cellView.widthAnchor.constraint(equalToConstant: GuideCellView.side)
         preferredCellWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             preferredCellWidth,
@@ -113,18 +123,26 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             saveStatus.topAnchor.constraint(equalTo: prompt.bottomAnchor, constant: 4),
             saveStatus.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             saveStatus.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            notice.topAnchor.constraint(equalTo: saveStatus.bottomAnchor, constant: 4),
+            notice.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
+            notice.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
 
-            cellView.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
-            cellView.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            cellView.centerXAnchor.constraint(equalTo: canvas.centerXAnchor),
+            cellView.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
             cellView.widthAnchor.constraint(equalTo: cellView.heightAnchor),
             cellView.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, multiplier: 0.8),
             cellView.heightAnchor.constraint(lessThanOrEqualTo: guide.heightAnchor, multiplier: 0.6),
 
             // 캔버스는 화면 전체. 칸 밖으로 나간 획도 자르지 않고 기록한다.
-            canvas.topAnchor.constraint(equalTo: saveStatus.bottomAnchor, constant: 8),
+            canvas.topAnchor.constraint(equalTo: notice.bottomAnchor, constant: 8),
             canvas.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            canvas.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -8),
+            canvas.bottomAnchor.constraint(equalTo: boundaryBar.topAnchor, constant: -8),
+
+            // 경계 막대는 캔버스 밖 자기 줄에 둔다. 캔버스와 겹치면 막대를 끄는 손가락이 획으로 들어간다.
+            boundaryBar.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
+            boundaryBar.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
+            boundaryBar.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -12),
 
             buttons.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
             buttons.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
@@ -157,7 +175,6 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        updateGuide()
         if needsRedraw, !cellRect.isEmpty {
             needsRedraw = false
             redrawCurrentSample()
@@ -178,64 +195,72 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     func canvasViewDidBeginUsingTool(_: PKCanvasView) {
         session.beginStroke(cellRect: cellRect, toolWidth: Self.toolWidth)
-        setRoleButtonsEnabled(false)
+        setEditingEnabled(false)
     }
 
     func canvasViewDidEndUsingTool(_: PKCanvasView) {
         session.endStroke()
+        // 펜이 닿아 있는 동안 미룬 다시 칠하기.
+        showRoles()
         applyInputState()
     }
 
+    /// 확정 획을 변환해 저장 큐에 넣고, 다시 나눈 역할로 획과 막대를 칠한다.
+    /// 뒤 획 때문에 바뀐 앞 획의 역할은 새 획과 한 묶음으로 저장한다.
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         let strokes = canvasView.drawing.strokes
-        // 앱이 직접 지운 경우 drawnStrokeIds를 먼저 갱신하므로 개수가 같다.
-        guard strokes.count > drawnStrokeIds.count else { return }
-        for pk in strokes[drawnStrokeIds.count...] {
+        // 앱이 직접 지우거나 다시 칠한 경우 `drawn`을 먼저 맞추므로 개수가 같다.
+        guard strokes.count > drawn.count else { return }
+        for pk in strokes[drawn.count...] {
             let context = session.contextForCommittedStroke(cellRect: cellRect, toolWidth: Self.toolWidth)
-            let command = session.commit(context: context) { id, order in
+            let committed = session.commit(context: context) { id, order in
                 StrokeConverter.convert(pk, context: context, strokeId: id, order: order)
             }
-            guard case let .commitStroke(stroke) = command else { continue }
-            drawnStrokeIds.append(stroke.strokeId)
-            saveQueue.enqueue(command, nativeOriginal: pk)
+            drawn.append((committed.stroke.strokeId, toolRole))
+            saveQueue.enqueue(committed.commands, nativeOriginal: pk)
         }
+        strokesChanged()
     }
 
     // MARK: 동작
 
+    /// 마지막 획을 되돌린다. 남은 획의 역할이 다시 나뉘면 재배정도 함께 저장한다.
     private func undo() {
-        guard let command = try? session.undoLast(), case let .undoStroke(id) = command else { return }
-        removeFromCanvas([id])
-        saveQueue.enqueue(command)
+        guard let commands = try? session.undoLast(), !commands.isEmpty else { return }
+        removeFromCanvas(commands.compactMap { if case let .undoStroke(id) = $0 { id } else { nil } })
+        saveQueue.enqueue(commands)
+        strokesChanged()
     }
 
     private func rewrite() {
-        guard let (command, removed) = try? session.rewriteRole() else { return }
+        guard let (commands, removed) = try? session.rewriteSample() else { return }
         removeFromCanvas(removed)
-        saveQueue.enqueue(command)
+        saveQueue.enqueue(commands)
+        strokesChanged()
     }
 
-    private func nextRole(force: Bool) {
-        do {
-            try session.nextRole(force: force)
-            refresh()
-        } catch let CaptureSessionError.roleEmpty(role) {
-            confirm("\(Self.roleNames[role] ?? "")을 쓰지 않았습니다. 넘어갈까요?") { [weak self] in self?.nextRole(force: true) }
-        } catch {}
+    private func setBoundaries(first: Int, second: Int) {
+        if let command = try? session.setBoundaries(first: first, second: second) { saveQueue.enqueue(command) }
+        showRoles()
     }
 
-    private func previousRole() {
-        try? session.previousRole()
-        refresh()
-    }
-
+    /// 음절을 마치며 모든 역할에 획이 있게 다시 나눈다. 역할이 바뀌었거나 경계가 애매하면 색·막대를 보여 주고 머문다.
+    /// 한 번 더 누르면 넘어간다.
     private func nextSample(force: Bool) {
         do {
+            if !force, let review = try session.completeSample() {
+                if let reassign = review.reassign { saveQueue.enqueue(reassign) }
+                showRoles()
+                notice.text = review.reassign != nil
+                    ? "역할을 다시 나눴어요. 색을 확인하고 다음 글자를 눌러 주세요."
+                    : "경계가 애매해요. 막대로 확인하고 다음 글자를 눌러 주세요."
+                return
+            }
             try session.nextSample(force: force)
             refresh()
             requestRedraw()
         } catch let CaptureSessionError.roleEmpty(role) {
-            confirm("\(Self.roleNames[role] ?? "")이 비어 있습니다. 다음 글자로 넘어갈까요?") { [weak self] in
+            confirm("\(Self.roleNames[role] ?? "")으로 나눈 획이 없습니다. 다음 글자로 넘어갈까요?") { [weak self] in
                 self?.nextSample(force: true)
             }
         } catch CaptureSessionError.noMoreSamples {
@@ -246,13 +271,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func removeFromCanvas(_ ids: [String]) {
         let remove = Set(ids)
         var drawing = canvas.drawing
-        var kept: [String] = []
-        drawing.strokes = zip(drawing.strokes, drawnStrokeIds).compactMap { stroke, id in
-            if remove.contains(id) { return nil }
-            kept.append(id)
+        var kept: [(id: String, inkRole: Role?)] = []
+        drawing.strokes = zip(drawing.strokes, drawn).compactMap { stroke, d in
+            if remove.contains(d.id) { return nil }
+            kept.append(d)
             return stroke
         }
-        drawnStrokeIds = kept
+        drawn = kept
         canvas.drawing = drawing
     }
 
@@ -260,12 +285,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     /// 원본 디코딩은 저장 큐에서 끝내고 메인 스레드에는 완성된 drawing만 넘긴다.
     private func redrawCurrentSample() {
         let sample = session.currentSample
-        drawnStrokeIds = []
+        drawn = []
         canvas.drawing = PKDrawing()
+        showRoles()
         // 아직 쓴 획이 없는 표본은 저장소를 읽을 필요가 없다.
-        guard sample.roles.contains(where: { !session.strokeIds(for: $0).isEmpty }) else {
-            return setInputEnabled(true)
-        }
+        guard !session.currentStrokeIds.isEmpty else { return setInputEnabled(true) }
         setInputEnabled(false)
         let cell = cellRect
         saveQueue.loadSample(sample.sampleId, transform: { saved in
@@ -278,8 +302,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             switch result {
             case let .success(restored):
                 // 목록을 먼저 바꿔 drawing 변경 콜백이 복원 획을 새 획으로 보지 않게 한다.
-                drawnStrokeIds = restored.map(\.0)
+                // PencilKit 원본은 저장 당시의 임시 역할 색을 지니므로 색을 모르는 것으로 두고 지금 역할로 다시 칠한다.
+                drawn = restored.map { ($0.0, nil) }
                 canvas.drawing = PKDrawing(strokes: restored.map(\.1))
+                showRoles()
                 setInputEnabled(true)
             case .failure:
                 // 저장되지 않은 획이 있거나 저장소를 읽지 못했다. 빈 캔버스에 입력을 받지 않고 잠시 후 다시 그린다.
@@ -297,22 +323,40 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     private func refresh() {
         let sample = session.currentSample
-        let role = session.currentRole
         let step = "\(session.sampleIndex + 1)/\(session.samples.count)" + (sample.groupLabel.map { " (\($0))" } ?? "")
-        prompt.text = "\(step)  \(sample.character) — \(Self.roleNames[role] ?? "") \(sample.jamo[role] ?? "")"
-        let color = Self.roleColors[role] ?? .label
-        prompt.textColor = color
-        canvas.tool = PKInkingTool(.monoline, color: color, width: Self.toolWidth)
-        updateGuide()
+        prompt.text = "\(step)  \(sample.character)"
+        cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
+        notice.text = session.rolesInOrder ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
+        showRoles()
     }
 
-    private func updateGuide() {
-        let unit = RoleGuide.region(role: session.currentRole, layout: session.currentSample.layout)
-        let b = cellView.bounds
-        guideLayer.path = UIBezierPath(rect: CGRect(
-            x: b.minX + unit.minX * b.width, y: b.minY + unit.minY * b.height,
-            width: unit.width * b.width, height: unit.height * b.height
-        )).cgPath
+    /// 획이 더해지거나 지워졌다. 이전 안내를 지우고 다시 칠한다.
+    private func strokesChanged() {
+        notice.text = nil
+        showRoles()
+    }
+
+    /// 확정 획과 경계 막대를 세션의 현재 역할로 칠하고, 다음 획의 잉크를 임시 역할 색으로 맞춘다.
+    /// 펜이 닿아 있으면 drawing을 바꾸지 않는다(쓰던 획이 끊긴다). 펜을 떼면 `canvasViewDidEndUsingTool`이 다시 부른다.
+    private func showRoles() {
+        guard !session.isStrokeActive else { return }
+        let roles = session.currentRoles
+        let roleOf = Dictionary(uniqueKeysWithValues: zip(session.currentStrokeIds, roles))
+        if drawn.contains(where: { d in roleOf[d.id].map { $0 != d.inkRole } ?? false }) {
+            var strokes = canvas.drawing.strokes
+            for i in drawn.indices where i < strokes.count {
+                guard let role = roleOf[drawn[i].id], role != drawn[i].inkRole, let color = Self.roleColors[role] else { continue }
+                strokes[i].ink = PKInk(strokes[i].ink.inkType, color: color)
+                drawn[i].inkRole = role
+            }
+            // 아직 확정 처리하지 않은 뒤쪽 획은 그대로 넘긴다. 변경 콜백이 이어서 확정한다.
+            canvas.drawing = PKDrawing(strokes: strokes)
+        }
+        if toolRole != session.provisionalRole {
+            toolRole = session.provisionalRole
+            canvas.tool = PKInkingTool(.monoline, color: Self.roleColors[session.provisionalRole] ?? .label, width: Self.toolWidth)
+        }
+        boundaryBar.show(roles: roles, hasFinal: session.currentSample.layout.hasFinal, uncertain: session.needsCheck)
     }
 
     private func show(_ status: SaveQueue.Status) {
@@ -338,12 +382,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         guard !session.isStrokeActive else { return }
         let enabled = inputRequested && !saveBacklogged
         canvas.isUserInteractionEnabled = enabled
-        setRoleButtonsEnabled(enabled)
+        setEditingEnabled(enabled)
     }
 
-    /// 펜이 닿아 있거나 복원 중이면 역할 버튼과 함께 만들기도 막는다(펜 접촉 중 생성 유예).
-    private func setRoleButtonsEnabled(_ enabled: Bool) {
-        roleButtons.forEach { $0.isEnabled = enabled }
+    /// 펜이 닿아 있거나 복원 중이면 편집 버튼·경계 막대와 함께 만들기도 막는다(펜 접촉 중 생성 유예).
+    private func setEditingEnabled(_ enabled: Bool) {
+        editButtons.forEach { $0.isEnabled = enabled }
+        boundaryBar.isEnabled = enabled
         generateItem.isEnabled = enabled && !isGenerating
     }
 
