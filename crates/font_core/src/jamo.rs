@@ -51,6 +51,28 @@ pub const T_CHARS: [Option<char>; 28] = [
     Some('ㅎ'),
 ];
 
+/// 겹받침 11종과 이루는 홑받침(앞, 뒤). 쌍받침 ㄲ·ㅆ는 한 자모라 넣지 않는다.
+const COMPOUND_FINALS: [(char, char, char); 11] = [
+    ('ㄳ', 'ㄱ', 'ㅅ'),
+    ('ㄵ', 'ㄴ', 'ㅈ'),
+    ('ㄶ', 'ㄴ', 'ㅎ'),
+    ('ㄺ', 'ㄹ', 'ㄱ'),
+    ('ㄻ', 'ㄹ', 'ㅁ'),
+    ('ㄼ', 'ㄹ', 'ㅂ'),
+    ('ㄽ', 'ㄹ', 'ㅅ'),
+    ('ㄾ', 'ㄹ', 'ㅌ'),
+    ('ㄿ', 'ㄹ', 'ㅍ'),
+    ('ㅀ', 'ㄹ', 'ㅎ'),
+    ('ㅄ', 'ㅂ', 'ㅅ'),
+];
+
+/// 종성 인덱스가 겹받침이면 앞·뒤 홑받침의 종성 인덱스.
+pub fn compound_final_parts(t: u8) -> Option<(u8, u8)> {
+    let index = |c: char| T_CHARS.iter().position(|&x| x == Some(c)).unwrap() as u8;
+    let ch = T_CHARS.get(t as usize).copied().flatten()?;
+    COMPOUND_FINALS.iter().find(|&&(c, ..)| c == ch).map(|&(_, a, b)| (index(a), index(b)))
+}
+
 /// 분해된 음절. `t == 0`이면 받침 없음.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Syllable {

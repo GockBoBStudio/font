@@ -1,11 +1,16 @@
 //! 컴포넌트 슬롯과 입력 표본 목록. `scripts/build_sample_list.py`의 포팅이며,
 //! `fixtures/jamo/`의 골든 데이터로 동일성을 검증한다.
 
-use std::{collections::BTreeSet, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use ink_contract::VowelLayout;
 
-use crate::jamo::{vowel_layout, InitialGroup, Syllable, L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS};
+use crate::jamo::{
+    compound_final_parts, vowel_layout, InitialGroup, Syllable, L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
+};
 
 /// 폰트 생성에 필요한 위치별 자모 조건.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -78,6 +83,67 @@ pub fn universe(model: FinalModel) -> BTreeSet<Slot> {
 
 pub fn covered(samples: &[Syllable], model: FinalModel) -> BTreeSet<Slot> {
     samples.iter().flat_map(|&s| slots(s, model)).collect()
+}
+
+/// 직접 표본이 없는 슬롯을 채우는 규칙 경로(JAMO_PIPELINE §6: 직접 표본 → 검증된 규칙 → 추가 작성).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotPath {
+    /// 같은 종성의 다른 배치 표본을 그대로 쓴다.
+    Reuse(Slot),
+    /// 겹받침을 같은 배치의 홑받침 두 개(앞, 뒤)로 합성한다.
+    Compound(Slot, Slot),
+}
+
+/// 직접 표본이 없을 때 시도할 경로를 우선순위 순으로 돌려준다.
+/// 초성·중성은 없다(그룹 간 재사용·복합모음 합성은 별도 검증). 종성은 다른 배치 재사용 → 겹받침 합성.
+pub fn fallbacks(slot: Slot) -> Vec<SlotPath> {
+    let Slot::Final { t, layout } = slot else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(layout) = layout {
+        // 잠정: 섞임을 세로·가로 양쪽과 닮았다고 보고 먼저, 섞임 자신은 받침 자리가 아래 전폭인 가로를 먼저 시도한다.
+        let others = [VowelLayout::Mixed, VowelLayout::Horizontal, VowelLayout::Vertical];
+        out.extend(
+            others.into_iter().filter(|&l| l != layout).map(|l| SlotPath::Reuse(Slot::Final { t, layout: Some(l) })),
+        );
+    }
+    if let Some((a, b)) = compound_final_parts(t) {
+        out.push(SlotPath::Compound(Slot::Final { t: a, layout }, Slot::Final { t: b, layout }));
+    }
+    out
+}
+
+/// 직접 표본이 없는 슬롯에 쓸 규칙. 실제 손글씨로 검증하기 전이라 기본은 모두 꺼짐이다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rules {
+    /// 종성을 다른 모음 배치의 같은 종성 표본으로 채운다(`SlotPath::Reuse`).
+    pub reuse_final: bool,
+    /// 겹받침을 같은 배치의 홑받침 두 개로 합성한다(`SlotPath::Compound`).
+    pub compound_final: bool,
+}
+
+impl Rules {
+    pub const NONE: Self = Self { reuse_final: false, compound_final: false };
+}
+
+/// 직접 표본이 없는 슬롯을 켜진 규칙의 경로로 채운다. 재사용은 직접 표본만, 합성은 직접·재사용 슬롯을 재료로 쓴다.
+/// 경로 순서(`fallbacks`)대로 시도하므로 재사용할 수 있으면 합성하지 않는다. `direct`에 있는 슬롯은 덮지 않는다.
+pub fn derive(direct: &BTreeSet<Slot>, model: FinalModel, rules: Rules) -> BTreeMap<Slot, SlotPath> {
+    if rules == Rules::NONE {
+        return BTreeMap::new();
+    }
+    let reuse = |p: &SlotPath| matches!(p, SlotPath::Reuse(from) if rules.reuse_final && direct.contains(from));
+    let available = |s: &Slot| direct.contains(s) || fallbacks(*s).iter().any(reuse);
+    universe(model)
+        .into_iter()
+        .filter(|s| !direct.contains(s))
+        .filter_map(|slot| {
+            let path = fallbacks(slot).into_iter().find(|p| match p {
+                SlotPath::Reuse(_) => reuse(p),
+                SlotPath::Compound(a, b) => rules.compound_final && available(a) && available(b),
+            })?;
+            Some((slot, path))
+        })
+        .collect()
 }
 
 /// 입력 표본 묶음(A–G).

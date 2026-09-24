@@ -5,7 +5,7 @@
 //! 필압은 저장만 하고 쓰지 않는다. 획 윤곽끼리, 획 안의 꺾임에서 겹치는 부분은 합치지 않고 nonzero 채우기에 맡긴다.
 
 use ink_contract::{CoordSpace, Stroke};
-use kurbo::{BezPath, Cap, Circle, Join, Line, ParamCurveNearest, PathEl, Point, Shape, StrokeOpts};
+use kurbo::{Affine, BezPath, Cap, Circle, Join, Line, ParamCurveNearest, PathEl, Point, Shape, StrokeOpts};
 
 /// 중심선 단순화 허용 오차(폰트 단위). em의 0.1%.
 const SIMPLIFY_TOLERANCE: f64 = 1.0;
@@ -86,6 +86,21 @@ pub fn stroke_outline(stroke: &Stroke, em: EmBox) -> Outline {
         }
     };
     Outline { path: clockwise(to_quadratic(&expanded)) }
+}
+
+/// 겹받침 합성: 두 홑받침이 함께 차지하던 가로 범위를 반씩 나눠 앞은 왼쪽, 뒤는 오른쪽에 가로로만 줄여 둔다.
+/// 세로 위치·크기는 그대로다. 양의 배율이라 윤곽 방향(시계 방향)이 유지된다.
+pub fn side_by_side(front: &Outline, back: &Outline) -> Outline {
+    let (f, b) = (front.path.bounding_box(), back.path.bounding_box());
+    let (x0, x1) = (f.x0.min(b.x0), f.x1.max(b.x1));
+    let mid = (x0 + x1) / 2.0;
+    let fit = |o: &Outline, from: kurbo::Rect, to0: f64, to1: f64| {
+        let scale = Affine::scale_non_uniform((to1 - to0) / from.width().max(1.0), 1.0);
+        Outline { path: Affine::translate((to0, 0.0)) * scale * Affine::translate((-from.x0, 0.0)) * &o.path }
+    };
+    let mut out = fit(front, f, x0, mid);
+    out.extend(fit(back, b, mid, x1));
+    out
 }
 
 /// Ramer–Douglas–Peucker. 끝점은 남기고, 모든 점이 한곳에 모이면 점 하나만 남긴다.
@@ -292,6 +307,24 @@ mod tests {
     fn single_sample_becomes_dot() {
         let o = stroke_outline(&stroke(&[(0.5, 0.5)]), EM);
         assert!(!o.is_empty());
+        assert!(o.path.area() < 0.0);
+    }
+
+    #[test]
+    fn side_by_side_splits_the_shared_width() {
+        // 같은 종성 자리에 겹쳐 쓴 두 홑받침(ㄱ·ㅅ 자리 대신 가로 획 두 개).
+        let front = stroke_outline(&stroke(&[(0.2, 0.8), (0.8, 0.8)]), EM);
+        let back = stroke_outline(&stroke(&[(0.3, 0.85), (0.7, 0.85)]), EM);
+        let o = side_by_side(&front, &back);
+        let (all, f, b) = (o.path.bounding_box(), front.path.bounding_box(), back.path.bounding_box());
+        assert!((all.x0 - f.x0).abs() < 1e-9 && (all.x1 - f.x1).abs() < 1e-9, "합친 가로 범위를 벗어나지 않음");
+        assert_eq!((all.y0, all.y1), (f.y0.min(b.y0), f.y1.max(b.y1)));
+        let mid = (all.x0 + all.x1) / 2.0;
+        let y = |cy: f64| EM.cell_to_font(0.0, cy).1;
+        assert_ne!(o.path.winding((mid - 100.0, y(0.8)).into()), 0);
+        assert_eq!(o.path.winding((mid + 100.0, y(0.8)).into()), 0, "앞 받침은 왼쪽 반에만");
+        assert_ne!(o.path.winding((mid + 100.0, y(0.85)).into()), 0);
+        assert_eq!(o.path.winding((mid - 100.0, y(0.85)).into()), 0, "뒤 받침은 오른쪽 반에만");
         assert!(o.path.area() < 0.0);
     }
 

@@ -1,16 +1,16 @@
 //! 확정 획 → 슬롯별 자모 컴포넌트 → 음절 composite → 검증된 TTF.
 //!
-//! 컴포넌트는 원래 음절 칸 안의 위치를 그대로 쓴다(오프셋 0). 빈 슬롯을 다른 슬롯에서 빌려 채우지 않으며,
-//! 필요한 슬롯이 하나라도 없는 음절은 매핑하지 않고 보고서에 남긴다(JAMO_PIPELINE §6).
+//! 컴포넌트는 원래 음절 칸 안의 위치를 그대로 쓴다(오프셋 0). 빈 슬롯은 켜진 규칙의 경로(`coverage::derive`)로만
+//! 채우고 보고서에 출처를 남긴다. 필요한 슬롯이 하나라도 없는 음절은 매핑하지 않고 보고서에 남긴다(JAMO_PIPELINE §6).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ink_contract::{Role, Stroke};
 
 use crate::{
-    coverage::{slots, FinalModel, Slot},
+    coverage::{derive, slots, FinalModel, Rules, Slot, SlotPath},
     jamo::Syllable,
-    outline::{stroke_outline, EmBox, Outline},
+    outline::{side_by_side, stroke_outline, EmBox, Outline},
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
 };
 
@@ -59,8 +59,10 @@ pub struct GenerationReport {
     pub mapped: Vec<char>,
     /// 작성했지만 빠진 슬롯이 있어 만들지 못한 음절과 그 슬롯.
     pub written_unmapped: Vec<(char, Vec<Slot>)>,
-    /// 컴포넌트 출처.
+    /// 직접 컴포넌트 출처.
     pub components: Vec<(Slot, String)>,
+    /// 규칙으로 채운 슬롯과 그 경로(`Reuse`·`Compound`). 규칙이 꺼져 있으면 비어 있다.
+    pub derived: Vec<(Slot, SlotPath)>,
     /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
     pub missing_slot_count: usize,
 }
@@ -79,17 +81,44 @@ pub struct Generated {
     pub report: GenerationReport,
 }
 
-/// 확정 획으로 TTF를 만들고 검증한다. 검증을 통과한 바이트만 돌려준다.
+/// 확정 획으로 TTF를 만들고 검증한다. 검증을 통과한 바이트만 돌려준다. 규칙은 쓰지 않는다(`Rules::NONE`).
 /// `revision`은 획을 읽은 프로젝트 리비전이며 버전 문자열에 들어간다(`ttf::version_string`).
 pub fn generate(strokes: &[Stroke], family: &str, revision: u64) -> Result<Generated, GenerateError> {
+    generate_with(strokes, family, revision, Rules::NONE)
+}
+
+/// `generate`에 빈 슬롯을 채울 규칙을 더한다. 직접 표본이 있는 슬롯은 규칙이 덮지 않는다.
+pub fn generate_with(
+    strokes: &[Stroke],
+    family: &str,
+    revision: u64,
+    rules: Rules,
+) -> Result<Generated, GenerateError> {
     let em = EmBox::DEFAULT;
     let components = components(strokes, MODEL, em);
-    let index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
+    let derived = derive(&components.keys().copied().collect(), MODEL, rules);
+    let mut index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
     let sources = components.iter().map(|(&slot, c)| (slot, c.sample_id.clone())).collect();
 
-    let mut glyphs: Vec<GlyphSpec> = components
-        .into_values()
-        .map(|c| GlyphSpec { ch: None, advance: em.units_per_em, shape: GlyphShape::Simple(c.outline) })
+    // 재사용은 원래 슬롯의 글리프를 그대로 참조하고, 합성은 새 단순 글리프가 된다(composite는 단순 글리프만 참조).
+    // 합성 재료가 재사용 슬롯일 수 있으므로 재사용을 먼저 넣는다.
+    let mut outlines: Vec<Outline> = components.into_values().map(|c| c.outline).collect();
+    for (&slot, path) in &derived {
+        if let SlotPath::Reuse(from) = *path {
+            index.insert(slot, index[&from]);
+        }
+    }
+    for (&slot, path) in &derived {
+        if let SlotPath::Compound(front, back) = *path {
+            let outline = side_by_side(&outlines[index[&front]], &outlines[index[&back]]);
+            index.insert(slot, outlines.len());
+            outlines.push(outline);
+        }
+    }
+
+    let mut glyphs: Vec<GlyphSpec> = outlines
+        .into_iter()
+        .map(|outline| GlyphSpec { ch: None, advance: em.units_per_em, shape: GlyphShape::Simple(outline) })
         .collect();
     let mut mapped = Vec::new();
     let mut missing_slots: BTreeSet<Slot> = BTreeSet::new();
@@ -128,6 +157,12 @@ pub fn generate(strokes: &[Stroke], family: &str, revision: u64) -> Result<Gener
     }
     Ok(Generated {
         ttf,
-        report: GenerationReport { mapped, written_unmapped, components: sources, missing_slot_count },
+        report: GenerationReport {
+            mapped,
+            written_unmapped,
+            components: sources,
+            derived: derived.into_iter().collect(),
+            missing_slot_count,
+        },
     })
 }
