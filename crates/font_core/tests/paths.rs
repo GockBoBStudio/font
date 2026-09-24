@@ -8,34 +8,13 @@ use font_core::{
 };
 use ink_contract::{Role, Stroke, VowelLayout};
 
+mod common;
+use common::{first_of, sample_strokes, A_TO_D, A_TO_G};
+
 /// 그룹의 음절마다 역할별 획 하나. 모양은 모두 같은 fixture 획이다.
 fn strokes(groups: &[char]) -> Vec<Stroke> {
-    let template = ink_contract::fixtures::strokes("layouts_6.json").remove(0);
-    sample_groups()
-        .into_iter()
-        .filter(|g| groups.contains(&g.id))
-        .flat_map(|g| g.syllables)
-        .flat_map(|s| {
-            let roles: &[Role] = if s.has_final() { &[Role::L, Role::V, Role::T] } else { &[Role::L, Role::V] };
-            let template = &template;
-            roles.iter().enumerate().map(move |(order, &role)| {
-                let sample_id = format!("sample-{:04X}", s.codepoint());
-                Stroke {
-                    stroke_id: format!("{sample_id}-{order}"),
-                    sample_id,
-                    role,
-                    syllable: s.codepoint(),
-                    layout: s.layout(),
-                    order: order as u32,
-                    ..template.clone()
-                }
-            })
-        })
-        .collect()
+    sample_strokes(groups, |_, _, template| vec![template.samples.clone()])
 }
-
-const A_TO_D: [char; 4] = ['A', 'B', 'C', 'D'];
-const A_TO_G: [char; 7] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
 fn is_compound_final(s: &Stroke) -> bool {
     s.role == Role::T && compound_final_parts(Syllable::decompose(s.syllable).unwrap().t).is_some()
@@ -122,7 +101,7 @@ fn rules_never_replace_direct_samples() {
 
 #[test]
 fn skipped_role_is_requested_again() {
-    let skipped = sample_groups().into_iter().find(|g| g.id == 'E').unwrap().syllables[0];
+    let skipped = first_of('E');
     let written: Vec<Stroke> =
         strokes(&A_TO_G).into_iter().filter(|s| !(s.syllable == skipped.codepoint() && s.role == Role::T)).collect();
     let out = generate_with(&written, "테스트", 0, Rules::NONE).unwrap();

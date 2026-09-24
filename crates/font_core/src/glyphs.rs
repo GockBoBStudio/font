@@ -89,6 +89,51 @@ pub fn generate(strokes: &[Stroke], family: &str, revision: u64) -> Result<Gener
     generate_with(strokes, family, revision, Rules::NONE)
 }
 
+/// 슬롯별 글리프 윤곽. 생성과 평가(`evaluate`)가 같은 글리프를 보도록 한 곳에서 만든다.
+pub(crate) struct SlotGlyphs {
+    pub outlines: Vec<Outline>,
+    /// 글리프마다 윤곽을 가져온 표본. 합성 글리프는 재료 두 슬롯의 표본이다.
+    pub sources: Vec<Vec<String>>,
+    /// 슬롯 → 글리프. 재사용 슬롯은 원래 슬롯의 글리프를 그대로 가리킨다.
+    pub index: BTreeMap<Slot, usize>,
+    pub components: Vec<(Slot, String)>,
+    pub derived: BTreeMap<Slot, SlotPath>,
+}
+
+impl SlotGlyphs {
+    /// 음절 composite가 참조할 (슬롯, 글리프). 필요한 슬롯이 하나라도 없으면 매핑하지 않으므로 `None`.
+    pub fn refs(&self, syllable: Syllable) -> Option<Vec<(Slot, usize)>> {
+        slots(syllable, MODEL).into_iter().map(|slot| Some((slot, *self.index.get(&slot)?))).collect()
+    }
+}
+
+/// 직접 컴포넌트에 켜진 규칙의 경로를 더한다. 직접 표본이 있는 슬롯은 규칙이 덮지 않는다.
+pub(crate) fn slot_glyphs(strokes: &[Stroke], rules: Rules, em: EmBox) -> SlotGlyphs {
+    let components = components(strokes, MODEL, em);
+    let derived = derive(&components.keys().copied().collect(), MODEL, rules);
+    let mut index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
+    let report_sources = components.iter().map(|(&slot, c)| (slot, c.sample_id.clone())).collect();
+
+    // 재사용은 원래 슬롯의 글리프를 그대로 참조하고, 합성은 새 단순 글리프가 된다(composite는 단순 글리프만 참조).
+    // 합성 재료가 재사용 슬롯일 수 있으므로 재사용을 먼저 넣는다.
+    let (mut outlines, mut sources): (Vec<Outline>, Vec<Vec<String>>) =
+        components.into_values().map(|c| (c.outline, vec![c.sample_id])).unzip();
+    for (&slot, path) in &derived {
+        if let SlotPath::Reuse(from) = *path {
+            index.insert(slot, index[&from]);
+        }
+    }
+    for (&slot, path) in &derived {
+        if let SlotPath::Compound(front, back) = *path {
+            let (front, back) = (index[&front], index[&back]);
+            outlines.push(side_by_side(&outlines[front], &outlines[back]));
+            sources.push([sources[front].clone(), sources[back].clone()].concat());
+            index.insert(slot, outlines.len() - 1);
+        }
+    }
+    SlotGlyphs { outlines, sources, index, components: report_sources, derived }
+}
+
 /// `generate`에 빈 슬롯을 채울 규칙을 더한다. 직접 표본이 있는 슬롯은 규칙이 덮지 않는다.
 pub fn generate_with(
     strokes: &[Stroke],
@@ -97,43 +142,23 @@ pub fn generate_with(
     rules: Rules,
 ) -> Result<Generated, GenerateError> {
     let em = EmBox::DEFAULT;
-    let components = components(strokes, MODEL, em);
-    let derived = derive(&components.keys().copied().collect(), MODEL, rules);
-    let mut index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
-    let sources = components.iter().map(|(&slot, c)| (slot, c.sample_id.clone())).collect();
+    let mut slot_glyphs = slot_glyphs(strokes, rules, em);
+    let index = &slot_glyphs.index;
 
-    // 재사용은 원래 슬롯의 글리프를 그대로 참조하고, 합성은 새 단순 글리프가 된다(composite는 단순 글리프만 참조).
-    // 합성 재료가 재사용 슬롯일 수 있으므로 재사용을 먼저 넣는다.
-    let mut outlines: Vec<Outline> = components.into_values().map(|c| c.outline).collect();
-    for (&slot, path) in &derived {
-        if let SlotPath::Reuse(from) = *path {
-            index.insert(slot, index[&from]);
-        }
-    }
-    for (&slot, path) in &derived {
-        if let SlotPath::Compound(front, back) = *path {
-            let outline = side_by_side(&outlines[index[&front]], &outlines[index[&back]]);
-            index.insert(slot, outlines.len());
-            outlines.push(outline);
-        }
-    }
-
-    let mut glyphs: Vec<GlyphSpec> = outlines
+    let mut glyphs: Vec<GlyphSpec> = std::mem::take(&mut slot_glyphs.outlines)
         .into_iter()
         .map(|outline| GlyphSpec { ch: None, advance: em.units_per_em, shape: GlyphShape::Simple(outline) })
         .collect();
     let mut mapped = Vec::new();
     let mut missing_slots: BTreeSet<Slot> = BTreeSet::new();
     for syllable in Syllable::all() {
-        let needed = slots(syllable, MODEL);
-        missing_slots.extend(needed.iter().filter(|&s| !index.contains_key(s)).copied());
-        let refs: Option<Vec<usize>> = needed.iter().map(|s| index.get(s).copied()).collect();
-        if let Some(refs) = refs {
+        missing_slots.extend(slots(syllable, MODEL).into_iter().filter(|s| !index.contains_key(s)));
+        if let Some(refs) = slot_glyphs.refs(syllable) {
             mapped.push(syllable.to_char());
             glyphs.push(GlyphSpec {
                 ch: Some(syllable.to_char()),
                 advance: em.units_per_em,
-                shape: GlyphShape::Composite(refs),
+                shape: GlyphShape::Composite(refs.into_iter().map(|(_, g)| g).collect()),
             });
         }
     }
@@ -163,8 +188,8 @@ pub fn generate_with(
         report: GenerationReport {
             mapped,
             written_unmapped,
-            components: sources,
-            derived: derived.into_iter().collect(),
+            components: slot_glyphs.components,
+            derived: slot_glyphs.derived.into_iter().collect(),
             missing_slot_count,
             supplement,
         },

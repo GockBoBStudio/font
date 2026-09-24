@@ -14,6 +14,7 @@ kurbo.workspace = true
 
 [dev-dependencies]
 ink_contract = { workspace = true, features = ["fixtures"] }
+project_store.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true
 sha2 = "0.10"
