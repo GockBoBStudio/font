@@ -209,7 +209,8 @@ impl StoreHandle {
     #[uniffi::constructor]
     pub fn open(root_dir: String) -> Result<Arc<Self>, BridgeError> {
         let store = project_store::ProjectStore::open(root_dir)?;
-        store.remove_orphan_files()?;
+        // 정리는 공간 회수용이다. 실패해도 저장을 막지 않는다(열기가 실패하면 저장 큐가 영영 비지 않는다).
+        let _ = store.remove_orphan_files();
         Ok(Arc::new(Self { inner: Mutex::new(store), generation: Mutex::new(()) }))
     }
 
