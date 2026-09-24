@@ -446,7 +446,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val step = "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
         prompt.text = "$step  ${sample.character} — ${roleNames[role]} ${sample.jamo[role].orEmpty()}"
         prompt.setTextColor(roleColors.getValue(role))
-        canvasView.guide = RoleGuide.region(role, sample.layout)
+        canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
+        canvasView.guide = RoleGuide.regions(role, sample)
     }
 
     private fun show(status: SaveQueue.Status) {

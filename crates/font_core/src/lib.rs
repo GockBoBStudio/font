@@ -2,11 +2,14 @@
 //!
 //! 처리 순서: 안내 음절 분해(`jamo`) → 필요 슬롯 계산(`coverage`) → 역할별 획 윤곽(`outline`)
 //! → 슬롯별 컴포넌트·음절 조합(`glyphs`) → TTF(`ttf`). 미작성 음절 평가(`evaluate`)는 같은 글리프를 거친 래스터(`raster`)로 잰다.
+//! 작성 화면의 흐린 안내 글자와 역할 영역은 `guide`.
 
 pub mod coverage;
 pub mod evaluate;
 pub mod experiment;
 pub mod glyphs;
+pub mod guide;
+mod guide_data;
 pub mod jamo;
 pub mod outline;
 pub mod raster;

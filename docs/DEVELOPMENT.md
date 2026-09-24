@@ -32,6 +32,7 @@ scripts/check_all.sh                            # 아래 검사 전부(Rust·And
 cargo test --workspace                          # 계약·골든·저장·TTF 테스트
 python3 scripts/gen_jamo_fixtures.py            # 오라클 변경 시 골든 재생성
 python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
+python3 scripts/gen_guide.py                    # 흐린 안내 글꼴·역할 구역 재생성(작성 목록이 바뀌면)
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
 cargo run -p font_core --example gen_fixture_font -- target/fixture.ttf   # 7자 fixture 획 → TTF
 scripts/pull_android_store.sh                   # debug 기기의 손글씨 실험 저장소 → target/handwriting/ (JAMO_PIPELINE 「손글씨 실험 절차」)

@@ -8,6 +8,7 @@ import uniffi.ink_contract.VowelLayout
 import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.decompose
 import uniffi.mobile_bridge.experimentGroup
+import uniffi.mobile_bridge.guideRegions
 import uniffi.mobile_bridge.sampleGroups
 
 /** 캔버스 좌표의 사각형(px, y 아래). `android.graphics.RectF`는 JVM 테스트에서 쓸 수 없어 따로 둔다. */
@@ -197,9 +198,20 @@ class CaptureSession(val samples: List<SampleSpec>) {
     }
 }
 
-/** 배치 템플릿의 역할 영역(음절 칸 [0,1]², y 아래). 입력 안내용이며 획을 자르는 마스크가 아니다. iOS `RoleGuide`와 같은 비율. */
+/**
+ * 작성 화면의 역할 안내 영역(음절 칸 [0,1]², y 아래). 입력 안내용이며 획을 자르는 마스크가 아니다.
+ * 흐린 안내 글자에 맞춰 칸을 초·중·종성으로 나눈 구역(Rust `font_core::guide`)이며, 표에 없는 음절은 배치 템플릿으로 대신한다.
+ */
 object RoleGuide {
-    fun region(role: Role, layout: SyllableLayout): CellRect {
+    /** 흐린 안내 글자와 구역 표가 있는 음절인지. 없으면 안내 글자를 그리지 않는다(안내 글꼴에도 없다). */
+    fun hasGhost(sample: SampleSpec): Boolean = guideRegions(sample.syllable, Role.L) != null
+
+    fun regions(role: Role, sample: SampleSpec): List<CellRect> =
+        guideRegions(sample.syllable, role)?.map { CellRect(it.x0, it.y0, it.x1 - it.x0, it.y1 - it.y0) }
+            ?: listOf(template(role, sample.layout))
+
+    /** 배치 템플릿. iOS `RoleGuide`와 같은 비율. */
+    fun template(role: Role, layout: SyllableLayout): CellRect {
         val top = if (layout.hasFinal) 0.6 else 1.0
         return when {
             role == Role.T -> CellRect(0.0, 0.6, 1.0, 0.4)

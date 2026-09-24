@@ -234,6 +234,11 @@ pub fn experiment_samples() -> Vec<Syllable> {
     out
 }
 
+/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 목록). 안내 글꼴과 역할 영역 표(`guide`)가 이 집합을 덮는다.
+pub fn guide_syllables() -> Vec<Syllable> {
+    sample_groups().into_iter().flat_map(|g| g.syllables).chain(experiment_samples()).collect()
+}
+
 /// 빈 슬롯을 채우려고 더 쓸 표본 하나와 그 이유.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SupplementRequest {

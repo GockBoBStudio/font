@@ -12,7 +12,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use ink_contract::{Affine2D, CommandEnvelope, Stroke, SyllableLayout};
+use ink_contract::{Affine2D, CommandEnvelope, Role, Stroke, SyllableLayout};
 
 uniffi::setup_scaffolding!();
 
@@ -97,6 +97,23 @@ pub fn decompose(codepoint: u32) -> Option<Decomposed> {
         v_char: V_CHARS[s.v as usize].to_string(),
         t_char: T_CHARS[s.t as usize].map(String::from),
     })
+}
+
+/// 음절 칸 [0,1]² 위 사각형(y 아래). `font_core::guide::CellBox`.
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct GuideBox {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+/// 작성 화면에서 `role`의 안내 구역(`font_core::guide`). 섞임 배치 중성은 사각형 2개, 받침 없는 음절의 종성은 빈 목록이다.
+/// 표에 없는 음절은 `None`이며, 호스트는 흐린 안내 글자를 그리지 않고 배치 템플릿으로 대신한다.
+#[uniffi::export]
+pub fn guide_regions(codepoint: u32, role: Role) -> Option<Vec<GuideBox>> {
+    let r = font_core::guide::role_regions(char::from_u32(codepoint)?)?;
+    Some(r.get(role).iter().map(|b| GuideBox { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }).collect())
 }
 
 /// 진행 표시·보완 요청에 쓰는 그룹 이름. 예: `A`, `E·보완`, `X·실험`.

@@ -1,6 +1,7 @@
 package app.songeulkkol.capture
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,13 +100,22 @@ class CaptureSessionTest {
     }
 
     @Test
-    fun roleGuideStaysInsideCell() {
-        for (s in SampleSpec.prototype) {
+    fun roleGuideFollowsGhostGlyphInsideCell() {
+        // 실험 목록은 표준 목록 전체를 포함한다. 모두 안내 글자 영역이 있어야 한다(템플릿으로 대신하지 않음).
+        for (s in SampleSpec.experiment) {
+            assertTrue(s.character, RoleGuide.hasGhost(s))
             for (r in s.roles) {
-                val g = RoleGuide.region(r, s.layout)
-                assertTrue("${s.character} $r", g.left >= 0 && g.top >= 0 && g.left + g.width <= 1 && g.top + g.height <= 1 + 1e-12)
+                val boxes = RoleGuide.regions(r, s)
+                assertTrue("${s.character} $r", boxes.isNotEmpty())
+                for (g in boxes) {
+                    assertTrue("${s.character} $r", g.left >= 0 && g.top >= 0 && g.left + g.width <= 1 + 1e-9 && g.top + g.height <= 1 + 1e-9)
+                }
             }
         }
+        // 목록 밖 음절은 배치 템플릿 하나.
+        val outside = SampleSpec.of('뷁')!!
+        assertFalse(RoleGuide.hasGhost(outside))
+        assertEquals(listOf(RoleGuide.template(Role.L, outside.layout)), RoleGuide.regions(Role.L, outside))
     }
 }
 
