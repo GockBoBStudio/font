@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.Role
+import uniffi.mobile_bridge.experimentGroup
 
 class CaptureSessionTest {
     @Test
@@ -31,6 +32,17 @@ class CaptureSessionTest {
             listOf("A", "B", "C", "D", "E·보완", "F·보완", "G·보완"),
             samples.map { it.groupLabel }.distinct(),
         )
+    }
+
+    @Test
+    fun experimentListAppendsRustExperimentGroup() {
+        val samples = SampleSpec.experiment
+        assertEquals(SampleSpec.standard, samples.take(119))
+        assertEquals(samples.size, samples.map { it.sampleId }.toSet().size)
+        val extra = samples.drop(119)
+        assertTrue(extra.isNotEmpty())
+        assertTrue(extra.all { it.groupLabel == experimentGroup().label })
+        assertEquals(setOf("ㄱ", "ㄴ", "ㅅ", "ㅎ"), extra.map { it.jamo.getValue(Role.L) }.toSet())
     }
 
     @Test

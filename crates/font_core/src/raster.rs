@@ -23,6 +23,40 @@ impl Mask {
     pub fn overlap(&self, other: &Self) -> u32 {
         self.0.iter().zip(&other.0).map(|(a, b)| (a & b).count_ones()).sum()
     }
+
+    /// 상하좌우·대각선으로 한 칸씩 넓힌다.
+    fn dilate(&self) -> Self {
+        let wide: Vec<u64> = self.0.iter().map(|&r| r | r << 1 | r >> 1).collect();
+        Self(std::array::from_fn(|i| {
+            wide[i] | if i > 0 { wide[i - 1] } else { 0 } | wide.get(i + 1).copied().unwrap_or(0)
+        }))
+    }
+
+    /// 한 칸(1/64 em)까지 어긋남을 허용하는 F1. 손글씨 실험의 주 지표이며 `compound_finals.py`의 `score`와 같다.
+    /// 가는 획은 한 칸만 밀려도 IoU가 크게 떨어진다. 한쪽이라도 비면 0.
+    pub fn f1(&self, other: &Self) -> f64 {
+        let (a, b) = (self.count(), other.count());
+        if a == 0 || b == 0 {
+            return 0.0;
+        }
+        let precision = self.overlap(&other.dilate()) as f64 / a as f64;
+        let recall = other.overlap(&self.dilate()) as f64 / b as f64;
+        if precision + recall == 0.0 {
+            0.0
+        } else {
+            2.0 * precision * recall / (precision + recall)
+        }
+    }
+
+    /// 어긋남을 허용하지 않는 보조 지표.
+    pub fn iou(&self, other: &Self) -> f64 {
+        let union: u32 = self.0.iter().zip(&other.0).map(|(a, b)| (a | b).count_ones()).sum();
+        if union == 0 {
+            0.0
+        } else {
+            self.overlap(other) as f64 / union as f64
+        }
+    }
 }
 
 /// 윤곽을 em 상자(가로 0..upm, 세로 descender..ascender) 위에 칠한다. 상자 밖은 버린다.
@@ -120,5 +154,18 @@ mod tests {
         let a = rasterize(&Outline::polygon(&[rect(0.0, 0.0, 500.0, 500.0, true)]).path, EM);
         let b = rasterize(&Outline::polygon(&[rect(500.0, 0.0, 1000.0, 500.0, true)]).path, EM);
         assert_eq!(a.overlap(&b), 0);
+    }
+
+    #[test]
+    fn f1_tolerates_one_cell_shift_but_iou_does_not() {
+        // 가로 한 칸 폭의 세로 막대. 한 칸 밀면 IoU는 0이지만 F1은 1이다.
+        let cell = 1000.0 / 64.0;
+        let bar = |x: f64| rasterize(&Outline::polygon(&[rect(x, 0.0, x + cell, 500.0, true)]).path, EM);
+        let (a, b, far) = (bar(0.0), bar(cell), bar(3.0 * cell));
+        assert_eq!((a.f1(&a), a.iou(&a)), (1.0, 1.0));
+        assert_eq!((a.f1(&b), a.iou(&b)), (1.0, 0.0));
+        assert_eq!(a.f1(&far), 0.0);
+        let blank = rasterize(&BezPath::new(), EM);
+        assert_eq!((a.f1(&blank), blank.iou(&blank)), (0.0, 0.0));
     }
 }

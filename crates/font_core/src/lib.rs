@@ -5,6 +5,7 @@
 
 pub mod coverage;
 pub mod evaluate;
+pub mod experiment;
 pub mod glyphs;
 pub mod jamo;
 pub mod outline;

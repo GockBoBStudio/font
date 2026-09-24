@@ -49,7 +49,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
     }
 
-    private val project get() = (application as SongeulkkolApp).project
+    private val project get() =
+        (application as SongeulkkolApp).project(intent.getBooleanExtra(SongeulkkolApp.EXTRA_EXPERIMENT, false))
     private val session get() = project.session
     private val saveQueue get() = project.saveQueue
 

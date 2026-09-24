@@ -210,6 +210,30 @@ pub fn sample_groups() -> Vec<SampleGroup> {
     groups
 }
 
+/// 손글씨 실험에서 초성을 칸끼리 비교할 초성(JAMO_PIPELINE 「손글씨 실험 절차」).
+pub const EXPERIMENT_INITIALS: [char; 4] = ['ㄱ', 'ㄴ', 'ㅅ', 'ㅎ'];
+
+/// 손글씨 실험용 추가 음절. 표준 목록은 초성마다 칸(배치 × 받침 유무)당 한 자뿐이라 같은 칸 기준선이 없고,
+/// 가로·섞임 표본의 받침 유무도 달라 초성 4그룹을 비교할 수 없다. `EXPERIMENT_INITIALS` × 모음 {ㅏㅓ, ㅗㅜ, ㅘㅝ}
+/// × 받침 {없음, ㄴ}으로 칸마다 모음 둘을 채우고, 표준 목록에 이미 있는 음절은 뺀다.
+pub fn experiment_samples() -> Vec<Syllable> {
+    let standard: BTreeSet<u32> =
+        sample_groups().into_iter().flat_map(|g| g.syllables).map(|s| s.codepoint()).collect();
+    let t_n = T_CHARS.iter().position(|&c| c == Some('ㄴ')).unwrap() as u8;
+    let mut out = Vec::new();
+    for l in EXPERIMENT_INITIALS.map(l_index) {
+        for t in [0, t_n] {
+            for v in v_indices("ㅏㅓㅗㅜㅘㅝ") {
+                let s = Syllable::new(l, v, t).unwrap();
+                if !standard.contains(&s.codepoint()) {
+                    out.push(s);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// 빈 슬롯을 채우려고 더 쓸 표본 하나와 그 이유.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SupplementRequest {

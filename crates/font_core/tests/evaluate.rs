@@ -7,38 +7,10 @@ use font_core::{
     glyphs::MODEL,
     jamo::{Syllable, SYLLABLE_COUNT},
 };
-use ink_contract::{InkSample, Role, Stroke, VowelLayout};
+use ink_contract::{Role, Stroke, VowelLayout};
 
 mod common;
-use common::{first_of, sample_strokes, A_TO_D, A_TO_G};
-
-type Rect = (f64, f64, f64, f64);
-
-/// 역할이 차지하는 칸 영역(x0, y0, x1, y1, y 아래). `gen_ink_fixtures.py`의 배치 영역을 단순화했다.
-/// 초성 그룹은 세로와 가로·섞임으로만 나뉘므로 가로·섞임의 초성 영역은 같다.
-fn regions(s: Syllable, role: Role) -> Vec<Rect> {
-    let fin = s.has_final();
-    let vowel = s.layout().vowel;
-    match (role, vowel) {
-        (Role::L, VowelLayout::Vertical) => vec![(0.10, 0.15, 0.40, if fin { 0.45 } else { 0.75 })],
-        (Role::L, _) => vec![(0.15, 0.08, 0.55, 0.28)],
-        (Role::V, VowelLayout::Vertical) => vec![(0.60, 0.08, 0.85, if fin { 0.60 } else { 0.90 })],
-        (Role::V, VowelLayout::Horizontal) => vec![(0.10, 0.35, 0.90, 0.55)],
-        (Role::V, VowelLayout::Mixed) => {
-            vec![(0.10, 0.36, 0.55, 0.55), (0.65, 0.05, 0.85, if fin { 0.60 } else { 0.90 })]
-        }
-        (Role::T, _) => vec![(0.20, 0.68, 0.80, 0.92)],
-    }
-}
-
-/// Z자 샘플: 가운데를 가로지르므로 영역을 키우면 칸 안의 다른 자모와 반드시 만난다.
-fn z(template: &Stroke, (x0, y0, x1, y1): Rect) -> Vec<InkSample> {
-    [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
-        .iter()
-        .enumerate()
-        .map(|(i, &(x, y))| InkSample { x, y, t_ms: i as f64 * 16.0, ..template.samples[0] })
-        .collect()
-}
+use common::{first_of, regions, sample_strokes, z, Rect, A_TO_D, A_TO_G};
 
 /// `groups`의 표본마다 역할별 영역 획. `custom`이 영역을 주면 그 영역을 쓴다. `last` 표본은 맨 나중에 확정해
 /// 겹치는 슬롯의 최신 제공자가 되게 한다.

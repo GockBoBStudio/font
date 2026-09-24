@@ -99,13 +99,16 @@ pub fn decompose(codepoint: u32) -> Option<Decomposed> {
     })
 }
 
-/// 진행 표시·보완 요청에 쓰는 그룹 이름. 예: `A`, `E·보완`.
-fn group_label(id: char, supplementary: bool) -> String {
-    if supplementary {
-        format!("{id}·보완")
-    } else {
-        id.to_string()
+/// 진행 표시·보완 요청에 쓰는 그룹 이름. 예: `A`, `E·보완`, `X·실험`.
+fn group_label(id: char, kind: Option<&str>) -> String {
+    match kind {
+        Some(kind) => format!("{id}·{kind}"),
+        None => id.to_string(),
     }
+}
+
+fn supplementary_label(id: char, supplementary: bool) -> String {
+    group_label(id, supplementary.then_some("보완"))
 }
 
 /// 작성 표본 그룹 하나. 음절은 작성 순서의 코드 포인트다.
@@ -126,11 +129,22 @@ pub fn sample_groups() -> Vec<SampleGroupInfo> {
         .into_iter()
         .map(|g| SampleGroupInfo {
             id: g.id.to_string(),
-            label: group_label(g.id, g.supplementary),
+            label: supplementary_label(g.id, g.supplementary),
             syllables: g.syllables.iter().map(|s| s.codepoint()).collect(),
             supplementary: g.supplementary,
         })
         .collect()
+}
+
+/// 손글씨 실험용 추가 음절(`font_core::coverage::experiment_samples`). debug 빌드의 실험 프로젝트가 표준 목록 뒤에 쓴다.
+#[uniffi::export]
+pub fn experiment_group() -> SampleGroupInfo {
+    SampleGroupInfo {
+        id: "X".into(),
+        label: group_label('X', Some("실험")),
+        syllables: font_core::coverage::experiment_samples().iter().map(|s| s.codepoint()).collect(),
+        supplementary: false,
+    }
 }
 
 /// 시작 전에 알리는 작성량. 예: `모두 119자(기본 76 + 받침 보완 43)`.
@@ -244,7 +258,7 @@ impl From<font_core::glyphs::GenerationReport> for GenerationReport {
                 .into_iter()
                 .map(|q| SupplementRequest {
                     syllable: q.syllable.to_char().to_string(),
-                    group_label: group_label(q.group, q.supplementary),
+                    group_label: supplementary_label(q.group, q.supplementary),
                     slots: q.slots.iter().map(ToString::to_string).collect(),
                 })
                 .collect(),

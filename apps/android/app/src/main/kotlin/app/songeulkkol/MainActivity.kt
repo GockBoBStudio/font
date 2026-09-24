@@ -1,6 +1,7 @@
 package app.songeulkkol
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -41,6 +42,20 @@ class MainActivity : ComponentActivity() {
             text = "작성 화면 열기"
             setOnClickListener { startActivity(Intent(this@MainActivity, CaptureActivity::class.java)) }
         }
+        // 손글씨 실험 목록은 debug 빌드에만 둔다(JAMO_PIPELINE 「손글씨 실험 절차」).
+        val experiment = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            null
+        } else {
+            Button(this).apply {
+                text = "실험 목록 열기"
+                setOnClickListener {
+                    startActivity(
+                        Intent(this@MainActivity, CaptureActivity::class.java)
+                            .putExtra(SongeulkkolApp.EXTRA_EXPERIMENT, true),
+                    )
+                }
+            }
+        }
         val amount = TextView(this).apply { text = sampleSummary() }
         setContentView(
             LinearLayout(this).apply {
@@ -49,6 +64,7 @@ class MainActivity : ComponentActivity() {
                 addView(status)
                 addView(smoke)
                 addView(capture)
+                experiment?.let(::addView)
                 addView(amount)
                 addView(preview)
             },
