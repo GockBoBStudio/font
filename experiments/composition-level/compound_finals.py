@@ -13,6 +13,8 @@ mixed_and_batchim.py는 Noto 한 폰트의 ㄳ만 bbox로 봤다. 여기서는 �
 - 음성 대조: 두 홑받침을 줄이지 않고 겹치기, 앞뒤를 바꾼 합성.
 - 양성 기준선: 같은 중성·다른 초성의 실제 겹받침끼리의 점수. 폰트가 같은 겹받침을 원래 얼마나 달리 쓰는지.
 """
+import csv
+import io
 import os
 import struct
 from collections import Counter, defaultdict
@@ -88,16 +90,16 @@ def extractor(font, upm):
     return final, counts
 
 
-def final_contours(c, lv, upm):
-    """c에서 같은 초성·중성의 lv와 매칭되지 않는 contour. 분리 실패면 None."""
+def final_contours(c, lv, upm, changed_threshold=CHANGED_THRESHOLD):
+    """c에서 기준 음절의 나머지 자모 lv와 매칭되지 않는 contour. 분리 실패면 None. 종성(여기)과 초성(initial_groups) 뽑기가 함께 쓴다."""
     unmatched_c = [ci for ci, (_, _, d) in zip(c, match_contours(c, lv, upm)) if d > MATCH_THRESHOLD]
     changed = [ri for ri, (_, _, d) in zip(lv, match_contours(lv, c, upm)) if d > MATCH_THRESHOLD]
     if len(c) - len(unmatched_c) != len(lv) - len(changed):
         return None
-    # 받침에 따라 모양이 바뀐 초성·중성 조각은 양쪽에서 모두 매칭되지 않는다. 이와 느슨하게(CHANGED_THRESHOLD)
+    # 받침에 따라 모양이 바뀐 초성·중성 조각은 양쪽에서 모두 매칭되지 않는다. 이와 느슨하게(changed_threshold)
     # 닮은 조각은 종성에서 뺀다.
     rest = [ci for ci in unmatched_c
-            if not changed or match_contours([ci], changed, upm)[0][2] > CHANGED_THRESHOLD]
+            if not changed or match_contours([ci], changed, upm)[0][2] > changed_threshold]
     return rest or None
 
 
@@ -242,6 +244,13 @@ def fmt(x):
     return "  -  " if x is None else f"{x:.3f}"
 
 
+def csv_row(*fields):
+    """보고서의 CSV 한 행. 폰트 이름에 쉼표가 있어 따옴표 처리를 csv 모듈에 맡긴다."""
+    out = io.StringIO()
+    csv.writer(out, lineterminator="").writerow(fields)
+    return out.getvalue()
+
+
 def save_png(rows, box, path):
     """행마다 한 사례: 실제 겹받침 / 합성 / 겹치기. 128px 칸."""
     if not rows:
@@ -256,7 +265,8 @@ def save_png(rows, box, path):
 
 
 def main():
-    lines = ["폰트,겹받침,배치,음절,합성,겹치기,뒤바꿈,기준선(같은 겹받침·다른 초성) — F1, 이어서 IoU"]
+    columns = [k + suffix for suffix, _ in METRICS for k in KINDS]
+    lines = [csv_row("폰트", "겹받침", "배치", "음절", *columns), "(점수는 F1, 이름 뒤 IoU는 IoU. 기준선은 같은 겹받침·다른 초성)"]
     by_font, by_compound, everything = defaultdict(list), defaultdict(list), []
     status = defaultdict(Counter)
     for label, filename in FONTS:
@@ -273,15 +283,14 @@ def main():
                 state, res = run_case(cmap, final, box, compound, front, back, vowels)
                 status[label][state] += 1
                 if res is None:
-                    lines.append(f"{label},{compound},{layout},{state},,,,")
+                    lines.append(csv_row(label, compound, layout, state, *[""] * len(columns)))
                     continue
                 ok.append(res["first"])
                 scores = res["scores"]
                 by_font[label].append(scores)
                 by_compound[compound].append(scores)
                 everything.append(scores)
-                lines.append(f"{label},{compound},{layout},{res['chars']},"
-                             + ",".join(fmt(scores[k + suffix]) for suffix, _ in METRICS for k in KINDS))
+                lines.append(csv_row(label, compound, layout, res["chars"], *(fmt(scores[k]) for k in columns)))
         status[label].update(syllables)
         save_png(ok, box, os.path.join(OUT_DIR, f"compound_{os.path.splitext(filename)[0]}.png"))
 
