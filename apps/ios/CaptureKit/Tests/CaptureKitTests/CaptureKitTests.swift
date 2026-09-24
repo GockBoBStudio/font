@@ -150,9 +150,11 @@ final class SaveQueueIntegrationTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func queue(openStore: ((String) throws -> StoreHandle)? = nil) -> SaveQueue {
+    private func queue(retryInterval: TimeInterval = 1, openStore: ((String) throws -> StoreHandle)? = nil) -> SaveQueue {
         if let openStore {
-            return SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트", openStore: openStore)
+            return SaveQueue(
+                rootDir: root, projectId: "prototype", projectName: "테스트", retryInterval: retryInterval, openStore: openStore
+            )
         }
         return SaveQueue(rootDir: root, projectId: "prototype", projectName: "테스트")
     }
@@ -317,6 +319,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         var status = settledStatus(queue)
         XCTAssertNotNil(status?.lastError)
         XCTAssertEqual(status?.pending, 2, "첨부 재시도만 남는다")
+        XCTAssertEqual(status?.backlogged, false, "첨부 대기는 입력을 막지 않는다")
         XCTAssertEqual(status?.revision, 2, "첨부 실패가 이후 획 커밋을 막지 않는다")
         let sampleId = SampleSpec.prototype[0].sampleId
         let saved = try sample(queue, sampleId)
@@ -355,6 +358,45 @@ final class SaveQueueIntegrationTests: XCTestCase {
         XCTAssertNil(status?.lastError)
         XCTAssertEqual(status?.revision, 1)
         XCTAssertEqual(attempts, 2)
+    }
+
+    /// 한도를 넘겨도 획은 버리지 않고, 저장소가 돌아오면 `enqueue`·`flush` 없이 스스로 비워 막힘이 풀린다.
+    func testBacklogBlocksThenDrainsByItself() throws {
+        let failing = LockedFlag(true)
+        let queue = self.queue(retryInterval: 0.05, openStore: { path in
+            if failing.value { throw BridgeError.Store(detail: "full") }
+            return try StoreHandle.open(rootDir: path)
+        })
+        let session = CaptureSession()
+        let count = SaveQueue.maxPendingCommands + 1
+        for i in 0 ..< count - 1 { write(session, queue, [(120, 220 + CGFloat(i)), (250, 380)]) }
+        XCTAssertEqual(settledStatus(queue)?.backlogged, true)
+        write(session, queue, [(130, 230), (260, 390)])
+        var status = settledStatus(queue)
+        XCTAssertEqual(status?.pending, count, "한도를 넘긴 획도 받는다")
+        XCTAssertEqual(status?.revision, 0)
+
+        failing.value = false
+        let deadline = Date().addingTimeInterval(5)
+        repeat {
+            Thread.sleep(forTimeInterval: 0.05)
+            status = settledStatus(queue)
+        } while status?.pending != 0 && Date() < deadline
+        XCTAssertEqual(status?.backlogged, false)
+        XCTAssertNil(status?.lastError)
+        XCTAssertEqual(status?.revision, UInt64(count))
+        XCTAssertEqual(try active(queue).map(\.order), (0 ..< UInt32(count)).map { $0 })
+    }
+}
+
+/// 저장 큐 스레드와 테스트 스레드가 함께 읽고 쓰는 값.
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Bool
+    init(_ value: Bool) { stored = value }
+    var value: Bool {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
 

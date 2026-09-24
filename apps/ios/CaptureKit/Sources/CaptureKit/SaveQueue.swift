@@ -9,14 +9,22 @@ import PencilKit
 /// - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 대기열에 남기며,
 ///   다음 `enqueue`·`flush` 때 다시 시도한다.
 /// - 원본 첨부 실패는 명령 대기열을 막지 않는다. 별도 목록에 두고 매번 다시 시도한다.
+/// - 작업이 남아 있으면 `retryInterval` 뒤에 스스로 다시 시도한다. 입력이 막혀 `enqueue`가 없어도 대기열이 빈다.
+/// - 커밋되지 않은 명령이 `maxPendingCommands`개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
+///   작성 화면이 다음 입력을 막는다.
 /// - 읽기(`load*`)는 명령 대기열이 비어 있을 때만 성공한다. 커밋되지 않은 획이 빠진 결과를 돌려주지 않는다.
 /// - 저장소 열기에 실패하면 다음 시도 때 다시 연다.
 /// - `request_id`는 넣을 때 정하므로 재시도해도 한 번만 적용된다.
 public final class SaveQueue: @unchecked Sendable {
+    /// 평소 대기량은 0~1이다. 저장이 계속 실패할 때 잃을 수 있는 획을 두 음절 정도로 묶는다. Android와 같은 값.
+    public static let maxPendingCommands = 20
+
     public struct Status: Equatable {
         public var pending: Int
         public var revision: UInt64
         public var lastError: String?
+        /// 커밋되지 않은 명령이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다).
+        public var backlogged: Bool
     }
 
     private struct PendingCommand {
@@ -39,7 +47,9 @@ public final class SaveQueue: @unchecked Sendable {
     private let projectId: String
     private let projectName: String
     private let openStore: (String) throws -> StoreHandle
+    private let retryInterval: TimeInterval
     // 아래는 queue 안에서만 접근한다.
+    private var retryScheduled = false
     private var store: StoreHandle?
     private var revision: UInt64 = 0
     private var commands: [PendingCommand] = []
@@ -55,14 +65,15 @@ public final class SaveQueue: @unchecked Sendable {
     /// 메인 스레드 전용.
     private var lastStatus: Status?
 
-    /// `openStore`는 테스트에서 실패를 주입할 때만 바꾼다.
+    /// `openStore`·`retryInterval`은 테스트에서 실패를 주입하거나 재시도를 앞당길 때만 바꾼다.
     public init(
-        rootDir: URL, projectId: String, projectName: String,
+        rootDir: URL, projectId: String, projectName: String, retryInterval: TimeInterval = 1,
         openStore: @escaping (String) throws -> StoreHandle = { try StoreHandle.open(rootDir: $0) }
     ) {
         self.rootDir = rootDir
         self.projectId = projectId
         self.projectName = projectName
+        self.retryInterval = retryInterval
         self.openStore = openStore
         queue.async { [self] in drain() }
     }
@@ -143,7 +154,10 @@ public final class SaveQueue: @unchecked Sendable {
     }
 
     private func drain() {
-        defer { report() }
+        defer {
+            report()
+            scheduleRetry()
+        }
         guard let store = openStoreIfNeeded() else { return }
         commandError = nil
         while let pending = commands.first {
@@ -159,6 +173,17 @@ public final class SaveQueue: @unchecked Sendable {
             }
         }
         retryAttachments(store: store)
+    }
+
+    /// 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다.
+    private func scheduleRetry() {
+        guard !retryScheduled, !commands.isEmpty || !attachments.isEmpty else { return }
+        retryScheduled = true
+        queue.asyncAfter(deadline: .now() + retryInterval) { [weak self] in
+            guard let self else { return }
+            retryScheduled = false
+            drain()
+        }
     }
 
     /// 원본 첨부 실패는 공통 획 커밋을 되돌리지 않는다. 실패한 첨부만 남겨 다음에 다시 시도한다.
@@ -211,7 +236,8 @@ public final class SaveQueue: @unchecked Sendable {
 
     private func report() {
         let status = Status(
-            pending: commands.count + attachments.count, revision: revision, lastError: commandError ?? attachmentError
+            pending: commands.count + attachments.count, revision: revision, lastError: commandError ?? attachmentError,
+            backlogged: commands.count >= Self.maxPendingCommands
         )
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

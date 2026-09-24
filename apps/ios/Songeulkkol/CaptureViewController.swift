@@ -29,6 +29,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         title: "만들기", primaryAction: UIAction { [weak self] _ in self?.generate() }
     )
     private var isGenerating = false
+    /// 복원·다시 그리기·생성이 정한 입력 허용 여부. 저장 밀림과 합쳐 적용한다.
+    private var inputRequested = false
+    /// 커밋되지 않은 획이 한도를 넘었다. 대기열이 빌 때까지 다음 입력과 버튼을 막는다.
+    private var saveBacklogged = false
 
     /// 레이아웃 뒤 현재 표본을 다시 그려야 한다. 칸 크기가 정해지기 전에는 복원 좌표를 계산할 수 없다.
     private var needsRedraw = false
@@ -179,7 +183,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     func canvasViewDidEndUsingTool(_: PKCanvasView) {
         session.endStroke()
-        setRoleButtonsEnabled(true)
+        applyInputState()
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
@@ -314,12 +318,25 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func show(_ status: SaveQueue.Status) {
         var text = "저장 r\(status.revision)"
         if status.pending > 0 { text += " · 대기 \(status.pending)" }
+        if status.backlogged { text += " · 저장이 밀려 잠시 쓸 수 없어요" }
         if let error = status.lastError { text += " · \(error)" }
         saveStatus.text = text
-        saveStatus.textColor = status.lastError == nil ? .secondaryLabel : .systemRed
+        saveStatus.textColor = status.lastError == nil && !status.backlogged ? .secondaryLabel : .systemRed
+        if saveBacklogged != status.backlogged {
+            saveBacklogged = status.backlogged
+            applyInputState()
+        }
     }
 
     private func setInputEnabled(_ enabled: Bool) {
+        inputRequested = enabled
+        applyInputState()
+    }
+
+    /// 펜이 닿아 있는 동안에는 캔버스를 끄지 않는다(쓰던 획이 끊긴다). 펜을 떼면 다시 적용한다.
+    private func applyInputState() {
+        guard !session.isStrokeActive else { return }
+        let enabled = inputRequested && !saveBacklogged
         canvas.isUserInteractionEnabled = enabled
         setRoleButtonsEnabled(enabled)
     }

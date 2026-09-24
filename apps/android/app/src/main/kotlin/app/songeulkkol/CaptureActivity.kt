@@ -72,7 +72,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private var currentStroke: InProgressStrokeId? = null
     private var currentPointer = MotionEvent.INVALID_POINTER_ID
     private var currentStart = 0L
+    /** 복원·다시 그리기·생성이 정한 입력 허용 여부. 저장 밀림과 합쳐 [canInput]으로 판단한다. */
     private var inputEnabled = false
+    /** 커밋되지 않은 획이 한도를 넘었다. 대기열이 빌 때까지 다음 펜 다운과 버튼을 막는다. */
+    private var saveBacklogged = false
+    private val canInput get() = inputEnabled && !saveBacklogged
     private var isGenerating = false
     private var needsRedraw = false
     /** 마지막 복원 요청 번호. 결과가 오면 이 번호와 같을 때만 반영한다. */
@@ -236,7 +240,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         when (event.actionMasked) {
             // 손바닥이 먼저 닿아도 제스처를 놓지 않는다. 뒤이어 닿는 펜은 POINTER_DOWN으로 온다.
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (currentStroke == null && inputEnabled && accepts(event.getToolType(event.actionIndex))) {
+                if (currentStroke == null && canInput && accepts(event.getToolType(event.actionIndex))) {
                     begin(view, event, event.getPointerId(event.actionIndex))
                 }
             }
@@ -351,7 +355,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             redrawWhenSettled = false
             return requestRedraw()
         }
-        setRoleButtonsEnabled(inputEnabled)
+        setRoleButtonsEnabled(canInput)
     }
 
     // 동작
@@ -446,14 +450,20 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun show(status: SaveQueue.Status) {
         var text = "저장 r${status.revision}"
         if (status.pending > 0) text += " · 대기 ${status.pending}"
+        if (status.backlogged) text += " · 저장이 밀려 잠시 쓸 수 없어요"
         status.lastError?.let { text += " · $it" }
         saveStatus.text = text
-        saveStatus.setTextColor(if (status.lastError == null) Color.GRAY else Color.RED)
+        saveStatus.setTextColor(if (status.lastError == null && !status.backlogged) Color.GRAY else Color.RED)
+        if (saveBacklogged != status.backlogged) {
+            saveBacklogged = status.backlogged
+            setInputEnabled(inputEnabled)
+        }
     }
 
+    /** 쓰던 획은 막지 않는다. 펜 다운에서만 [canInput]을 보고, 버튼은 획이 끝나면 다시 맞춘다. */
     private fun setInputEnabled(enabled: Boolean) {
         inputEnabled = enabled
-        setRoleButtonsEnabled(enabled && !session.isStrokeActive)
+        setRoleButtonsEnabled(canInput && !session.isStrokeActive)
     }
 
     /** 펜이 닿아 있거나 복원 중이면 역할 버튼과 함께 만들기도 막는다(펜 접촉 중 생성 유예). */

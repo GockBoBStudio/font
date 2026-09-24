@@ -6,10 +6,12 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,8 +38,8 @@ class SaveQueueTest {
         root.deleteRecursively()
     }
 
-    private fun queue(openStore: ((String) -> StoreHandle)? = null) =
-        (if (openStore == null) SaveQueue(root, "prototype", "테스트", immediate) else SaveQueue(root, "prototype", "테스트", immediate, openStore))
+    private fun queue(openStore: ((String) -> StoreHandle)? = null, retryMillis: Long = 1_000) =
+        SaveQueue(root, "prototype", "테스트", immediate, openStore ?: { StoreHandle.open(it) }, retryMillis)
             .also { queues += it }
 
     private fun <T> await(start: ((Result<T>) -> Unit) -> Unit): T {
@@ -186,6 +188,7 @@ class SaveQueueTest {
             val status = settledStatus(queue)
             assertNotNull(status?.lastError)
             assertEquals("첨부 재시도만 남는다", 2, status?.pending)
+            assertFalse("첨부 대기는 입력을 막지 않는다", status!!.backlogged)
             assertEquals("첨부 실패가 이후 획 커밋을 막지 않는다", 2uL, status?.revision)
             val saved = sample(queue, "sample-AC00")
             assertEquals(2, saved.size)
@@ -272,5 +275,34 @@ class SaveQueueTest {
         assertNull(status?.lastError)
         assertEquals(1uL, status?.revision)
         assertEquals(2, attempts)
+    }
+
+    /** 한도를 넘겨도 획은 버리지 않고, 저장소가 돌아오면 `enqueue`·`flush` 없이 스스로 비워 막힘이 풀린다. */
+    @Test
+    fun backlogBlocksThenDrainsByItself() {
+        val failing = AtomicBoolean(true)
+        val queue = queue(openStore = { path ->
+            if (failing.get()) throw BridgeException.Store("full")
+            StoreHandle.open(path)
+        }, retryMillis = 50)
+        val session = CaptureSession()
+        val count = SaveQueue.MAX_PENDING_COMMANDS + 1
+        repeat(count - 1) { session.writeTo(queue, 120 to 220 + it, 250 to 380) }
+        assertTrue(settledStatus(queue)!!.backlogged)
+        session.writeTo(queue, 130 to 230, 260 to 390)
+        var status = settledStatus(queue)
+        assertEquals("한도를 넘긴 획도 받는다", count, status?.pending)
+        assertEquals(0uL, status?.revision)
+
+        failing.set(false)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        do {
+            Thread.sleep(50)
+            status = settledStatus(queue)
+        } while (status?.pending != 0 && System.nanoTime() < deadline)
+        assertFalse(status!!.backlogged)
+        assertNull(status.lastError)
+        assertEquals(count.toULong(), status.revision)
+        assertEquals((0 until count).map { it.toUInt() }, active(queue).map { it.order })
     }
 }

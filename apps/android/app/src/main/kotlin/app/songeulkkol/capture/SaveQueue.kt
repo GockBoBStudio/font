@@ -5,6 +5,8 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.CommandEnvelope
 import uniffi.mobile_bridge.AppliedCommand
@@ -23,6 +25,9 @@ import uniffi.mobile_bridge.schemaVersion
  * - 입력 콜백·메인 스레드는 `enqueue`로 넣기만 하고 완료를 기다리지 않는다.
  * - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 남겨 다음 `enqueue`·`flush` 때 다시 시도한다.
  * - 원본 첨부 실패는 명령 대기열을 막지 않는다. 별도 목록에 두고 매번 다시 시도한다.
+ * - 작업이 남아 있으면 `retryMillis` 뒤에 스스로 다시 시도한다. 입력이 막혀 `enqueue`가 없어도 대기열이 빈다.
+ * - 커밋되지 않은 명령이 [MAX_PENDING_COMMANDS]개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
+ *   작성 화면이 다음 입력을 막는다.
  * - 읽기·생성은 명령 대기열이 비어 있을 때만 성공한다. 커밋되지 않은 획이 빠진 결과를 돌려주지 않는다.
  * - 저장소 열기에 실패하면 다음 시도 때 다시 연다.
  * - `requestId`는 넣을 때 정하므로 재시도해도 한 번만 적용된다.
@@ -36,8 +41,11 @@ class SaveQueue(
     private val main: Executor,
     /** 테스트에서 실패를 주입할 때만 바꾼다. */
     private val openStore: (String) -> StoreHandle = { StoreHandle.open(it) },
+    /** 테스트에서 재시도를 앞당길 때만 바꾼다. */
+    private val retryMillis: Long = 1_000,
 ) {
-    data class Status(val pending: Int, val revision: ULong, val lastError: String?)
+    /** `backlogged`: 커밋되지 않은 명령이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다). */
+    data class Status(val pending: Int, val revision: ULong, val lastError: String?, val backlogged: Boolean)
 
     private class PendingCommand(
         val requestId: String,
@@ -49,12 +57,13 @@ class SaveQueue(
     /** 공통 획은 커밋됐지만 원본 첨부가 실패한 항목. 직렬화는 한 번만 한다. */
     private class PendingAttachment(val strokeId: String, val data: ByteArray)
 
-    private val queue = Executors.newSingleThreadExecutor { Thread(it, "songeulkkol-save") }
+    private val queue = Executors.newSingleThreadScheduledExecutor { Thread(it, "songeulkkol-save") }
 
     /** 생성은 저장 큐를 막지 않도록 따로 돈다. */
     private val generation = Executors.newSingleThreadExecutor { Thread(it, "songeulkkol-generation") }
 
     // 아래는 queue 안에서만 접근한다.
+    private var retry: ScheduledFuture<*>? = null
     private var store: StoreHandle? = null
     private var revision: ULong = 0u
     private val commands = ArrayDeque<PendingCommand>()
@@ -152,6 +161,8 @@ class SaveQueue(
     @VisibleForTesting
     fun close() {
         queue.submit {
+            retry?.cancel(false)
+            retry = null
             store?.close()
             store = null
         }.get()
@@ -183,7 +194,17 @@ class SaveQueue(
             retryAttachments(store)
         } finally {
             report()
+            scheduleRetry()
         }
+    }
+
+    /** 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다. */
+    private fun scheduleRetry() {
+        if (retry != null || (commands.isEmpty() && attachments.isEmpty())) return
+        retry = queue.schedule({
+            retry = null
+            drain()
+        }, retryMillis, TimeUnit.MILLISECONDS)
     }
 
     /** 원본 첨부 실패는 공통 획 커밋을 되돌리지 않는다. 실패한 첨부만 남겨 다음에 다시 시도한다. */
@@ -235,7 +256,10 @@ class SaveQueue(
     }
 
     private fun report() {
-        val status = Status(commands.size + attachments.size, revision, commandError ?: attachmentError)
+        val status = Status(
+            commands.size + attachments.size, revision, commandError ?: attachmentError,
+            backlogged = commands.size >= MAX_PENDING_COMMANDS,
+        )
         main.execute {
             lastStatus = status
             onStatus?.invoke(status)
@@ -247,6 +271,11 @@ class SaveQueue(
         is BridgeException.StaleRevision -> "리비전 불일치 (${e.expected} ≠ ${e.actual})"
         is BridgeException.Store -> "저장 실패: ${e.detail}"
         else -> "저장 실패: ${e.javaClass.simpleName}"
+    }
+
+    companion object {
+        /** 평소 대기량은 0~1이다. 저장이 계속 실패할 때 잃을 수 있는 획을 두 음절 정도로 묶는다. iOS와 같은 값. */
+        const val MAX_PENDING_COMMANDS = 20
     }
 }
 
