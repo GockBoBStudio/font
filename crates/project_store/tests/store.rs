@@ -1,5 +1,5 @@
 use ink_contract::{
-    fixtures::commands as fixture, fixtures::strokes as fixture_strokes, Command, CommandEnvelope, Role,
+    fixtures::commands as fixture, fixtures::strokes as fixture_strokes, Command, CommandEnvelope, Role, RoleAssignment,
 };
 use project_store::{ProjectStore, PublishOutcome, StoreError};
 
@@ -43,6 +43,67 @@ fn undo_and_rewrite_update_active_strokes() {
     let roles: Vec<Role> = store.active_strokes("fixture-project").unwrap().iter().map(|s| s.role).collect();
     // 각: L 1획, V 2획, T 1획 → T 실행 취소, V 재작성 → L만 남음
     assert_eq!(roles, vec![Role::L]);
+}
+
+#[test]
+fn assign_roles_updates_column_and_body_atomically() {
+    let (_dir, mut store) = open_with_project();
+    let mut revision = 0;
+    for env in fixture("layouts_6.json").into_iter().take(3) {
+        revision = store.apply(&env).unwrap().revision;
+    }
+    let before = store.active_strokes("fixture-project").unwrap();
+    let target = before[0].clone();
+    let envelope = |request: &str, revision: u64, command: Command| CommandEnvelope {
+        schema_version: ink_contract::SCHEMA_VERSION,
+        project_id: "fixture-project".into(),
+        revision,
+        request_id: request.into(),
+        command,
+    };
+    let assign = |assignments: &[(&str, Role)]| Command::AssignRoles {
+        sample_id: target.sample_id.clone(),
+        assignments: assignments.iter().map(|&(id, role)| RoleAssignment { stroke_id: id.into(), role }).collect(),
+    };
+
+    // 한 획이라도 없으면 아무것도 바꾸지 않는다.
+    let bad = assign(&[(&target.stroke_id, Role::T), ("missing", Role::V)]);
+    assert!(matches!(store.apply(&envelope("bad", revision, bad)), Err(StoreError::TargetNotFound(_))));
+    assert_eq!(store.active_strokes("fixture-project").unwrap(), before);
+
+    revision = store.apply(&envelope("ok", revision, assign(&[(&target.stroke_id, Role::T)]))).unwrap().revision;
+    let after = store.active_strokes("fixture-project").unwrap();
+    assert_eq!(after[0].role, Role::T);
+    assert_eq!(after[1..], before[1..]);
+    // 역할별 조회(재작성)도 바뀐 역할을 본다.
+    let rewrite = Command::RewriteRole { sample_id: target.sample_id.clone(), role: Role::T };
+    store.apply(&envelope("rewrite", revision, rewrite)).unwrap();
+    assert!(store.active_strokes("fixture-project").unwrap().iter().all(|s| s.stroke_id != target.stroke_id));
+}
+
+#[test]
+fn apply_all_commits_together_or_not_at_all() {
+    let (_dir, mut store) = open_with_project();
+    let mut cmds = fixture("layouts_6.json").into_iter();
+    let (a, b) = (cmds.next().unwrap(), cmds.next().unwrap());
+    let undo_missing = CommandEnvelope {
+        revision: 2,
+        request_id: "undo-missing".into(),
+        command: Command::UndoStroke { stroke_id: "missing".into() },
+        ..b.clone()
+    };
+
+    // 뒤 명령이 실패하면 앞 명령도 남지 않는다.
+    assert!(matches!(store.apply_all(&[a.clone(), b.clone(), undo_missing]), Err(StoreError::TargetNotFound(_))));
+    assert_eq!(store.revision("fixture-project").unwrap(), 0);
+    assert!(store.active_strokes("fixture-project").unwrap().is_empty());
+
+    // 리비전은 봉투마다 하나씩 오른다. 같은 묶음을 다시 보내면 모두 중복이다.
+    let applied = store.apply_all(&[a.clone(), b.clone()]).unwrap();
+    assert_eq!(applied.iter().map(|x| (x.revision, x.duplicate)).collect::<Vec<_>>(), [(1, false), (2, false)]);
+    let again = store.apply_all(&[a, b]).unwrap();
+    assert!(again.iter().all(|x| x.duplicate));
+    assert_eq!(store.revision("fixture-project").unwrap(), 2);
 }
 
 #[test]

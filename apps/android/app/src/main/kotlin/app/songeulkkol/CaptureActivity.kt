@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.ink.authoring.InProgressStrokeId
@@ -29,12 +30,16 @@ import app.songeulkkol.capture.RoleGuide
 import app.songeulkkol.capture.SaveQueue
 import app.songeulkkol.capture.SaveQueueException
 import app.songeulkkol.capture.StrokeConverter
+import uniffi.ink_contract.Command
 import uniffi.ink_contract.InputSource
 import uniffi.ink_contract.Role
 import uniffi.mobile_bridge.BridgeException
 
 /**
- * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·역할 전환·실행 취소를 이 화면이 소유한다(iOS `CaptureViewController`와 같은 흐름).
+ * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·실행 취소를 이 화면이 소유한다.
+ *
+ * 한 음절을 버튼 없이 이어 쓴다. 획을 확정할 때마다 세션이 역할을 다시 나누고, 화면은 획과 경계 막대를 역할 색으로 칠한다.
+ * 틀리면 경계 막대로 고친다(JAMO_PIPELINE 4절). iOS `CaptureViewController`는 아직 역할을 버튼으로 정한다.
  *
  * 입력 경로에서는 Ink 호출, 문맥 고정, 예비 점 기록만 한다. 확정 획의 변환·저장 큐 넣기는 Ink의 완료 콜백에서,
  * 저장·원본 직렬화는 `SaveQueue`의 저장 스레드에서 처리한다. 완료 콜백 전에 화면이 멈추면 예비 점으로 먼저 저장한다.
@@ -58,7 +63,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private lateinit var inkView: InProgressStrokesView
     private lateinit var prompt: TextView
     private lateinit var saveStatus: TextView
-    private val roleButtons = mutableListOf<Button>()
+    private lateinit var boundaryBar: BoundaryBarView
+    private val editButtons = mutableListOf<Button>()
     private lateinit var generateButton: Button
 
     private val toolWidthPx by lazy { TOOL_WIDTH_DP * resources.displayMetrics.density }
@@ -112,13 +118,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         fun row(vararg buttons: Button) = LinearLayout(this).apply {
             for (b in buttons) addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        roleButtons += listOf(
-            button("이전 자모") { previousRole() },
-            button("되돌리기") { undo() },
-            button("역할 다시 쓰기") { rewrite() },
-            button("다음 자모") { nextRole(force = false) },
-            button("다음 글자") { nextSample(force = false) },
-        )
+        boundaryBar = BoundaryBarView(this, roleColors).apply { onBoundaries = ::setBoundaries }
+        val undoButton = button("되돌리기") { undo() }
+        val rewriteButton = button("글자 다시 쓰기") { rewrite() }
+        val nextButton = button("다음 글자") { nextSample(force = false) }
+        editButtons += listOf(undoButton, rewriteButton, nextButton)
         generateButton = button("만들기") { generate() }
 
         setContentView(
@@ -135,8 +139,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     },
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
                 )
-                addView(row(roleButtons[0], roleButtons[1], roleButtons[2]))
-                addView(row(roleButtons[3], roleButtons[4], generateButton))
+                addView(boundaryBar)
+                addView(row(undoButton, rewriteButton))
+                addView(row(nextButton, generateButton))
             },
         )
         saveQueue.onStatus = ::show
@@ -269,7 +274,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun accepts(tool: Int) =
         tool == MotionEvent.TOOL_TYPE_STYLUS || (acceptsFinger && tool != MotionEvent.TOOL_TYPE_ERASER)
 
-    /** 펜 다운. 역할·표본·칸을 고정하고 Ink 획을 시작한다. */
+    /** 펜 다운. 표본·칸을 고정하고 Ink 획을 시작한다. 잉크 색은 임시 역할이며 확정하면 다시 칠한다. */
     private fun begin(view: View, event: MotionEvent, pointerId: Int) {
         // 입력 이벤트를 프레임 단위로 묶지 않고 바로 받는다(Ink 권장).
         view.requestUnbufferedDispatch(event)
@@ -281,7 +286,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         record(id, event, withHistory = false)
         currentStroke = id
         deferBack.isEnabled = true
-        setRoleButtonsEnabled(false)
+        setEditingEnabled(false)
     }
 
     /**
@@ -315,14 +320,17 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun commitLifted() {
         var count = 0
         pending.commitLifted { context, points ->
-            val command = session.commit(context) { strokeId, order ->
+            val committed = session.commit(context) { strokeId, order ->
                 StrokeConverter.convert(points, context, strokeId, order, InputSource.ANDROID_MOTION_EVENT)
             }
-            saveQueue.enqueue(command)
+            saveQueue.enqueue(committed.commands)
             count++
-            command.stroke.strokeId
+            committed.commit.stroke.strokeId
         }
-        if (count > 0) Log.i(LOG_TAG, "Ink 확정 전 예비 저장: ${count}획")
+        if (count > 0) {
+            Log.i(LOG_TAG, "Ink 확정 전 예비 저장: ${count}획")
+            showRoles()
+        }
     }
 
     /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
@@ -333,16 +341,17 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 is PendingStrokes.Finished.DrawOnly -> canvasView.add(finished.strokeId, stroke)
                 is PendingStrokes.Finished.Commit -> {
                     val context = finished.context
-                    val command = session.commit(context) { strokeId, order ->
+                    val committed = session.commit(context) { strokeId, order ->
                         StrokeConverter.convert(InkStrokes.points(stroke.inputs), context, strokeId, order)
                     }
-                    canvasView.add(command.stroke.strokeId, stroke)
+                    canvasView.add(committed.commit.stroke.strokeId, stroke)
                     val inputs = stroke.inputs
-                    saveQueue.enqueue(command) { InkStrokes.nativeOriginal(inputs) }
+                    saveQueue.enqueue(committed.commands) { InkStrokes.nativeOriginal(inputs) }
                 }
             }
         }
         inkView.removeFinishedStrokes(strokes.keys)
+        showRoles()
         endStrokeIfIdle()
     }
 
@@ -356,49 +365,67 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             redrawWhenSettled = false
             return requestRedraw()
         }
-        setRoleButtonsEnabled(canInput)
+        setEditingEnabled(canInput)
     }
 
     // 동작
 
+    /** 세션은 쓰는 중 편집을 거부한다. 편집 버튼·막대는 펜 다운 때 막히므로 그 사이에 들어온 입력만 버린다. */
+    private inline fun <T> unlessWriting(edit: () -> T): T? =
+        try {
+            edit()
+        } catch (_: CaptureSessionException.StrokeInProgress) {
+            null
+        }
+
+    /** 마지막 획을 되돌린다. 남은 획의 역할이 다시 나뉘면 재배정도 함께 저장한다. */
     private fun undo() {
-        val command = runCatching { session.undoLast() }.getOrNull() ?: return
-        canvasView.remove(listOf(command.strokeId))
-        saveQueue.enqueue(command)
+        val commands = unlessWriting { session.undoLast() } ?: return
+        canvasView.remove(commands.filterIsInstance<Command.UndoStroke>().map { it.strokeId })
+        saveQueue.enqueue(commands)
+        showRoles()
     }
 
     private fun rewrite() {
-        val (command, removed) = runCatching { session.rewriteRole() }.getOrNull() ?: return
+        val (commands, removed) = unlessWriting { session.rewriteSample() } ?: return
         canvasView.remove(removed)
-        saveQueue.enqueue(command)
+        saveQueue.enqueue(commands)
+        showRoles()
     }
 
-    private fun nextRole(force: Boolean) {
-        try {
-            session.nextRole(force)
-            refresh()
-        } catch (e: CaptureSessionException.RoleEmpty) {
-            confirm("${roleNames[e.role]}을 쓰지 않았습니다. 넘어갈까요?") { nextRole(force = true) }
-        } catch (_: CaptureSessionException) {
-        }
+    private fun setBoundaries(first: Int, second: Int) {
+        unlessWriting { session.setBoundaries(first, second) }?.let(saveQueue::enqueue)
+        showRoles()
     }
 
-    private fun previousRole() {
-        runCatching { session.previousRole() }
-        refresh()
-    }
-
+    /**
+     * 음절을 마치며 모든 역할에 획이 있게 다시 나눈다. 역할이 바뀌었거나 경계가 애매하면 색·막대를 보여 주고 머문다.
+     * 한 번 더 누르면 넘어간다.
+     */
     private fun nextSample(force: Boolean) {
         try {
+            if (!force) {
+                session.completeSample()?.let { review ->
+                    review.reassign?.let(saveQueue::enqueue)
+                    showRoles()
+                    val message = if (review.reassign != null) {
+                        "역할을 다시 나눴어요. 색을 확인하고 다음 글자를 눌러 주세요."
+                    } else {
+                        "경계가 애매해요. 막대로 확인하고 다음 글자를 눌러 주세요."
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                    return
+                }
+            }
             session.nextSample(force)
             redrawGeneration++
             refresh()
             requestRedraw()
         } catch (e: CaptureSessionException.RoleEmpty) {
-            confirm("${roleNames[e.role]}이 비어 있습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
+            confirm("${roleNames[e.role]}으로 나눈 획이 없습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
         } catch (_: CaptureSessionException.NoMoreSamples) {
             prompt.text = "표본을 모두 작성했습니다"
-        } catch (_: CaptureSessionException) {
+        } catch (_: CaptureSessionException.StrokeInProgress) {
         }
     }
 
@@ -412,7 +439,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val generation = ++redrawGeneration
         canvasView.clear()
         // 아직 쓴 획이 없는 표본은 저장소를 읽을 필요가 없다.
-        if (sample.roles.all { session.strokeIds(it).isEmpty() }) return setInputEnabled(true)
+        if (session.currentStrokeIds.isEmpty()) return setInputEnabled(true)
         setInputEnabled(false)
         val cell = canvasView.cellRect
         val brushes = brushes
@@ -423,6 +450,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             result
                 .onSuccess { restored ->
                     for (r in restored) canvasView.add(r.strokeId, r.stroke, r.transform)
+                    showRoles()
                     setInputEnabled(true)
                 }
                 .onFailure {
@@ -442,12 +470,21 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     private fun refresh() {
         val sample = session.currentSample
-        val role = session.currentRole
         val step = "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
-        prompt.text = "$step  ${sample.character} — ${roleNames[role]} ${sample.jamo[role].orEmpty()}"
-        prompt.setTextColor(roleColors.getValue(role))
+        prompt.text = "$step  ${sample.character}"
         canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
-        canvasView.guide = RoleGuide.regions(role, sample)
+        showRoles()
+        if (!session.rolesInOrder) {
+            Toast.makeText(this, "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 확정 획과 경계 막대를 세션의 현재 역할로 칠한다. */
+    private fun showRoles() {
+        val roles = session.currentRoles
+        val colors = session.currentStrokeIds.zip(roles) { id, role -> id to roleColors.getValue(role) }.toMap()
+        canvasView.recolor(colors::get)
+        boundaryBar.show(roles, session.currentSample.layout.hasFinal, session.needsCheck)
     }
 
     private fun show(status: SaveQueue.Status) {
@@ -466,12 +503,13 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 쓰던 획은 막지 않는다. 펜 다운에서만 [canInput]을 보고, 버튼은 획이 끝나면 다시 맞춘다. */
     private fun setInputEnabled(enabled: Boolean) {
         inputEnabled = enabled
-        setRoleButtonsEnabled(canInput && !session.isStrokeActive)
+        setEditingEnabled(canInput && !session.isStrokeActive)
     }
 
-    /** 펜이 닿아 있거나 복원 중이면 역할 버튼과 함께 만들기도 막는다(펜 접촉 중 생성 유예). */
-    private fun setRoleButtonsEnabled(enabled: Boolean) {
-        roleButtons.forEach { it.isEnabled = enabled }
+    /** 펜이 닿아 있거나 복원 중이면 편집 버튼·경계 막대와 함께 만들기도 막는다(펜 접촉 중 생성 유예). */
+    private fun setEditingEnabled(enabled: Boolean) {
+        editButtons.forEach { it.isEnabled = enabled }
+        boundaryBar.isEnabled = enabled
         generateButton.isEnabled = enabled && !isGenerating
     }
 

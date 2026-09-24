@@ -32,6 +32,7 @@ out/
 
 # 에디터 / IDE
 .idea/
+.serena/
 *.iml
 .vscode/
 *.swp

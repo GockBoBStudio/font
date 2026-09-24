@@ -21,6 +21,9 @@ pub enum BridgeError {
     /// 명령의 리비전이 저장소와 다르다. 호출자는 현재 리비전으로 다시 봉투를 만든다.
     #[error("stale revision: expected {expected}, actual {actual}")]
     StaleRevision { expected: u64, actual: u64 },
+    /// 명령이 가리키는 획이 없거나 이미 되돌렸다. 다시 시도해도 같은 결과다.
+    #[error("target not found: {id}")]
+    TargetNotFound { id: String },
     #[error("store: {detail}")]
     Store { detail: String },
     #[error("font: {detail}")]
@@ -37,6 +40,7 @@ impl From<project_store::StoreError> for BridgeError {
     fn from(e: project_store::StoreError) -> Self {
         match e {
             project_store::StoreError::StaleRevision { expected, actual } => Self::StaleRevision { expected, actual },
+            project_store::StoreError::TargetNotFound(id) => Self::TargetNotFound { id },
             e => Self::Store { detail: e.to_string() },
         }
     }
@@ -109,11 +113,48 @@ pub struct GuideBox {
 }
 
 /// 작성 화면에서 `role`의 안내 구역(`font_core::guide`). 섞임 배치 중성은 사각형 2개, 받침 없는 음절의 종성은 빈 목록이다.
-/// 표에 없는 음절은 `None`이며, 호스트는 흐린 안내 글자를 그리지 않고 배치 템플릿으로 대신한다.
+/// 표에 없는 음절은 `None`이며, 안내 글꼴에도 없으므로 호스트는 흐린 안내 글자를 그리지 않는다.
 #[uniffi::export]
 pub fn guide_regions(codepoint: u32, role: Role) -> Option<Vec<GuideBox>> {
     let r = font_core::guide::role_regions(char::from_u32(codepoint)?)?;
     Some(r.get(role).iter().map(|b| GuideBox { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }).collect())
+}
+
+/// 획 하나의 역할별 비용(`font_core::segment::role_costs`). 받침 없는 음절의 `t`는 무한대다.
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct RoleCosts {
+    pub l: f64,
+    pub v: f64,
+    pub t: f64,
+}
+
+/// 획 순서대로의 역할과 2위 후보와의 비용 차이(`font_core::segment::Segmentation`).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct StrokeSegmentation {
+    pub roles: Vec<Role>,
+    pub margin: f64,
+}
+
+/// 한 번에 쓴 획의 역할 비용. 획을 확정할 때 한 번 계산해 둔다. 구역 표에 없는 음절이거나 점이 없으면 `None`.
+#[uniffi::export]
+pub fn role_costs(stroke: Stroke) -> Option<RoleCosts> {
+    let [l, v, t] = font_core::segment::role_costs(&stroke)?;
+    Some(RoleCosts { l, v, t })
+}
+
+/// 획 순서대로의 비용과 음절의 표준 획수로 초·중·종성 경계를 고른다(`font_core::segment::segment`).
+/// 음절이 아니거나 조건에 맞는 경계가 없으면 `None`.
+#[uniffi::export]
+pub fn segment_strokes(
+    costs: Vec<RoleCosts>,
+    syllable: u32,
+    pinned: Vec<Role>,
+    complete: bool,
+) -> Option<StrokeSegmentation> {
+    let costs: Vec<[f64; 3]> = costs.iter().map(|c| [c.l, c.v, c.t]).collect();
+    let expected = font_core::segment::expected_strokes(syllable)?;
+    let s = font_core::segment::segment(&costs, expected, &pinned, complete)?;
+    Some(StrokeSegmentation { roles: s.roles, margin: s.margin })
 }
 
 /// 진행 표시·보완 요청에 쓰는 그룹 이름. 예: `A`, `E·보완`, `X·실험`.
@@ -328,6 +369,12 @@ impl StoreHandle {
     pub fn apply(&self, envelope: CommandEnvelope) -> Result<AppliedCommand, BridgeError> {
         let a = self.lock().apply(&envelope)?;
         Ok(AppliedCommand { revision: a.revision, duplicate: a.duplicate })
+    }
+
+    /// 한 동작이 만든 명령들을 한 트랜잭션으로 적용한다(`ProjectStore::apply_all`). 하나라도 실패하면 아무것도 바뀌지 않는다.
+    pub fn apply_all(&self, envelopes: Vec<CommandEnvelope>) -> Result<Vec<AppliedCommand>, BridgeError> {
+        let applied = self.lock().apply_all(&envelopes)?;
+        Ok(applied.into_iter().map(|a| AppliedCommand { revision: a.revision, duplicate: a.duplicate }).collect())
     }
 
     /// 확정된 획에 플랫폼 고유 원본(PKDrawing 등 직렬화)을 붙인다. `apply` 성공 뒤에 호출한다.

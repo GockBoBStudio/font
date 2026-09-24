@@ -23,10 +23,13 @@ import uniffi.mobile_bridge.schemaVersion
  * - 저장소(`StoreHandle`)는 저장 스레드 안에서만 쓴다. 예외는 폰트 생성뿐이며, 별도 생성 스레드에서 `generate`만 부른다
  *   (`StoreHandle`은 스냅샷 읽기·게시 때만 내부 잠금을 잡으므로 그동안 저장이 막히지 않는다).
  * - 입력 콜백·메인 스레드는 `enqueue`로 넣기만 하고 완료를 기다리지 않는다.
- * - 명령은 넣은 순서대로 처리한다. 실패한 명령과 그 뒤 명령은 버리지 않고 남겨 다음 `enqueue`·`flush` 때 다시 시도한다.
+ * - 명령은 넣은 순서대로 처리한다. 한 번에 넣은 명령 묶음(한 동작)은 한 트랜잭션으로 함께 커밋되거나 함께 남는다.
+ *   실패한 묶음과 그 뒤 묶음은 버리지 않고 남겨 다음 `enqueue`·`flush` 때 다시 시도한다.
+ *   예외: 역할 재배정의 대상 획이 없으면(`TargetNotFound`) 다시 시도해도 같으므로 재배정만 버리고 오류를 알린다.
+ *   재배정 하나 때문에 새 획이 저장되지 않고 대기열이 막히지 않게 한다.
  * - 원본 첨부 실패는 명령 대기열을 막지 않는다. 별도 목록에 두고 매번 다시 시도한다.
  * - 작업이 남아 있으면 `retryMillis` 뒤에 스스로 다시 시도한다. 입력이 막혀 `enqueue`가 없어도 대기열이 빈다.
- * - 커밋되지 않은 명령이 [MAX_PENDING_COMMANDS]개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
+ * - 커밋되지 않은 묶음이 [MAX_PENDING_COMMANDS]개 이상이면 `Status.backlogged`다. `enqueue`는 거부하지 않으며,
  *   작성 화면이 다음 입력을 막는다.
  * - 읽기·생성은 명령 대기열이 비어 있을 때만 성공한다. 커밋되지 않은 획이 빠진 결과를 돌려주지 않는다.
  * - 저장소 열기에 실패하면 다음 시도 때 다시 연다.
@@ -44,15 +47,22 @@ class SaveQueue(
     /** 테스트에서 재시도를 앞당길 때만 바꾼다. */
     private val retryMillis: Long = 1_000,
 ) {
-    /** `backlogged`: 커밋되지 않은 명령이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다). */
+    /** `pending`: 커밋되지 않은 묶음과 원본 첨부 대기 수. `backlogged`: 커밋되지 않은 묶음이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다). */
     data class Status(val pending: Int, val revision: ULong, val lastError: String?, val backlogged: Boolean)
 
-    private class PendingCommand(
-        val requestId: String,
-        val command: Command,
-        /** 원본 직렬화는 입력 경로가 아니라 저장 스레드에서 한다. */
+    /** 한 사용자 동작이 만든 명령들. 저장소에 한 트랜잭션으로 적용한다. */
+    private class PendingBatch(
+        val commands: List<Command>,
+        /** 묶음 안 `CommitStroke` 획의 원본. 직렬화는 입력 경로가 아니라 저장 스레드에서 한다. */
         val nativeOriginal: (() -> ByteArray)?,
-    )
+        val requestIds: List<String> = commands.map { UUID.randomUUID().toString() },
+    ) {
+        /** 역할 재배정을 뺀 묶음. 남은 명령의 요청 ID는 그대로라 이미 적용됐는지 저장소가 알아본다. */
+        fun withoutReassign(): PendingBatch {
+            val keep = commands.indices.filter { commands[it] !is Command.AssignRoles }
+            return PendingBatch(keep.map(commands::get), nativeOriginal, keep.map(requestIds::get))
+        }
+    }
 
     /** 공통 획은 커밋됐지만 원본 첨부가 실패한 항목. 직렬화는 한 번만 한다. */
     private class PendingAttachment(val strokeId: String, val data: ByteArray)
@@ -66,7 +76,7 @@ class SaveQueue(
     private var retry: ScheduledFuture<*>? = null
     private var store: StoreHandle? = null
     private var revision: ULong = 0u
-    private val commands = ArrayDeque<PendingCommand>()
+    private val batches = ArrayDeque<PendingBatch>()
     private var attachments = listOf<PendingAttachment>()
     private var commandError: String? = null
     private var attachmentError: String? = null
@@ -85,10 +95,14 @@ class SaveQueue(
         queue.execute { drain() }
     }
 
-    fun enqueue(command: Command, nativeOriginal: (() -> ByteArray)? = null) {
-        val pending = PendingCommand(UUID.randomUUID().toString(), command, nativeOriginal)
+    fun enqueue(command: Command, nativeOriginal: (() -> ByteArray)? = null) = enqueue(listOf(command), nativeOriginal)
+
+    /** 한 동작의 명령들을 함께 저장한다. 중간에 멈춰도 일부만 저장되지 않는다. */
+    fun enqueue(commands: List<Command>, nativeOriginal: (() -> ByteArray)? = null) {
+        if (commands.isEmpty()) return
+        val pending = PendingBatch(commands, nativeOriginal)
         queue.execute {
-            commands.addLast(pending)
+            batches.addLast(pending)
             drain()
         }
     }
@@ -97,7 +111,7 @@ class SaveQueue(
     fun flush(completion: ((Int) -> Unit)? = null) {
         queue.execute {
             drain()
-            val pending = commands.size + attachments.size
+            val pending = batches.size + attachments.size
             completion?.let { main.execute { it(pending) } }
         }
     }
@@ -147,7 +161,7 @@ class SaveQueue(
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {
         val store = store ?: throw SaveQueueException.StoreUnavailable()
-        if (commands.isNotEmpty()) throw SaveQueueException.PendingCommands(commands.size)
+        if (batches.isNotEmpty()) throw SaveQueueException.PendingCommands(batches.size)
         return store
     }
 
@@ -174,18 +188,26 @@ class SaveQueue(
         try {
             val store = openStoreIfNeeded() ?: return
             commandError = null
-            while (commands.isNotEmpty()) {
-                val pending = commands.first()
+            while (batches.isNotEmpty()) {
+                val pending = batches.first()
                 try {
-                    val applied = apply(pending.requestId, pending.command, store)
-                    commands.removeFirst()
-                    val command = pending.command
-                    if (command is Command.CommitStroke && pending.nativeOriginal != null && !applied.duplicate) {
+                    val applied = apply(pending, store)
+                    batches.removeFirst()
+                    // 묶음은 함께 적용되므로 중복 여부도 모두 같다.
+                    val commit = pending.commands.filterIsInstance<Command.CommitStroke>().firstOrNull()
+                    if (commit != null && pending.nativeOriginal != null && !applied.first().duplicate) {
                         // 원본 직렬화가 실패해도 공통 획은 이미 커밋됐다. 원본만 없는 것으로 둔다.
                         runCatching(pending.nativeOriginal).onSuccess {
-                            attachments = attachments + PendingAttachment(command.stroke.strokeId, it)
+                            attachments = attachments + PendingAttachment(commit.stroke.strokeId, it)
                         }
                     }
+                } catch (e: BridgeException.TargetNotFound) {
+                    commandError = describe(e)
+                    // 다시 시도해도 같은 결과다. 역할 재배정 때문이면 재배정만 버리고 나머지(새 획 저장)는 살린다.
+                    val reduced = pending.withoutReassign()
+                    if (reduced.commands.size == pending.commands.size) break
+                    batches.removeFirst()
+                    if (reduced.commands.isNotEmpty()) batches.addFirst(reduced)
                 } catch (e: Exception) {
                     commandError = describe(e)
                     break
@@ -200,7 +222,7 @@ class SaveQueue(
 
     /** 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다. */
     private fun scheduleRetry() {
-        if (retry != null || (commands.isEmpty() && attachments.isEmpty())) return
+        if (retry != null || (batches.isEmpty() && attachments.isEmpty())) return
         retry = queue.schedule({
             retry = null
             drain()
@@ -221,16 +243,19 @@ class SaveQueue(
         }
     }
 
-    private fun apply(requestId: String, command: Command, store: StoreHandle): AppliedCommand {
-        fun envelope(revision: ULong) = CommandEnvelope(schemaVersion(), projectId, revision, requestId, command)
+    /** 묶음의 봉투는 리비전을 하나씩 늘려 만든다(저장소가 명령마다 리비전을 올린다). */
+    private fun apply(batch: PendingBatch, store: StoreHandle): List<AppliedCommand> {
+        fun envelopes(revision: ULong) = batch.commands.mapIndexed { i, command ->
+            CommandEnvelope(schemaVersion(), projectId, revision + i.toULong(), batch.requestIds[i], command)
+        }
         val applied = try {
-            store.apply(envelope(revision))
+            store.applyAll(envelopes(revision))
         } catch (e: BridgeException.StaleRevision) {
             // 저장 주체는 이 큐 하나뿐이므로 보통 일어나지 않는다. 현재 리비전으로 한 번만 다시 시도한다.
             revision = store.revision(projectId)
-            store.apply(envelope(revision))
+            store.applyAll(envelopes(revision))
         }
-        revision = applied.revision
+        revision = applied.last().revision
         return applied
     }
 
@@ -257,8 +282,8 @@ class SaveQueue(
 
     private fun report() {
         val status = Status(
-            commands.size + attachments.size, revision, commandError ?: attachmentError,
-            backlogged = commands.size >= MAX_PENDING_COMMANDS,
+            batches.size + attachments.size, revision, commandError ?: attachmentError,
+            backlogged = batches.size >= MAX_PENDING_COMMANDS,
         )
         main.execute {
             lastStatus = status
@@ -269,12 +294,17 @@ class SaveQueue(
     /** 오류 메시지에 획·파일 내용을 넣지 않는다. */
     private fun describe(e: Exception): String = when (e) {
         is BridgeException.StaleRevision -> "리비전 불일치 (${e.expected} ≠ ${e.actual})"
+        is BridgeException.TargetNotFound -> "저장 실패: 대상 획 없음"
         is BridgeException.Store -> "저장 실패: ${e.detail}"
         else -> "저장 실패: ${e.javaClass.simpleName}"
     }
 
     companion object {
-        /** 평소 대기량은 0~1이다. 저장이 계속 실패할 때 잃을 수 있는 획을 두 음절 정도로 묶는다. iOS와 같은 값. */
+        /**
+         * 평소 대기량은 0~1이다. 저장이 계속 실패할 때 잃을 수 있는 획을 두 음절 정도로 묶는다.
+         * 묶음 수로 센다. 획 하나의 저장과 역할 재배정은 한 묶음이라 대략 획 수다. iOS는 같은 값을 명령 수로 센다
+         * (단계 입력이라 재배정이 없어 명령 수가 곧 획 수다).
+         */
         const val MAX_PENDING_COMMANDS = 20
     }
 }

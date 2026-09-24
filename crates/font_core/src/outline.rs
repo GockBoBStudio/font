@@ -4,7 +4,7 @@
 //! 중심선을 폰트 단위에서 단순화한 뒤 지름 `nominal_width`, 둥근 끝·이음으로 외곽을 만들고 TrueType 2차 곡선으로 바꾼다.
 //! 필압은 저장만 하고 쓰지 않는다. 획 윤곽끼리, 획 안의 꺾임에서 겹치는 부분은 합치지 않고 nonzero 채우기에 맡긴다.
 
-use ink_contract::{CoordSpace, Stroke};
+use ink_contract::Stroke;
 use kurbo::{Affine, BezPath, Cap, Circle, Join, Line, ParamCurveNearest, PathEl, Point, Shape, StrokeOpts};
 
 /// 중심선 단순화 허용 오차(폰트 단위). em의 0.1%.
@@ -61,18 +61,7 @@ impl EmBox {
 
 /// 획 하나를 폰트 단위 윤곽으로 변환한다.
 pub fn stroke_outline(stroke: &Stroke, em: EmBox) -> Outline {
-    let to_cell = |x, y| match stroke.coord_space {
-        CoordSpace::Canvas => stroke.canvas_to_cell.apply(x, y),
-        CoordSpace::Cell => (x, y),
-    };
-    let pts: Vec<Point> = stroke
-        .samples
-        .iter()
-        .map(|s| {
-            let (cx, cy) = to_cell(s.x, s.y);
-            em.cell_to_font(cx, cy).into()
-        })
-        .collect();
+    let pts: Vec<Point> = stroke.cell_points().map(|(cx, cy)| em.cell_to_font(cx, cy).into()).collect();
     let width = stroke.tool.nominal_width * em.units_per_em as f64;
     let centerline = simplify(&pts, SIMPLIFY_TOLERANCE);
     let expanded = match centerline.as_slice() {

@@ -13,7 +13,7 @@ use std::{
 };
 
 use ink_contract::{Command, CommandEnvelope, Role, Stroke, SCHEMA_VERSION};
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 const DB_FILE: &str = "store.sqlite3";
 const FILES_DIR: &str = "files";
@@ -181,73 +181,102 @@ impl ProjectStore {
 
     /// 명령 하나를 트랜잭션으로 적용한다. `Ok`가 반환되면 디스크에 커밋된 상태다.
     pub fn apply(&mut self, env: &CommandEnvelope) -> Result<Applied> {
-        if env.schema_version != SCHEMA_VERSION {
-            return Err(StoreError::UnsupportedContract(env.schema_version));
-        }
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let current = tx
-            .query_row("SELECT revision FROM projects WHERE id = ?1", [&env.project_id], |r| r.get::<_, i64>(0))
-            .optional()?
-            .ok_or_else(|| StoreError::ProjectNotFound(env.project_id.clone()))? as u64;
-
-        let seen: Option<i64> = tx
-            .query_row(
-                "SELECT revision FROM commands WHERE project_id = ?1 AND request_id = ?2",
-                params![env.project_id, env.request_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(rev) = seen {
-            return Ok(Applied { revision: rev as u64, duplicate: true });
-        }
-        if env.revision != current {
-            return Err(StoreError::StaleRevision { expected: env.revision, actual: current });
-        }
-
-        match &env.command {
-            Command::CommitStroke { stroke } => {
-                if stroke.schema_version != SCHEMA_VERSION {
-                    return Err(StoreError::UnsupportedContract(stroke.schema_version));
-                }
-                tx.execute(
-                    "INSERT INTO strokes (project_id, stroke_id, sample_id, role, body, active)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 1)",
-                    params![
-                        env.project_id,
-                        stroke.stroke_id,
-                        stroke.sample_id,
-                        role_key(stroke.role),
-                        serde_json::to_string(stroke)?
-                    ],
-                )?;
-            }
-            Command::UndoStroke { stroke_id } => {
-                let n = tx.execute(
-                    "UPDATE strokes SET active = 0 WHERE project_id = ?1 AND stroke_id = ?2 AND active = 1",
-                    params![env.project_id, stroke_id],
-                )?;
-                if n == 0 {
-                    return Err(StoreError::TargetNotFound(stroke_id.clone()));
-                }
-            }
-            Command::RewriteRole { sample_id, role } => {
-                tx.execute(
-                    "UPDATE strokes SET active = 0 WHERE project_id = ?1 AND sample_id = ?2 AND role = ?3",
-                    params![env.project_id, sample_id, role_key(*role)],
-                )?;
-            }
-        }
-
-        let next = current + 1;
-        tx.execute(
-            "INSERT INTO commands (project_id, revision, request_id, body) VALUES (?1, ?2, ?3, ?4)",
-            params![env.project_id, next as i64, env.request_id, serde_json::to_string(&env.command)?],
-        )?;
-        tx.execute("UPDATE projects SET revision = ?2 WHERE id = ?1", params![env.project_id, next as i64])?;
-        tx.commit()?;
-        Ok(Applied { revision: next, duplicate: false })
+        let mut applied = self.apply_all(std::slice::from_ref(env))?;
+        Ok(applied.remove(0))
     }
 
+    /// 명령 여러 개를 순서대로 한 트랜잭션에 적용한다. 하나라도 실패하면 아무것도 바뀌지 않는다.
+    /// 한 사용자 동작이 만든 명령들(새 획과 앞 획 역할 재배정 등)이 중간 상태로 남지 않게 한다.
+    /// 봉투마다 리비전이 하나씩 오르므로 `revision`은 앞 봉투보다 1 커야 한다.
+    pub fn apply_all(&mut self, envs: &[CommandEnvelope]) -> Result<Vec<Applied>> {
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let applied = envs.iter().map(|env| apply_in(&tx, env)).collect::<Result<Vec<_>>>()?;
+        tx.commit()?;
+        Ok(applied)
+    }
+}
+
+/// 트랜잭션 안에서 명령 하나를 적용한다. 이미 적용한 `request_id`면 바꾸지 않고 그때 리비전을 돌려준다.
+fn apply_in(tx: &Transaction, env: &CommandEnvelope) -> Result<Applied> {
+    if env.schema_version != SCHEMA_VERSION {
+        return Err(StoreError::UnsupportedContract(env.schema_version));
+    }
+    let current = tx
+        .query_row("SELECT revision FROM projects WHERE id = ?1", [&env.project_id], |r| r.get::<_, i64>(0))
+        .optional()?
+        .ok_or_else(|| StoreError::ProjectNotFound(env.project_id.clone()))? as u64;
+
+    let seen: Option<i64> = tx
+        .query_row(
+            "SELECT revision FROM commands WHERE project_id = ?1 AND request_id = ?2",
+            params![env.project_id, env.request_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(rev) = seen {
+        return Ok(Applied { revision: rev as u64, duplicate: true });
+    }
+    if env.revision != current {
+        return Err(StoreError::StaleRevision { expected: env.revision, actual: current });
+    }
+
+    match &env.command {
+        Command::CommitStroke { stroke } => {
+            if stroke.schema_version != SCHEMA_VERSION {
+                return Err(StoreError::UnsupportedContract(stroke.schema_version));
+            }
+            tx.execute(
+                "INSERT INTO strokes (project_id, stroke_id, sample_id, role, body, active)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+                params![
+                    env.project_id,
+                    stroke.stroke_id,
+                    stroke.sample_id,
+                    role_key(stroke.role),
+                    serde_json::to_string(stroke)?
+                ],
+            )?;
+        }
+        Command::UndoStroke { stroke_id } => {
+            let n = tx.execute(
+                "UPDATE strokes SET active = 0 WHERE project_id = ?1 AND stroke_id = ?2 AND active = 1",
+                params![env.project_id, stroke_id],
+            )?;
+            if n == 0 {
+                return Err(StoreError::TargetNotFound(stroke_id.clone()));
+            }
+        }
+        Command::RewriteRole { sample_id, role } => {
+            tx.execute(
+                "UPDATE strokes SET active = 0 WHERE project_id = ?1 AND sample_id = ?2 AND role = ?3",
+                params![env.project_id, sample_id, role_key(*role)],
+            )?;
+        }
+        Command::AssignRoles { sample_id, assignments } => {
+            // 역할은 조회용 열과 획 본문에 함께 있다. 둘 다 바꿔야 생성·복원이 같은 역할을 본다.
+            for a in assignments {
+                let n = tx.execute(
+                    "UPDATE strokes SET role = ?4, body = json_set(body, '$.role', ?4)
+                         WHERE project_id = ?1 AND sample_id = ?2 AND stroke_id = ?3 AND active = 1",
+                    params![env.project_id, sample_id, a.stroke_id, role_key(a.role)],
+                )?;
+                if n == 0 {
+                    return Err(StoreError::TargetNotFound(a.stroke_id.clone()));
+                }
+            }
+        }
+    }
+
+    let next = current + 1;
+    tx.execute(
+        "INSERT INTO commands (project_id, revision, request_id, body) VALUES (?1, ?2, ?3, ?4)",
+        params![env.project_id, next as i64, env.request_id, serde_json::to_string(&env.command)?],
+    )?;
+    tx.execute("UPDATE projects SET revision = ?2 WHERE id = ?1", params![env.project_id, next as i64])?;
+    Ok(Applied { revision: next, duplicate: false })
+}
+
+impl ProjectStore {
     /// 현재 유효한 획을 확정 순서대로 반환한다.
     pub fn active_strokes(&self, project_id: &str) -> Result<Vec<Stroke>> {
         let mut stmt =

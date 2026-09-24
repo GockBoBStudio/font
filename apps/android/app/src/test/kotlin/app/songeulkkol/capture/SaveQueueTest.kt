@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.Role
+import uniffi.ink_contract.RoleAssignment
 import uniffi.ink_contract.Stroke
 import uniffi.mobile_bridge.BridgeException
 import uniffi.mobile_bridge.NoHandle
@@ -63,48 +64,138 @@ class SaveQueueTest {
 
     private fun sample(queue: SaveQueue, sampleId: String): List<SavedStroke> = await { queue.loadSample(sampleId, { it }, it) }
 
-    /** 확정 콜백과 같은 경로: 세션이 명령을 만들고 원본 직렬화는 저장 스레드에 맡긴다. */
+    /** 확정 콜백과 같은 경로: 세션이 명령을 만들고 원본 직렬화는 저장 스레드에 맡긴다. 역할 재배정도 한 묶음으로 넣는다. */
     private fun CaptureSession.writeTo(queue: SaveQueue, vararg xy: Pair<Number, Number>) {
-        val stroke = write(*xy)
-        queue.enqueue(Command.CommitStroke(stroke)) { byteArrayOf(1, 2, 3) }
+        queue.enqueue(commitStroke(*xy).commands) { byteArrayOf(1, 2, 3) }
     }
 
     private fun CaptureSession.skipTo(character: String) {
         while (currentSample.character != character) nextSample(force = true)
     }
 
+    /** '각'을 한 번에 쓴다: ㄱ, ㅏ 두 획, 받침 ㄱ. */
+    private fun CaptureSession.writeGak(queue: SaveQueue) {
+        writeTo(queue, 120 to 220, 250 to 220, 240 to 380)
+        writeTo(queue, 360 to 210, 360 to 420)
+        writeTo(queue, 360 to 300, 440 to 300)
+        writeTo(queue, 180 to 460, 420 to 460, 400 to 580)
+    }
+
     @Test
-    fun writesGakThenUndoAndRewriteAndSurvivesReopen() {
+    fun writesGakThenFixUndoRewriteAndSurvivesReopen() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
         var queue = queue()
-        session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
-        session.nextRole()
-        session.writeTo(queue, 360 to 210, 360 to 420) // V
-        session.writeTo(queue, 360 to 300, 440 to 300)
-        session.nextRole()
-        session.writeTo(queue, 180 to 460, 420 to 460, 400 to 580) // T
+        session.writeGak(queue)
 
         var strokes = active(queue)
         assertEquals(listOf(Role.L, Role.V, Role.V, Role.T), strokes.map { it.role })
         assertEquals(listOf(0u, 1u, 2u, 3u), strokes.map { it.order })
         assertTrue(strokes.all { it.syllable == 0xAC01u && it.layout.hasFinal })
 
-        // T 되돌리기, V 다시 쓰기
-        session.undoLast()?.let(queue::enqueue)
-        session.previousRole()
-        queue.enqueue(session.rewriteRole().first)
-        strokes = active(queue)
-        assertEquals(listOf(Role.L), strokes.map { it.role })
+        // 경계 막대로 곁획을 받침으로 고치면 저장소도 같은 역할이다.
+        queue.enqueue(session.setBoundaries(1, 2)!!)
+        assertEquals(listOf(Role.L, Role.V, Role.T, Role.T), active(queue).map { it.role })
 
-        // 저장소를 닫았다 다시 열어도 리비전·획·원본이 이어진다.
+        // 받침 되돌리기, 글자 다시 쓰기
+        queue.enqueue(session.undoLast())
+        assertEquals(3, active(queue).size)
+        queue.enqueue(session.rewriteSample().first)
+        assertTrue(active(queue).isEmpty())
+        val revision = settledStatus(queue)!!.revision
+
+        // 저장소를 닫았다 다시 열어도 리비전이 이어진다.
         queue.close()
         queue = queue()
         val status = settledStatus(queue)
-        assertEquals(6uL, status?.revision)
+        assertEquals(revision, status?.revision)
         assertNull(status?.lastError)
-        val saved = sample(queue, "sample-AC01")
-        assertEquals(listOf(Role.L), saved.map { it.stroke.role })
-        assertArrayEquals(byteArrayOf(1, 2, 3), saved[0].nativeOriginal)
+        assertTrue(sample(queue, "sample-AC01").isEmpty())
+    }
+
+    /** 뒤 획 때문에 바뀐 앞 획의 역할이 획 저장과 한 묶음으로 저장되고, 되돌리면 되돌아간다. 원본은 새 획에 붙는다. */
+    @Test
+    fun automaticReassignIsSavedWithStrokeAndUndone() {
+        val session = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val queue = queue()
+        gan.forEach { session.writeTo(queue, *it) }
+        assertEquals(listOf(Role.L, Role.L, Role.V, Role.V), active(queue).map { it.role })
+        assertEquals(session.currentRoles, active(queue).map { it.role })
+        assertEquals("획 4 + 재배정 1: 묶음이어도 명령마다 리비전이 오른다", 5uL, settledStatus(queue)!!.revision)
+        assertTrue(sample(queue, "sample-AC04").all { it.nativeOriginal != null })
+
+        val undo = session.undoLast()
+        assertEquals(2, undo.size)
+        queue.enqueue(undo)
+        assertEquals(listOf(Role.L, Role.V, Role.V), active(queue).map { it.role })
+    }
+
+    /** 다시 연 세션은 저장된 역할을 고정한다. 새 획이 와도 앞 획은 바뀌지 않는다. */
+    @Test
+    fun restoredRolesStayPinned() {
+        val queue = queue()
+        val first = CaptureSession(listOf(SampleSpec.of('간')!!))
+        gan.take(2).forEach { first.writeTo(queue, *it) }
+        val second = CaptureSession(listOf(SampleSpec.of('간')!!))
+        second.restore(await { queue.loadResumeState(it) })
+        assertEquals(listOf(Role.L, Role.V), second.currentRoles)
+        gan.drop(2).forEach { second.writeTo(queue, *it) }
+        // 둘째 획이 중성으로 고정돼 ㅏ(2획) 다음 획은 받침이다.
+        assertEquals(listOf(Role.L, Role.V, Role.V, Role.T), second.currentRoles)
+        assertEquals(second.currentRoles, active(queue).map { it.role })
+    }
+
+    /** 단계 입력으로 역할 순서가 섞인 채 저장된 표본: 복원한 역할은 그대로 두고, 새 획은 그 뒤 역할로 나눈다. */
+    @Test
+    fun restoredOutOfOrderRolesKeepLabelsAndSplitNewStrokes() {
+        val queue = queue()
+        val first = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val vowel = first.write(*gan[2]).copy(role = Role.V)
+        val initial = first.write(*gan[0]).copy(role = Role.L)
+        queue.enqueue(listOf(Command.CommitStroke(vowel), Command.CommitStroke(initial)))
+
+        val second = CaptureSession(listOf(SampleSpec.of('간')!!))
+        second.restore(await { queue.loadResumeState(it) })
+        assertFalse(second.rolesInOrder)
+        second.writeTo(queue, at(0.2, 0.7), at(0.2, 0.9), at(0.8, 0.9)) // 받침 ㄴ
+        assertEquals(listOf(Role.V, Role.L, Role.T), second.currentRoles)
+        assertEquals(second.currentRoles, active(queue).map { it.role })
+    }
+
+    /** 묶음은 함께 저장되거나 함께 남는다. 되돌릴 획이 없으면 같은 묶음의 새 획도 저장되지 않고 대기열에 남는다. */
+    @Test
+    fun failingBatchKeepsAllItsCommands() {
+        val queue = queue()
+        val stroke = CaptureSession(SampleSpec.prototype).write(*ga[0])
+        queue.enqueue(listOf(Command.CommitStroke(stroke), Command.UndoStroke("missing")))
+        val status = settledStatus(queue)!!
+        assertEquals(0uL, status.revision)
+        assertEquals(1, status.pending)
+        assertNotNull(status.lastError)
+    }
+
+    /** 재배정 대상이 없으면 재배정만 버린다. 같은 묶음의 새 획은 저장되고 대기열이 막히지 않는다. */
+    @Test
+    fun missingReassignTargetDropsOnlyReassign() {
+        val queue = queue()
+        val stroke = CaptureSession(SampleSpec.prototype).write(*ga[0])
+        val reassign = Command.AssignRoles(stroke.sampleId, listOf(RoleAssignment("missing", Role.V)))
+        queue.enqueue(listOf(Command.CommitStroke(stroke), reassign)) { byteArrayOf(1) }
+        val status = settledStatus(queue)!!
+        assertEquals(1uL, status.revision)
+        assertEquals(0, status.pending)
+        assertNotNull("버린 재배정을 알린다", status.lastError)
+        assertEquals(listOf(stroke), active(queue))
+        assertNotNull("원본도 붙는다", sample(queue, stroke.sampleId).single().nativeOriginal)
+    }
+
+    @Test
+    fun originalSurvivesReopen() {
+        var queue = queue()
+        CaptureSession(SampleSpec.prototype).writeTo(queue, 120 to 220, 250 to 380)
+        settledStatus(queue)
+        queue.close()
+        queue = queue()
+        assertArrayEquals(byteArrayOf(1, 2, 3), sample(queue, "sample-AC00").single().nativeOriginal)
     }
 
     /** 확정 콜백 전에 예비 점으로 먼저 저장한 획: 원본 없이 공통 획만으로 그대로 읽힌다. */
@@ -124,15 +215,11 @@ class SaveQueueTest {
     fun generatesFontFromCapturedStrokes() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
         val queue = queue()
-        session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
-        session.nextRole()
-        session.writeTo(queue, 360 to 210, 360 to 420) // V
-        session.nextRole()
-        session.writeTo(queue, 180 to 460, 420 to 460, 400 to 580) // T
+        session.writeGak(queue)
 
         // 대기 명령을 먼저 커밋하므로 저장이 끝나기를 따로 기다리지 않는다.
         val font = await { queue.generate("테스트", it) }
-        assertEquals(3uL, font.revision)
+        assertEquals(settledStatus(queue)!!.revision, font.revision)
         assertEquals("각", font.report.mapped)
         assertTrue(font.report.writtenUnmapped.isEmpty())
         // TrueType 시그니처(0x00010000)
@@ -151,23 +238,21 @@ class SaveQueueTest {
         assertThrows<SaveQueueException.StoreUnavailable> { await<GeneratedFont> { queue.generate("테스트", it) } }
     }
 
-    /** 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다. */
+    /** 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본에서 이어진다. 복원한 획의 역할은 고정이다. */
     @Test
     fun restoredSessionContinuesWithoutOrderCollision() {
         val queue = queue()
         val first = CaptureSession(SampleSpec.prototype)
-        first.writeTo(queue, 120 to 220, 250 to 380) // 가 L
-        first.nextRole()
-        first.writeTo(queue, 360 to 210, 360 to 420) // 가 V
+        first.writeTo(queue, 120 to 220, 250 to 380) // 가 ㄱ
+        first.writeTo(queue, 360 to 210, 360 to 420) // 가 ㅏ
         first.nextSample()
-        first.writeTo(queue, 150 to 220, 400 to 220) // 고 L
+        first.writeTo(queue, 150 to 220, 400 to 220) // 고 ㄱ
 
         val second = CaptureSession(SampleSpec.prototype)
         second.restore(await { queue.loadResumeState(it) })
         assertEquals("고", second.currentSample.character)
-        assertEquals(Role.V, second.currentRole)
-        assertEquals(1, second.strokeIds(Role.L).size)
-        second.writeTo(queue, 250 to 300, 250 to 420) // 고 V
+        assertEquals(listOf(Role.L), second.currentRoles)
+        second.writeTo(queue, 250 to 300, 250 to 420) // 고 ㅗ
 
         val strokes = active(queue)
         assertEquals("순서 번호가 이어진다", listOf(0u, 1u), strokes.filter { it.syllable == 0xACE0u }.map { it.order })
@@ -287,9 +372,10 @@ class SaveQueueTest {
         }, retryMillis = 50)
         val session = CaptureSession(SampleSpec.prototype)
         val count = SaveQueue.MAX_PENDING_COMMANDS + 1
-        repeat(count - 1) { session.writeTo(queue, 120 to 220 + it, 250 to 380) }
+        // 리비전은 명령마다 오르므로 획 저장 명령만 넣어 획 수와 맞춘다.
+        repeat(count - 1) { queue.enqueue(Command.CommitStroke(session.write(120 to 220 + it, 250 to 380))) }
         assertTrue(settledStatus(queue)!!.backlogged)
-        session.writeTo(queue, 130 to 230, 260 to 390)
+        queue.enqueue(Command.CommitStroke(session.write(130 to 230, 260 to 390)))
         var status = settledStatus(queue)
         assertEquals("한도를 넘긴 획도 받는다", count, status?.pending)
         assertEquals(0uL, status?.revision)

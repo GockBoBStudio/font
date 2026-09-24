@@ -168,7 +168,7 @@ pub struct Stroke {
     pub stroke_id: String,
     /// 표본(안내 음절 칸) ID. 문서의 행 순서를 영구 ID로 쓰지 않는다.
     pub sample_id: String,
-    /// 펜 다운 시점에 고정된 역할.
+    /// 획이 속한 역할. 단계 입력은 펜 다운 시점에 정하고, 한 번 입력은 확정 뒤 `AssignRoles`로 바뀔 수 있다.
     pub role: Role,
     /// 안내 음절의 코드포인트(U+AC00..U+D7A3).
     pub syllable: u32,
@@ -184,6 +184,16 @@ pub struct Stroke {
     pub input_source: InputSource,
 }
 
+impl Stroke {
+    /// 샘플의 음절 칸 정규화 좌표.
+    pub fn cell_points(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.samples.iter().map(|s| match self.coord_space {
+            CoordSpace::Canvas => self.canvas_to_cell.apply(s.x, s.y),
+            CoordSpace::Cell => (s.x, s.y),
+        })
+    }
+}
+
 /// 공통 이력에 기록하는 명령. 네이티브 실행 취소와 어긋나지 않도록 모두 이 형식을 거친다.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -196,6 +206,18 @@ pub enum Command {
     UndoStroke { stroke_id: String },
     /// 한 표본의 한 역할을 비우고 다시 쓴다.
     RewriteRole { sample_id: String, role: Role },
+    /// 한 번에 쓴 표본의 획 역할을 다시 정한다(자동 분리가 바꿨거나 사용자가 경계 막대로 고쳤다).
+    AssignRoles { sample_id: String, assignments: Vec<RoleAssignment> },
+}
+
+/// 획 하나의 새 역할.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RoleAssignment {
+    pub stroke_id: String,
+    pub role: Role,
 }
 
 /// 명령 봉투. `revision`은 명령이 기대하는 프로젝트 리비전이며, 다르면 거부된다.

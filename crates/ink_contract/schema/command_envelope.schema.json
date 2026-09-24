@@ -132,6 +132,31 @@
             "sample_id",
             "role"
           ]
+        },
+        {
+          "description": "한 번에 쓴 표본의 획 역할을 다시 정한다(자동 분리가 바꿨거나 사용자가 경계 막대로 고쳤다).",
+          "type": "object",
+          "properties": {
+            "assignments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RoleAssignment"
+              }
+            },
+            "sample_id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "assign_roles"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "sample_id",
+            "assignments"
+          ]
         }
       ]
     },
@@ -244,6 +269,23 @@
         }
       ]
     },
+    "RoleAssignment": {
+      "description": "획 하나의 새 역할.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "stroke_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "stroke_id",
+        "role"
+      ]
+    },
     "Stroke": {
       "description": "확정된 획 하나의 공통 형식. 네이티브 고유 원본은 `project_store`가 별도로 보존한다.",
       "type": "object",
@@ -268,7 +310,7 @@
           "minimum": 0
         },
         "role": {
-          "description": "펜 다운 시점에 고정된 역할.",
+          "description": "획이 속한 역할. 단계 입력은 펜 다운 시점에 정하고, 한 번 입력은 확정 뒤 `AssignRoles`로 바뀔 수 있다.",
           "$ref": "#/$defs/Role"
         },
         "sample_id": {

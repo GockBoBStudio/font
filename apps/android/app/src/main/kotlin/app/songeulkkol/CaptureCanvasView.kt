@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.view.View
 import androidx.core.graphics.withMatrix
@@ -15,11 +14,11 @@ import app.songeulkkol.capture.CellRect
 import kotlin.math.min
 
 /**
- * 작성 화면의 배경층: 음절 칸, 흐린 안내 글자, 현재 역할 안내, 확정 획. 진행 중 획은 위에 겹친 `InProgressStrokesView`가 그린다.
+ * 작성 화면의 배경층: 음절 칸, 흐린 안내 글자, 확정 획. 진행 중 획은 위에 겹친 `InProgressStrokesView`가 그린다.
  * 두 뷰는 같은 크기·위치이므로 좌표계가 같다(캔버스 좌표).
  */
 class CaptureCanvasView(context: Context) : View(context) {
-    private class Entry(val strokeId: String, val stroke: Stroke, val transform: Matrix)
+    private class Entry(val strokeId: String, var stroke: Stroke, val transform: Matrix)
 
     private val renderer = CanvasStrokeRenderer.create()
     private val strokes = mutableListOf<Entry>()
@@ -28,11 +27,9 @@ class CaptureCanvasView(context: Context) : View(context) {
         strokeWidth = resources.displayMetrics.density
         color = Color.LTGRAY
     }
-    private val guidePaint = Paint().apply { color = Color.argb(38, 255, 204, 0) }
-    private val guidePath = Path()
 
     /**
-     * 흐린 안내 글자. 역할 영역 표(`font_core::guide`)와 같은 글꼴이다. 시스템 글꼴은 기기·사용자 설정마다 달라 영역과 어긋난다.
+     * 흐린 안내 글자. 자동 역할 나누기의 구역 표(`font_core::guide`)와 같은 글꼴이다. 시스템 글꼴은 기기·사용자 설정마다 달라 영역과 어긋난다.
      * 칸 한 변을 1em으로, 가로 가운데·기준선 칸 위 0.88em에 그린다(`EmBox::DEFAULT`와 같은 세로 매핑, `scripts/gen_guide.py`).
      */
     private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -64,13 +61,6 @@ class CaptureCanvasView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** 음절 칸 [0,1]² 기준 현재 역할의 구역(`RoleGuide`). */
-    var guide: List<CellRect> = emptyList()
-        set(value) {
-            field = value
-            invalidate()
-        }
-
     /** 칸 크기가 바뀌면 저장된 획을 새 칸에 맞춰 다시 그려야 한다. */
     var onCellChanged: (() -> Unit)? = null
 
@@ -91,6 +81,19 @@ class CaptureCanvasView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** 획을 역할 색으로 다시 칠한다. 굵기·모양은 그대로다. `colorOf`가 `null`이면 그 획은 그대로 둔다. */
+    fun recolor(colorOf: (strokeId: String) -> Int?) {
+        var changed = false
+        for (e in strokes) {
+            val color = colorOf(e.strokeId) ?: continue
+            if (e.stroke.brush.colorIntArgb == color) continue
+            e.stroke = e.stroke.copy(e.stroke.brush.copyWithColorIntArgb(color))
+            changed = true
+        }
+        // 소프트웨어 레이어라 다시 그리기가 비싸다. 색이 그대로면 건너뛴다.
+        if (changed) invalidate()
+    }
+
     fun clear() {
         strokes.clear()
         invalidate()
@@ -103,16 +106,6 @@ class CaptureCanvasView(context: Context) : View(context) {
                 ghostPaint.textSize = c.width.toFloat()
                 canvas.drawText(it, (c.left + c.width / 2).toFloat(), (c.top + GHOST_BASELINE * c.height).toFloat(), ghostPaint)
             }
-            // 구역들은 칸을 겹침 없이 나누므로 이어 붙여 한 번에 칠한다(섞임 배치 중성의 ㄱ자 구역).
-            guidePath.rewind()
-            for (g in guide) {
-                guidePath.addRect(
-                    (c.left + g.left * c.width).toFloat(), (c.top + g.top * c.height).toFloat(),
-                    (c.left + (g.left + g.width) * c.width).toFloat(), (c.top + (g.top + g.height) * c.height).toFloat(),
-                    Path.Direction.CW,
-                )
-            }
-            canvas.drawPath(guidePath, guidePaint)
             canvas.drawRect(c.left.toFloat(), c.top.toFloat(), (c.left + c.width).toFloat(), (c.top + c.height).toFloat(), border)
         }
         // 렌더러는 캔버스에 이미 적용된 획→화면 변환을 인자로도 받아 해상도를 맞춘다.
