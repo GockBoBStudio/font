@@ -11,8 +11,10 @@ public struct SampleSpec: Equatable {
     public let roles: [Role]
     /// 역할별 표시용 자모.
     public let jamo: [Role: String]
+    /// 진행 표시용 표본 그룹 이름. 예: `A`, `E·보완`. 그룹 없이 만든 표본은 `nil`.
+    public let groupLabel: String?
 
-    public init?(character: Character) {
+    public init?(character: Character, groupLabel: String? = nil) {
         guard let scalar = character.unicodeScalars.first,
               character.unicodeScalars.count == 1,
               let d = decompose(codepoint: scalar.value) else { return nil }
@@ -25,10 +27,17 @@ public struct SampleSpec: Equatable {
         jamo[.t] = d.tChar
         self.jamo = jamo
         roles = jamo[.t] == nil ? [.l, .v] : [.l, .v, .t]
+        self.groupLabel = groupLabel
     }
 
-    /// TODO 1단계 프로토타입: 배치 6종 + 겹받침.
-    public static let prototype: [SampleSpec] = "가고과각국곽값".compactMap(SampleSpec.init(character:))
+    /// 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. Android와 같다.
+    public static let standard: [SampleSpec] = sampleGroups().flatMap { g in
+        let label = g.supplementary ? "\(g.id)·보완" : g.id
+        return g.syllables.map { SampleSpec(character: Character(Unicode.Scalar($0)!), groupLabel: label)! }
+    }
+
+    /// TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용.
+    public static let prototype: [SampleSpec] = "가고과각국곽값".compactMap { SampleSpec(character: $0) }
 }
 
 public enum CaptureSessionError: Error, Equatable {
@@ -56,7 +65,7 @@ public final class CaptureSession {
     private var nextOrder: [String: UInt32] = [:]
     private var activeStrokes: [RoleKey: [String]] = [:]
 
-    public init(samples: [SampleSpec] = SampleSpec.prototype) {
+    public init(samples: [SampleSpec]) {
         precondition(!samples.isEmpty)
         self.samples = samples
     }

@@ -1,7 +1,8 @@
 //! 브리지 `generate` 왕복: 저장 → 스냅샷 → TTF 생성·검증 → 게시.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
+use ink_contract::{Command, CommandEnvelope, Role, Stroke};
 use mobile_bridge::StoreHandle;
 
 #[test]
@@ -54,4 +55,53 @@ fn concurrent_generations_leave_one_published_file() {
     assert_eq!(finished.iter().filter(|p| PathBuf::from(p).exists()).count(), 1);
     let files = std::fs::read_dir(dir.path().join("files")).unwrap().count();
     assert_eq!(files, 1);
+}
+
+/// 표본 목록 A–G의 모든 역할을 쓰면 11,172자 전체가 매핑되고 검증을 통과한다.
+/// 시간·크기는 `cargo test --release -p mobile_bridge --test generate -- --nocapture`로 본다.
+#[test]
+fn full_sample_list_generates_every_syllable() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    let template = ink_contract::fixtures::commands("layouts_6.json").remove(0);
+    let Command::CommitStroke { stroke } = &template.command else { panic!("획 확정이 아님") };
+    let groups = mobile_bridge::sample_groups();
+    assert_eq!(groups.iter().map(|g| g.syllables.len()).sum::<usize>(), 119);
+    let kinds: Vec<(&str, bool)> = groups.iter().map(|g| (g.id.as_str(), g.supplementary)).collect();
+    assert_eq!(kinds, [("A", false), ("B", false), ("C", false), ("D", false), ("E", true), ("F", true), ("G", true)]);
+
+    let mut revision = 0;
+    for &syllable in groups.iter().flat_map(|g| &g.syllables) {
+        let d = mobile_bridge::decompose(syllable).unwrap();
+        let roles: &[Role] = if d.t_char.is_some() { &[Role::L, Role::V, Role::T] } else { &[Role::L, Role::V] };
+        for (order, &role) in roles.iter().enumerate() {
+            let sample_id = format!("sample-{syllable:04X}");
+            let stroke = Stroke {
+                stroke_id: format!("{sample_id}-{order}"),
+                sample_id,
+                role,
+                syllable,
+                layout: d.layout,
+                order: order as u32,
+                ..stroke.clone()
+            };
+            let env = CommandEnvelope {
+                revision,
+                request_id: stroke.stroke_id.clone(),
+                command: Command::CommitStroke { stroke },
+                ..template.clone()
+            };
+            revision = store.apply(env).unwrap().revision;
+        }
+    }
+
+    let started = Instant::now();
+    let result = store.generate("fixture-project".into(), "테스트".into()).unwrap();
+    let elapsed = started.elapsed();
+    assert_eq!(result.report.mapped.chars().count(), 11_172);
+    assert_eq!(result.report.missing_slot_count, 0);
+    assert!(result.report.written_unmapped.is_empty());
+    assert_eq!(font_core::ttf::validate(&result.ttf).unwrap().mapped.len(), 11_172);
+    println!("전체 생성 {elapsed:?}, TTF {} B", result.ttf.len());
 }

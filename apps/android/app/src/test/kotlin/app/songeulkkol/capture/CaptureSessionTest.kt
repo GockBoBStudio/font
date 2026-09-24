@@ -22,8 +22,20 @@ class CaptureSessionTest {
     }
 
     @Test
+    fun standardListFollowsRustSampleGroups() {
+        val samples = SampleSpec.standard
+        assertEquals(119, samples.size)
+        assertEquals(119, samples.map { it.sampleId }.toSet().size)
+        assertEquals("가", samples[0].character)
+        assertEquals(
+            listOf("A", "B", "C", "D", "E·보완", "F·보완", "G·보완"),
+            samples.map { it.groupLabel }.distinct(),
+        )
+    }
+
+    @Test
     fun roleIsFixedAtPenDownAndSwitchBlockedWhileWriting() {
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         val context = session.beginStroke(cell, 6.0)
         assertThrows<CaptureSessionException.StrokeInProgress> { session.nextRole(force = true) }
         assertThrows<CaptureSessionException.StrokeInProgress> { session.undoLast() }
@@ -36,7 +48,7 @@ class CaptureSessionTest {
 
     @Test
     fun emptyRoleNeedsConfirmationAndCancelledStrokeIsDropped() {
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         session.beginStroke(cell, 6.0)
         session.endStroke() // 취소: 확정 콜백이 오지 않음
         assertEquals(Role.L, assertThrows<CaptureSessionException.RoleEmpty> { session.nextRole() }.role)
@@ -50,7 +62,7 @@ class CaptureSessionTest {
 
     @Test
     fun undoTargetsLastStrokeOfCurrentRoleOnly() {
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         val ids = mutableListOf<String>()
         ids += session.write(1 to 1).strokeId
         session.nextRole()
@@ -64,7 +76,7 @@ class CaptureSessionTest {
 
     @Test
     fun rewriteClearsOnlyCurrentRole() {
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         val l = session.write(1 to 1).strokeId
         session.nextRole()
         val v = listOf(session.write(1 to 1).strokeId, session.write(2 to 2).strokeId)

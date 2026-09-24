@@ -396,7 +396,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         } catch (e: CaptureSessionException.RoleEmpty) {
             confirm("${roleNames[e.role]}이 비어 있습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
         } catch (_: CaptureSessionException.NoMoreSamples) {
-            prompt.text = "프로토타입 7자를 모두 작성했습니다"
+            prompt.text = "표본을 모두 작성했습니다"
         } catch (_: CaptureSessionException) {
         }
     }
@@ -442,7 +442,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun refresh() {
         val sample = session.currentSample
         val role = session.currentRole
-        prompt.text = "${session.sampleIndex + 1}/${session.samples.size}  ${sample.character} — ${roleNames[role]} ${sample.jamo[role].orEmpty()}"
+        val step = "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
+        prompt.text = "$step  ${sample.character} — ${roleNames[role]} ${sample.jamo[role].orEmpty()}"
         prompt.setTextColor(roleColors.getValue(role))
         canvasView.guide = RoleGuide.region(role, sample.layout)
     }

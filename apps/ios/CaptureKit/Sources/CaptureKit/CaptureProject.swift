@@ -7,7 +7,7 @@ public final class CaptureProject {
     public let saveQueue: SaveQueue
     private var isRestored = false
 
-    public init(rootDir: URL, projectId: String, projectName: String, samples: [SampleSpec] = SampleSpec.prototype) {
+    public init(rootDir: URL, projectId: String, projectName: String, samples: [SampleSpec] = SampleSpec.standard) {
         session = CaptureSession(samples: samples)
         saveQueue = SaveQueue(rootDir: rootDir, projectId: projectId, projectName: projectName)
     }

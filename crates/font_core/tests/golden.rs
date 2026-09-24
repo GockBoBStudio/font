@@ -115,7 +115,7 @@ fn sample_groups_match_oracle_and_cover() {
         g.sample_groups.iter().map(|gr| (gr.id.clone(), gr.syllables.clone())).collect();
     assert_eq!(actual, expected);
 
-    let base: Vec<Syllable> = groups[..4].iter().flat_map(|g| g.syllables.clone()).collect();
+    let base: Vec<Syllable> = groups.iter().filter(|g| !g.supplementary).flat_map(|g| g.syllables.clone()).collect();
     let all: Vec<Syllable> = groups.iter().flat_map(|g| g.syllables.clone()).collect();
     assert_eq!((base.len(), all.len()), (76, 119));
     assert_eq!(covered(&all, FinalModel::PerLayout), universe(FinalModel::PerLayout));

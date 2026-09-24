@@ -239,7 +239,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 self?.nextSample(force: true)
             }
         } catch CaptureSessionError.noMoreSamples {
-            prompt.text = "프로토타입 7자를 모두 작성했습니다"
+            prompt.text = "표본을 모두 작성했습니다"
         } catch {}
     }
 
@@ -298,7 +298,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func refresh() {
         let sample = session.currentSample
         let role = session.currentRole
-        let step = "\(session.sampleIndex + 1)/\(session.samples.count)"
+        let step = "\(session.sampleIndex + 1)/\(session.samples.count)" + (sample.groupLabel.map { " (\($0))" } ?? "")
         prompt.text = "\(step)  \(sample.character) — \(Self.roleNames[role] ?? "") \(sample.jamo[role] ?? "")"
         let color = Self.roleColors[role] ?? .label
         prompt.textColor = color

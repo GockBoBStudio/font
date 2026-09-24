@@ -99,6 +99,28 @@ pub fn decompose(codepoint: u32) -> Option<Decomposed> {
     })
 }
 
+/// 작성 표본 그룹 하나. 음절은 작성 순서의 코드 포인트다.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SampleGroupInfo {
+    pub id: String,
+    pub syllables: Vec<u32>,
+    /// 모음 배치별 받침 보완 그룹(E–G).
+    pub supplementary: bool,
+}
+
+/// 작성 표본 목록(A–G). 앱은 이 순서대로 작성 화면을 연다.
+#[uniffi::export]
+pub fn sample_groups() -> Vec<SampleGroupInfo> {
+    font_core::coverage::sample_groups()
+        .into_iter()
+        .map(|g| SampleGroupInfo {
+            id: g.id.to_string(),
+            syllables: g.syllables.iter().map(|s| s.codepoint()).collect(),
+            supplementary: g.supplementary,
+        })
+        .collect()
+}
+
 /// FFI 관통 확인용 TTF(가 = 사각형).
 #[uniffi::export]
 pub fn build_smoke_font() -> Result<Vec<u8>, BridgeError> {

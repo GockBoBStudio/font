@@ -12,7 +12,7 @@ class CaptureProject(
     projectId: String,
     projectName: String,
     main: Executor,
-    samples: List<SampleSpec> = SampleSpec.prototype,
+    samples: List<SampleSpec> = SampleSpec.standard,
 ) {
     val session = CaptureSession(samples)
     val saveQueue = SaveQueue(rootDir, projectId, projectName, main)

@@ -9,7 +9,7 @@ import uniffi.mobile_bridge.affineApply
 import uniffi.mobile_bridge.schemaVersion
 
 class StrokeConverterTest {
-    private val context = CaptureSession().beginStroke(cell, 6.0)
+    private val context = CaptureSession(SampleSpec.prototype).beginStroke(cell, 6.0)
 
     @Test
     fun convertsCanvasPointsWithCellMapping() {

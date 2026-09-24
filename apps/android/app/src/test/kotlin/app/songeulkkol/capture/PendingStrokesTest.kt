@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingStrokesTest {
-    private val context = CaptureSession().beginStroke(cell, 6.0)
+    private val context = CaptureSession(SampleSpec.prototype).beginStroke(cell, 6.0)
     private val point = points(1 to 2).single()
 
     /** 먼저 저장한 획의 (키, 점 수)를 기록하고 획 ID를 돌려준다. */

@@ -75,7 +75,7 @@ class SaveQueueTest {
 
     @Test
     fun writesGakThenUndoAndRewriteAndSurvivesReopen() {
-        val session = CaptureSession().apply { skipTo("각") }
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
         var queue = queue()
         session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
         session.nextRole()
@@ -110,7 +110,7 @@ class SaveQueueTest {
     /** 확정 콜백 전에 예비 점으로 먼저 저장한 획: 원본 없이 공통 획만으로 그대로 읽힌다. */
     @Test
     fun fallbackStrokeWithoutOriginalReadsBackCommonStroke() {
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         val queue = queue()
         val stroke = session.write(120 to 220, 250 to 220, 240 to 380)
         queue.enqueue(Command.CommitStroke(stroke))
@@ -122,7 +122,7 @@ class SaveQueueTest {
     /** Ink에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 돌려준다. */
     @Test
     fun generatesFontFromCapturedStrokes() {
-        val session = CaptureSession().apply { skipTo("각") }
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
         val queue = queue()
         session.writeTo(queue, 120 to 220, 250 to 220, 240 to 380) // L
         session.nextRole()
@@ -155,14 +155,14 @@ class SaveQueueTest {
     @Test
     fun restoredSessionContinuesWithoutOrderCollision() {
         val queue = queue()
-        val first = CaptureSession()
+        val first = CaptureSession(SampleSpec.prototype)
         first.writeTo(queue, 120 to 220, 250 to 380) // 가 L
         first.nextRole()
         first.writeTo(queue, 360 to 210, 360 to 420) // 가 V
         first.nextSample()
         first.writeTo(queue, 150 to 220, 400 to 220) // 고 L
 
-        val second = CaptureSession()
+        val second = CaptureSession(SampleSpec.prototype)
         second.restore(await { queue.loadResumeState(it) })
         assertEquals("고", second.currentSample.character)
         assertEquals(Role.V, second.currentRole)
@@ -182,7 +182,7 @@ class SaveQueueTest {
         val files = File(root, "files")
         files.setWritable(false)
         try {
-            val session = CaptureSession()
+            val session = CaptureSession(SampleSpec.prototype)
             session.writeTo(queue, 120 to 220, 250 to 380)
             session.writeTo(queue, 130 to 230, 260 to 390)
             val status = settledStatus(queue)
@@ -207,7 +207,7 @@ class SaveQueueTest {
     @Test
     fun kotlinStrokeRoundTripsThroughStore() {
         val queue = queue()
-        val context = CaptureSession().beginStroke(cell, 6.0)
+        val context = CaptureSession(SampleSpec.prototype).beginStroke(cell, 6.0)
         val bare = listOf(InputPoint(110f, 210f, 0, null, null, null), InputPoint(300.5f, 420.25f, 7, null, null, null))
         val strokes = listOf(
             StrokeConverter.convert(bare, context, "sample-AC00-a", 0u),
@@ -221,7 +221,7 @@ class SaveQueueTest {
     @Test
     fun originalEncodeFailureDoesNotBlockCommit() {
         val queue = queue()
-        queue.enqueue(Command.CommitStroke(CaptureSession().write(1 to 1))) { error("encode") }
+        queue.enqueue(Command.CommitStroke(CaptureSession(SampleSpec.prototype).write(1 to 1))) { error("encode") }
         val status = settledStatus(queue)
         assertEquals(1uL, status?.revision)
         assertEquals(0, status?.pending)
@@ -254,7 +254,7 @@ class SaveQueueTest {
             }
         })
         assertNotNull(settledStatus(queue)?.lastError)
-        CaptureSession().writeTo(queue, 120 to 220, 250 to 380)
+        CaptureSession(SampleSpec.prototype).writeTo(queue, 120 to 220, 250 to 380)
         val status = settledStatus(queue)
         assertNull("잠금이 풀려 두 번째 열기가 성공한다", status?.lastError)
         assertEquals(1uL, status?.revision)
@@ -270,7 +270,7 @@ class SaveQueueTest {
             StoreHandle.open(path)
         })
         assertNotNull(settledStatus(queue)?.lastError)
-        CaptureSession().writeTo(queue, 120 to 220, 250 to 380)
+        CaptureSession(SampleSpec.prototype).writeTo(queue, 120 to 220, 250 to 380)
         val status = settledStatus(queue)
         assertNull(status?.lastError)
         assertEquals(1uL, status?.revision)
@@ -285,7 +285,7 @@ class SaveQueueTest {
             if (failing.get()) throw BridgeException.Store("full")
             StoreHandle.open(path)
         }, retryMillis = 50)
-        val session = CaptureSession()
+        val session = CaptureSession(SampleSpec.prototype)
         val count = SaveQueue.MAX_PENDING_COMMANDS + 1
         repeat(count - 1) { session.writeTo(queue, 120 to 220 + it, 250 to 380) }
         assertTrue(settledStatus(queue)!!.backlogged)

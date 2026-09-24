@@ -85,6 +85,8 @@ pub fn covered(samples: &[Syllable], model: FinalModel) -> BTreeSet<Slot> {
 pub struct SampleGroup {
     pub id: char,
     pub syllables: Vec<Syllable>,
+    /// 모음 배치별 받침 보완 그룹(E–G). A–D만으로는 받침 슬롯이 비어 전체 음절을 만들 수 없다.
+    pub supplementary: bool,
 }
 
 fn l_index(c: char) -> u8 {
@@ -105,15 +107,25 @@ pub fn sample_groups() -> Vec<SampleGroup> {
     let syl = |l: u8, v: u8, t: usize| Syllable::new(l, v, t as u8).unwrap();
 
     let mut groups = vec![
-        SampleGroup { id: 'A', syllables: order.iter().enumerate().map(|(i, &l)| syl(l, vert[i % 9], 0)).collect() },
-        SampleGroup { id: 'B', syllables: order.iter().enumerate().map(|(i, &l)| syl(l, other[i % 12], 0)).collect() },
+        SampleGroup {
+            id: 'A',
+            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, vert[i % 9], 0)).collect(),
+            supplementary: false,
+        },
+        SampleGroup {
+            id: 'B',
+            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, other[i % 12], 0)).collect(),
+            supplementary: false,
+        },
         SampleGroup {
             id: 'C',
             syllables: order.iter().enumerate().map(|(i, &l)| syl(l, vert[(i + 3) % 9], i + 1)).collect(),
+            supplementary: false,
         },
         SampleGroup {
             id: 'D',
             syllables: order.iter().enumerate().map(|(i, &l)| syl(l, other[(i + 5) % 12], i + 9)).collect(),
+            supplementary: false,
         },
     ];
     let base: Vec<Syllable> = groups.iter().flat_map(|g| g.syllables.clone()).collect();
@@ -127,7 +139,7 @@ pub fn sample_groups() -> Vec<SampleGroup> {
             .enumerate()
             .map(|(i, t)| syl(order[(i + 5) % L_COUNT as usize], vowels[i % vowels.len()], t as usize))
             .collect();
-        groups.push(SampleGroup { id, syllables });
+        groups.push(SampleGroup { id, syllables, supplementary: true });
     }
     groups
 }

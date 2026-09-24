@@ -81,8 +81,19 @@ final class CaptureSessionTests: XCTestCase {
         XCTAssertEqual(samples[2].jamo[.v], "ㅘ")
     }
 
+    func testStandardListFollowsRustSampleGroups() {
+        let samples = SampleSpec.standard
+        XCTAssertEqual(samples.count, 119)
+        XCTAssertEqual(Set(samples.map(\.sampleId)).count, 119)
+        XCTAssertEqual(samples[0].character, "가")
+        let labels = samples.compactMap(\.groupLabel)
+        XCTAssertEqual(labels.count, 119)
+        XCTAssertEqual(labels.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } },
+                       ["A", "B", "C", "D", "E·보완", "F·보완", "G·보완"])
+    }
+
     func testRoleIsFixedAtPenDownAndSwitchBlockedWhileWriting() throws {
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         session.beginStroke(cellRect: cell, toolWidth: 6)
         XCTAssertThrowsError(try session.nextRole(force: true)) {
             XCTAssertEqual($0 as? CaptureSessionError, .strokeInProgress)
@@ -96,7 +107,7 @@ final class CaptureSessionTests: XCTestCase {
     }
 
     func testEmptyRoleNeedsConfirmationAndCancelledStrokeIsDropped() throws {
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         session.beginStroke(cellRect: cell, toolWidth: 6)
         session.endStroke() // 취소: drawing에 추가되지 않음
         XCTAssertThrowsError(try session.nextRole()) { XCTAssertEqual($0 as? CaptureSessionError, .roleEmpty(.l)) }
@@ -109,7 +120,7 @@ final class CaptureSessionTests: XCTestCase {
     }
 
     func testUndoTargetsLastStrokeOfCurrentRoleOnly() throws {
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         var ids: [String] = []
         func write() {
             let ctx = session.contextForCommittedStroke(cellRect: cell, toolWidth: 6)
@@ -196,7 +207,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
     }
 
     func testWritesGakThenUndoAndRewriteAndSurvivesReopen() throws {
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         for _ in 0 ..< 3 { try session.nextSample(force: true) }
         XCTAssertEqual(session.currentSample.character, "각")
 
@@ -238,7 +249,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
 
     /// PencilKit에서 변환한 캔버스 좌표 획으로 Rust 생성 경로가 검증된 TTF를 게시한다.
     func testGeneratesFontFromCapturedStrokes() throws {
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         for _ in 0 ..< 3 { try session.nextSample(force: true) }
         let queue = self.queue()
         write(session, queue, [(120, 220), (250, 220), (240, 380)])      // L
@@ -272,14 +283,14 @@ final class SaveQueueIntegrationTests: XCTestCase {
     /// 리뷰 #2: 다시 연 세션이 이전 획과 순서 번호를 겹치지 않고, 첫 미완료 표본·역할에서 이어진다.
     func testRestoredSessionContinuesWithoutOrderCollision() throws {
         let queue = self.queue()
-        let first = CaptureSession()
+        let first = CaptureSession(samples: SampleSpec.prototype)
         write(first, queue, [(120, 220), (250, 380)])   // 가 L
         try first.nextRole()
         write(first, queue, [(360, 210), (360, 420)])   // 가 V
         try first.nextSample()
         write(first, queue, [(150, 220), (400, 220)])   // 고 L
 
-        let second = CaptureSession()
+        let second = CaptureSession(samples: SampleSpec.prototype)
         second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
         XCTAssertEqual(second.currentSample.character, "고")
         XCTAssertEqual(second.currentRole, .v)
@@ -295,11 +306,11 @@ final class SaveQueueIntegrationTests: XCTestCase {
     /// 실행 취소한 획의 순서 번호는 다시 연 세션에서도 다시 쓰이지 않는다.
     func testRestoredOrderSkipsUndoneStrokes() throws {
         let queue = self.queue()
-        let first = CaptureSession()
+        let first = CaptureSession(samples: SampleSpec.prototype)
         for _ in 0 ..< 3 { write(first, queue, [(120, 220), (250, 380)]) }
         for _ in 0 ..< 2 { queue.enqueue(try XCTUnwrap(try first.undoLast())) }
 
-        let second = CaptureSession()
+        let second = CaptureSession(samples: SampleSpec.prototype)
         second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
         write(second, queue, [(120, 220), (250, 380)])
         XCTAssertEqual(try active(queue).map(\.order), [0, 3])
@@ -313,7 +324,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: files.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: files.path) }
 
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         write(session, queue, [(120, 220), (250, 380)])
         write(session, queue, [(130, 230), (260, 390)])
         var status = settledStatus(queue)
@@ -353,7 +364,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
             return try StoreHandle.open(rootDir: path)
         })
         XCTAssertNotNil(settledStatus(queue)?.lastError)
-        write(CaptureSession(), queue, [(120, 220), (250, 380)])
+        write(CaptureSession(samples: SampleSpec.prototype), queue, [(120, 220), (250, 380)])
         let status = settledStatus(queue)
         XCTAssertNil(status?.lastError)
         XCTAssertEqual(status?.revision, 1)
@@ -367,7 +378,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
             if failing.value { throw BridgeError.Store(detail: "full") }
             return try StoreHandle.open(rootDir: path)
         })
-        let session = CaptureSession()
+        let session = CaptureSession(samples: SampleSpec.prototype)
         let count = SaveQueue.maxPendingCommands + 1
         for i in 0 ..< count - 1 { write(session, queue, [(120, 220 + CGFloat(i)), (250, 380)]) }
         XCTAssertEqual(settledStatus(queue)?.backlogged, true)

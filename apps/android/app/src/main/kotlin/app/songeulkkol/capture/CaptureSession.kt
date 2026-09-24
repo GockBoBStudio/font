@@ -7,6 +7,7 @@ import uniffi.ink_contract.SyllableLayout
 import uniffi.ink_contract.VowelLayout
 import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.decompose
+import uniffi.mobile_bridge.sampleGroups
 
 /** 캔버스 좌표의 사각형(px, y 아래). `android.graphics.RectF`는 JVM 테스트에서 쓸 수 없어 따로 둔다. */
 data class CellRect(val left: Double, val top: Double, val width: Double, val height: Double) {
@@ -23,9 +24,11 @@ data class SampleSpec(
     val roles: List<Role>,
     /** 역할별 표시용 자모. */
     val jamo: Map<Role, String>,
+    /** 진행 표시용 표본 그룹 이름. 예: `A`, `E·보완`. 그룹 없이 만든 표본은 `null`. */
+    val groupLabel: String? = null,
 ) {
     companion object {
-        fun of(character: Char): SampleSpec? {
+        fun of(character: Char, groupLabel: String? = null): SampleSpec? {
             val codepoint = character.code.toUInt()
             val d = decompose(codepoint) ?: return null
             val jamo = buildMap {
@@ -41,10 +44,19 @@ data class SampleSpec(
                 layout = d.layout,
                 roles = if (d.tChar == null) listOf(Role.L, Role.V) else listOf(Role.L, Role.V, Role.T),
                 jamo = jamo,
+                groupLabel = groupLabel,
             )
         }
 
-        /** TODO 1단계 프로토타입: 배치 6종 + 겹받침. */
+        /** 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. iOS와 같다. */
+        val standard: List<SampleSpec> by lazy {
+            sampleGroups().flatMap { g ->
+                val label = if (g.supplementary) "${g.id}·보완" else g.id
+                g.syllables.map { of(Char(it.toInt()), label)!! }
+            }
+        }
+
+        /** TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용. */
         val prototype: List<SampleSpec> by lazy { "가고과각국곽값".mapNotNull(::of) }
     }
 }
@@ -74,7 +86,7 @@ sealed class CaptureSessionException : Exception() {
 }
 
 /** 표본·역할 전환과 공통 명령 생성을 담당하는 UI 없는 상태 기계. 메인 스레드에서만 쓴다(iOS `CaptureSession`과 같다). */
-class CaptureSession(val samples: List<SampleSpec> = SampleSpec.prototype) {
+class CaptureSession(val samples: List<SampleSpec>) {
     private data class RoleKey(val sampleId: String, val role: Role)
 
     init {
