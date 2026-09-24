@@ -40,6 +40,10 @@ android {
             it.systemProperty("jna.library.path", rootProject.file("../../target/debug").absolutePath)
             // 교차 플랫폼 기준 저장소(Rust·iOS 테스트와 같은 파일).
             it.systemProperty("fixtures.dir", rootProject.file("../../fixtures").absolutePath)
+            // 둘 다 Gradle 밖에서 바뀌므로 입력으로 알려야 Rust·기준 파일만 바뀌었을 때도 테스트가 다시 돈다.
+            it.inputs.files(fileTree(rootProject.file("../../target/debug")) { include("libmobile_bridge.*") })
+                .withPropertyName("hostCore")
+            it.inputs.dir(rootProject.file("../../fixtures/store")).withPropertyName("storeFixture")
         }
     }
 

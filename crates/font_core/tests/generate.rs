@@ -9,7 +9,7 @@ use font_core::{
 use ink_contract::{Role, Stroke};
 use write_fonts::{
     read::{tables::glyf::Glyph, FontRef, TableProvider},
-    types::NameId,
+    types::{GlyphId, NameId},
 };
 
 fn fixture_strokes() -> Vec<Stroke> {
@@ -95,7 +95,7 @@ fn spec(glyphs: Vec<GlyphSpec>) -> FontSpec {
 }
 
 fn square() -> Outline {
-    Outline { contours: vec![vec![(100.0, 0.0), (100.0, 500.0), (500.0, 500.0), (500.0, 0.0)]] }
+    Outline::polygon(&[vec![(100.0, 0.0), (100.0, 500.0), (500.0, 500.0), (500.0, 0.0)]])
 }
 
 #[test]
@@ -154,17 +154,74 @@ fn name_string(ttf: &[u8], id: NameId) -> String {
 #[test]
 fn composite_exceeding_point_limit_is_rejected() {
     // 윤곽 5,000개 × 4점 = 20,000점. 네 개를 합치면 80,000점.
-    let many = || Outline {
-        contours: (0..5000)
+    let many = || {
+        let contours: Vec<_> = (0..5000)
             .map(|i| {
                 let x = (i % 100) as f64 * 8.0;
                 let y = (i / 100) as f64 * 8.0;
                 vec![(x, y), (x, y + 4.0), (x + 4.0, y + 4.0), (x + 4.0, y)]
             })
-            .collect(),
+            .collect();
+        Outline::polygon(&contours)
     };
     let base = || GlyphSpec { ch: None, advance: 1000, shape: GlyphShape::Simple(many()) };
     let composite = GlyphSpec { ch: Some('가'), advance: 1000, shape: GlyphShape::Composite(vec![0, 1, 2, 3]) };
     let result = build_font(&spec(vec![base(), base(), base(), base(), composite]));
     assert!(matches!(result, Err(TtfError::TooLarge(_))), "{:?}", result.err());
+}
+
+/// 실제 입력처럼 점이 촘촘한 획. 칸 너비의 0.3%마다 한 점, 좌표마다 ±`noise`(칸 너비 비율) 의사 난수 흔들림.
+fn dense_strokes(noise: f64) -> Vec<Stroke> {
+    let mut seed = 1u32;
+    let mut jitter = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        ((seed >> 8) as f64 / (1u32 << 24) as f64 * 2.0 - 1.0) * noise
+    };
+    let mut strokes = fixture_strokes();
+    for s in &mut strokes {
+        let mut dense = vec![s.samples[0]];
+        for w in s.samples.windows(2) {
+            let (a, b) = (&w[0], &w[1]);
+            let n = ((b.x - a.x).hypot(b.y - a.y) / 0.003).ceil().max(1.0) as usize;
+            dense.extend((1..=n).map(|i| {
+                let t = i as f64 / n as f64;
+                let mut p = *b;
+                p.x = a.x + (b.x - a.x) * t + jitter();
+                p.y = a.y + (b.y - a.y) * t + jitter();
+                p
+            }));
+        }
+        s.samples = dense;
+    }
+    strokes
+}
+
+fn simple_points(ttf: &[u8], gid: u32) -> usize {
+    let font = FontRef::new(ttf).unwrap();
+    match font.loca(None).unwrap().get_glyf(GlyphId::new(gid), &font.glyf().unwrap()).unwrap() {
+        Some(Glyph::Simple(g)) => g.num_points(),
+        _ => 0,
+    }
+}
+
+/// 일직선 위 촘촘한 점은 단순화로 사라져 성긴 입력과 같은 글리프가 된다.
+#[test]
+fn clean_dense_input_collapses() {
+    let sparse = generate(&fixture_strokes(), "테스트", 0).unwrap().ttf;
+    let dense = generate(&dense_strokes(0.0), "테스트", 0).unwrap().ttf;
+    assert_eq!(dense, sparse);
+}
+
+/// 단순화 허용 오차(1 unit)보다 큰 떨림은 모양으로 남아 점 수가 늘어난다. 실기기 떨림은 아직 모르므로 비관적 떨림
+/// ±1.5 unit에서의 회귀 관문으로만 쓴다(점 수 한도가 아님). 실측(2026-09-24): 최대 음절 값 2,662점,
+/// 최대 단순 글리프 1,523점, 33,576B. composite 점 수가 u16(65,535)을 넘으면 생성이 실패하므로 그 여유를 본다.
+#[test]
+fn noisy_input_stays_far_below_glyph_limits() {
+    let ttf = generate(&dense_strokes(0.0015), "테스트", 0).unwrap().ttf;
+    let worst = "가각값고과곽국"
+        .chars()
+        .map(|ch| component_gids(&ttf, ch).iter().map(|&g| simple_points(&ttf, g)).sum::<usize>())
+        .max();
+    assert!(worst.unwrap() <= 6000, "{worst:?}");
+    assert!(ttf.len() <= 70_000, "{}B", ttf.len());
 }

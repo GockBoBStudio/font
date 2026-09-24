@@ -36,10 +36,10 @@ pub fn components(strokes: &[Stroke], model: FinalModel, em: EmBox) -> BTreeMap<
             let c = out
                 .entry(slot)
                 .or_insert_with(|| Component { outline: Outline::default(), sample_id: sample_id.to_owned() });
-            c.outline.contours.extend(stroke_outline(s, em).contours);
+            c.outline.extend(stroke_outline(s, em));
         }
     }
-    out.retain(|_, c| !c.outline.contours.is_empty());
+    out.retain(|_, c| !c.outline.is_empty());
     out
 }
 

@@ -19,6 +19,7 @@ use write_fonts::{
 };
 
 use crate::outline::{EmBox, Outline};
+use kurbo::PathEl;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TtfError {
@@ -79,7 +80,7 @@ pub fn build_font(spec: &FontSpec) -> Result<Vec<u8>, TtfError> {
         vec![(None, upm / 2, simple(&notdef)?), (Some(' '), upm / 3, Glyph::Empty)];
     for g in &spec.glyphs {
         let glyph = match &g.shape {
-            GlyphShape::Simple(o) if o.contours.is_empty() => Glyph::Empty,
+            GlyphShape::Simple(o) if o.is_empty() => Glyph::Empty,
             GlyphShape::Simple(o) => simple(o)?,
             GlyphShape::Composite(_) => Glyph::Empty, // 단순 글리프를 모두 만든 뒤 채운다.
         };
@@ -321,7 +322,7 @@ pub fn validate(bytes: &[u8]) -> Result<Validation, TtfError> {
 /// FFI 관통 확인용: U+AC00(가)에 사각형 하나를 매핑한 폰트.
 pub fn smoke_font() -> Result<Vec<u8>, TtfError> {
     let em = EmBox::DEFAULT;
-    let square = Outline { contours: vec![vec![(100.0, -20.0), (100.0, 780.0), (900.0, 780.0), (900.0, -20.0)]] };
+    let square = Outline::polygon(&[vec![(100.0, -20.0), (100.0, 780.0), (900.0, 780.0), (900.0, -20.0)]]);
     build_font(&FontSpec {
         family: "Songeulkkol Smoke".into(),
         version: BASE_VERSION.into(),
@@ -340,16 +341,18 @@ fn limit(n: usize, what: impl FnOnce() -> String) -> Result<u16, TtfError> {
 }
 
 fn simple(outline: &Outline) -> Result<Glyph, TtfError> {
-    let mut path = kurbo::BezPath::new();
-    for contour in &outline.contours {
-        let mut it = contour.iter().map(|&(x, y)| (x.round(), y.round()));
-        let Some(first) = it.next() else { continue };
-        path.move_to(first);
-        for p in it {
-            path.line_to(p);
-        }
-        path.close_path();
-    }
+    let path: kurbo::BezPath = outline
+        .path
+        .elements()
+        .iter()
+        .map(|&el| match el {
+            PathEl::MoveTo(p) => PathEl::MoveTo(p.round()),
+            PathEl::LineTo(p) => PathEl::LineTo(p.round()),
+            PathEl::QuadTo(p1, p2) => PathEl::QuadTo(p1.round(), p2.round()),
+            PathEl::CurveTo(p1, p2, p3) => PathEl::CurveTo(p1.round(), p2.round(), p3.round()),
+            PathEl::ClosePath => PathEl::ClosePath,
+        })
+        .collect();
     let glyph = SimpleGlyph::from_bezpath(&path).map_err(|e| TtfError::Outline(format!("{e:?}")))?;
     limit(point_count(&glyph), || format!("단순 글리프 점 {}개", point_count(&glyph)))?;
     limit(glyph.contours.len(), || format!("단순 글리프 윤곽 {}개", glyph.contours.len()))?;
@@ -359,13 +362,11 @@ fn simple(outline: &Outline) -> Result<Glyph, TtfError> {
 fn notdef_outline(em: EmBox) -> Outline {
     let (w, top) = (em.units_per_em as f64 / 2.0, em.ascender as f64 * 0.8);
     let (m, inner) = (50.0, 100.0);
-    Outline {
-        contours: vec![
-            // 바깥(시계) + 안쪽(반시계) = 빈 사각형
-            vec![(m, 0.0), (m, top), (w - m, top), (w - m, 0.0)],
-            vec![(inner, m), (w - inner, m), (w - inner, top - m), (inner, top - m)],
-        ],
-    }
+    Outline::polygon(&[
+        // 바깥(시계) + 안쪽(반시계) = 빈 사각형
+        vec![(m, 0.0), (m, top), (w - m, top), (w - m, 0.0)],
+        vec![(inner, m), (w - inner, m), (w - inner, top - m), (inner, top - m)],
+    ])
 }
 
 /// PostScript 이름은 ASCII 영숫자만 허용된다. 한글처럼 버려지는 글자가 있으면 원래 이름의 해시를 붙여
