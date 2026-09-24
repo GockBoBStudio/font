@@ -10,6 +10,8 @@ VERT = [V.index(x) for x in 'ㅏㅑㅓㅕㅣㅐㅔㅒㅖ']
 HORIZ = [V.index(x) for x in 'ㅗㅛㅜㅠㅡ']
 MIX = [V.index(x) for x in 'ㅘㅙㅚㅝㅞㅟㅢ']
 OTHER = HORIZ + MIX
+ROWS = [(l, v, t) for l in range(19) for v in range(21) for t in range(28)]
+KINDS = ['세로', '가로', '섞임']
 OUT = Path(__file__).resolve().parents[1] / 'docs' / 'INPUT_SAMPLES.md'
 
 
@@ -31,8 +33,36 @@ def slots(row, shared_final=False):
 
 
 def universe(shared_final=False):
-    return set().union(*(slots((l, v, t), shared_final)
-                         for l in range(19) for v in range(21) for t in range(28)))
+    return covered(ROWS, shared_final)
+
+
+def covered(rows, shared_final=False):
+    return set().union(*(slots(r, shared_final) for r in rows))
+
+
+def lower_bound(need):
+    """한 글자는 초성 슬롯 하나와 종성 슬롯 최대 하나를 제공하고, 받침 유무 슬롯은 서로 겸할 수 없다."""
+    initials = [s for s in need if s[0] == 'L']
+    with_final = sum(s[3] for s in initials)
+    finals = sum(s[0] == 'T' for s in need)
+    return len(initials) - with_final + max(with_final, finals)
+
+
+def common(row):
+    """KS X 1001 완성형 2,350자(EUC-KR 2바이트)에 드는 상용 음절인지."""
+    return len(glyph(row).encode('euc-kr')) == 2
+
+
+def greedy_cover(rows, shared_final=False):
+    """남은 슬롯을 가장 많이 채우는 음절부터 고른다. 동점이면 `rows` 순서(코드포인트 순)가 앞선 것."""
+    provided = {r: slots(r, shared_final) for r in rows}
+    left = covered(rows, shared_final)
+    picked = []
+    while left:
+        best = max(rows, key=lambda r: len(provided[r] & left))
+        picked.append(best)
+        left -= provided[best]
+    return picked
 
 
 def build():
@@ -69,6 +99,15 @@ def main():
     for row in all_rows:
         s = ord(glyph(row)) - 0xAC00
         assert (s // 588, s % 588 // 28, s % 28) == row
+    assert lower_bound(universe()) == 119 and lower_bound(universe(True)) == 76
+    commons = [r for r in ROWS if common(r)]
+    assert len(commons) == 2350
+    full_need, full_reach = universe(), covered(commons)
+    full_cover, shared_cover = greedy_cover(commons), greedy_cover(commons, True)
+    full_bound, shared_bound = lower_bound(full_reach), lower_bound(universe(True))
+    unreachable = full_need - full_reach
+    assert covered(commons, True) == universe(True) and all(s[0] == 'T' for s in unreachable)
+    assert len(full_cover) >= full_bound and len(shared_cover) >= shared_bound
     lines = ['''# 최소 중복 한글 입력 표본 목록
 
 상태: 2026-09-23. [자모 구분·변환 설계](JAMO_PIPELINE.md)의 조건으로 계산한 **실험용 입력 목록**이다. 실제 손글씨 품질 검증 전이며 출시 입력량을 확정한 것은 아니다.
@@ -124,15 +163,55 @@ A–D에서 같은 초성 그룹의 초성 중복은 없다. 초성은 그룹이
 | 중성 · 받침 없음 | 21 / 21 | 21 / 21 |
 | 중성 · 받침 있음 | 21 / 21 | 21 / 21 |
 | 종성 종류 · 배치 구분 없음 | 27 / 27 | 27 / 27 |''']
-    for kind in ['세로', '가로', '섞임']:
+    for kind in KINDS:
         count = len({t for _, v, t in base if t and layout(v) == kind})
         lines.append(f'| 종성 · {kind} 배치 | {count} / 27 | 27 / 27 |')
     lines += [f'| 현행 모델 전체 슬롯 | {len(base_full)} / 199 | 199 / 199 |', '''
 전체 119글자에서 종성·배치 조합 81개는 각각 정확히 한 번 나온다. 동일 음절 중복은 0개다. 초성·중성까지 모든 반복을 없애는 것은 역할별 필요 수가 서로 달라 불가능하다. 추가 표본의 반복 자모는 품질 비교·대표 표본 선택에 활용한다.
 
 76글자의 역할 입력은 190회(38×2 + 38×3), 119글자는 319회(38×2 + 81×3)다. 이는 획 수나 버튼 누름 횟수가 아니며, 겹받침·복합모음은 역할 하나에 여러 획을 쓴다.
+''']
 
-## 앱 적용 및 검증
+    def cover_count(cover, bound):
+        return f'{len(cover)} ({"최솟값" if len(cover) == bound else "상한"})'
+
+    lines += [f'''## 자주 쓰는 음절로만 덮을 때
+
+자연스러운 문장으로 표본을 받으면 낯선 음절 대신 자주 쓰는 음절만 나온다고 보고, 그 대리 지표로 **KS X 1001 완성형 2,350자**만 후보로 삼아 계산했다. 문장 코퍼스로 계산한 값이 아니며, 2,350자에도 톺·꼲처럼 드물게 쓰는 음절이 들어 있고 실제 문장은 같은 음절을 반복하므로, 문장으로 받을 때 필요한 글자 수는 이보다 많다.
+
+| 항목 | 현행: 종성 × 배치 | 축소: 종성 공유 |
+|---|---:|---:|
+| 필요한 슬롯 | {len(full_need)} | {len(universe(True))} |
+| 상용 음절로 채울 수 있는 슬롯 | {len(full_reach)} | {len(universe(True))} |
+| 탐욕 선택 글자 수 | {cover_count(full_cover, full_bound)} | {cover_count(shared_cover, shared_bound)} |
+| 하한 | {full_bound} | {shared_bound} |
+
+탐욕 선택은 남은 슬롯을 가장 많이 채우는 음절부터 고른 결과로, 하한과 같지 않으면 최솟값이 아니라 상한이다. 하한은 채울 수 있는 슬롯에서 구한 값이다. 받침 없는 초성 슬롯 수에, 받침 있는 초성 슬롯 수와 종성 슬롯 수 중 큰 쪽을 더한다.
+
+상용 음절에 한 번도 나오지 않는 종성·배치 {len(unreachable)}개:
+
+| 모음 배치 | 종성 |
+|---|---|''']
+    for kind in KINDS:
+        finals = [T[t] for t in range(1, 28) if ('T', t, kind) in unreachable]
+        lines.append(f'| {kind} | {" ".join(finals) or "—"} |')
+    lines += [f'''
+이 슬롯은 문장형 입력으로는 얻을 수 없다. 현행 모델에서 낯선 안내 음절로 받으면 전체 하한 {lower_bound(full_need)}글자보다 줄지 않는다(아래 탐욕 선택에 더하면 {len(full_cover) + len(unreachable)}글자). 재사용 규칙([개발 문서](DEVELOPMENT.md)의 「슬롯 경로」)으로 채우면 상용 음절 {full_bound}–{len(full_cover)}글자로 줄일 수 있지만, 그 규칙의 품질이 검증된 뒤에만 가능하다. 종성 공유 모델은 상용 음절만으로 모두 채울 수 있다.
+
+현행 모델, 상용 음절 탐욕 선택 {len(full_cover)}글자:
+
+```text
+{' '.join(glyph(r) for r in full_cover)}
+```
+
+종성 공유 모델, 상용 음절 탐욕 선택 {len(shared_cover)}글자:
+
+```text
+{' '.join(glyph(r) for r in shared_cover)}
+```
+
+자연스러운 문장과 안내형 낱글자의 작성 시간·역할 분리 성공률 비교는 계산으로 대신할 수 없다. [자모 구분·변환 설계](JAMO_PIPELINE.md) §8의 사용자 비교(5번)에서 측정한다.
+''', '''## 앱 적용 및 검증
 
 1. 각 음절을 별도 칸에 보여준다. 이 목록을 문장처럼 이어 쓰게 하지 않는다.
 2. 기본 A–D부터 입력하고 단계별 미리보기를 제공한다. E–G의 필요 여부는 해당 종성 재사용 규칙의 검증 상태로 결정한다.
@@ -150,7 +229,7 @@ A–D에서 같은 초성 그룹의 초성 중복은 없다. 초성은 그룹이
 python3 scripts/build_sample_list.py
 ```
 
-검사 항목: 전체 후보 음절로 정의한 필요 슬롯과의 일치, 초성·중성·종성 커버리지, 종성·배치 중복 0건, 동일 음절 중복 0건, 표본 분해·재조합 일치, 모델별 최솟값 달성. 이는 입력 커버리지 검사이며 실제 폰트 품질 검사가 아니다.
+검사 항목: 전체 후보 음절로 정의한 필요 슬롯과의 일치, 초성·중성·종성 커버리지, 종성·배치 중복 0건, 동일 음절 중복 0건, 표본 분해·재조합 일치, 모델별 최솟값 달성, 상용 음절(KS X 1001 2,350자)만으로의 도달·탐욕 커버. 이는 입력 커버리지 검사이며 실제 폰트 품질 검사가 아니다.
 ''']
     OUT.write_text('\n'.join(lines), encoding='utf-8')
     print(f'Written {OUT.name}: 76 base + 43 additional = 119 syllables; 199/199 slots covered.')
