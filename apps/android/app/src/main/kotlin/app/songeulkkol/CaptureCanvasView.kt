@@ -29,6 +29,12 @@ class CaptureCanvasView(context: Context) : View(context) {
     private val guidePaint = Paint().apply { color = Color.argb(38, 255, 204, 0) }
     private val maxCellPx = 560 * resources.displayMetrics.density
 
+    init {
+        // 하드웨어 캔버스의 메시 렌더링은 Galaxy S25 Edge(Android 16)에서 획 아래로 세로 줄무늬가 번진다.
+        // 소프트웨어 레이어에서는 렌더러가 경로로 그린다. 확정 획을 더할 때만 다시 그리므로 비용은 작다.
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+    }
+
     /** 음절 칸의 캔버스 좌표. 배치 전에는 비어 있다. */
     var cellRect = CellRect(0.0, 0.0, 0.0, 0.0)
         private set
