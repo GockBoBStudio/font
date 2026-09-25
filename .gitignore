@@ -62,6 +62,11 @@ datasets/handwriting_fonts/ttf/
 datasets/real_handwriting/
 ml/runs/
 
+# 공개 코드에 딸린 폰트·이미지 (어비 예제 폰트는 재배포 금지. ml/vendor/README.md대로 다시 받는다)
+ml/vendor/**/*.ttf
+ml/vendor/**/*.png
+ml/vendor/**/*.jpg
+
 # Rust
 target/
 
