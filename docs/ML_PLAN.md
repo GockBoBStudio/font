@@ -223,7 +223,7 @@
 | Text-Conditioned Diffusion Model for High-Fidelity Korean Font Generation (DK-Font) | 2025 | arXiv 2504.21325 | 본문 일부 | 한국어, 참고 1자, 발음 텍스트 인코더, 2,350자, T=1000 |
 | DML-Font | 2026 KSII TIIS | doi 10.3837/tiis.2026.05.013 | 초록 | 한글 자모 분해 텍스트 인코딩 + 여러 참고 이미지 diffusion |
 | Positional Component-Guided Hangul Font Image Generation | 2025 Electronics | doi 10.3390/electronics14132699 | 초록 | YOLOv8-Seg로 초·중·종 위치별 자모 분할 데이터를 만들고 cGAN을 조건화. 우리 라벨 계획의 선례 |
-| SKFont: skeleton-driven Korean font generator | 2021 IJDAR | doi 10.1007/s10032-021-00374-4 | 제목만 | 골격 기반 한글 생성. 본문 확인 필요 |
+| SKFont: skeleton-driven Korean font generator | 2021 IJDAR | doi 10.1007/s10032-021-00374-4, `ammar-deep/SKFont` | 초록(저장소 README) | 114자 → 나머지 생성. 음절 이미지 생성 → 골격 추출 → 골격에 필체 입히기의 3단계 pix2pix. 새 필체마다 파인튜닝(예시 500 epoch)이라 기기용으로는 무겁다. 골격 중간 단계는 우리 중심선 획 방식과 맞는다. 코드는 개인·학술 용도만 허용 |
 | Hangul Fonts Dataset | 2019 | arXiv 1905.13308 | 초록 | 한글 폰트 35종 × 11,172자 조합 구조 데이터셋 |
 | Active Reference Acquisition in Few-Shot Font Generation | 2026 | arXiv 2606.16502 | 본문 일부 | 다음에 요청할 글자를 부분 특징 범위로 고르면 무작위보다 나음. 라틴 대문자만. 보완 루프의 선례 |
 | Few-Part-Shot Font Generation | 2025 | arXiv 2509.10006 | 본문 일부 | 글자 전체가 아니라 부분 모양만으로 폰트 생성. 라틴, 폰트 패밀리 단위 분할 |
