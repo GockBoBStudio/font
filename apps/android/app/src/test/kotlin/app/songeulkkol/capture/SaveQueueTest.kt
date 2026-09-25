@@ -155,7 +155,7 @@ class SaveQueueTest {
 
         val second = CaptureSession(listOf(SampleSpec.of('간')!!))
         second.restore(await { queue.loadResumeState(it) })
-        assertFalse(second.rolesInOrder)
+        assertFalse(second.rolesFitBar)
         second.writeTo(queue, at(0.2, 0.7), at(0.2, 0.9), at(0.8, 0.9)) // 받침 ㄴ
         assertEquals(listOf(Role.V, Role.L, Role.T), second.currentRoles)
         assertEquals(second.currentRoles, active(queue).map { it.role })

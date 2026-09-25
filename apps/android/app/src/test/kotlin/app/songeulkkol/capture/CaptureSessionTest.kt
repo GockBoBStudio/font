@@ -134,6 +134,16 @@ class CaptureSessionTest {
     }
 
     @Test
+    fun restoredRolesWithoutValidBoundariesDoNotFitBar() {
+        assertTrue(fitsBar(emptyList(), hasFinal = true))
+        assertTrue(fitsBar(listOf(Role.L), hasFinal = true))
+        assertTrue(fitsBar(listOf(Role.L, Role.V, Role.T), hasFinal = true))
+        assertFalse("순서 섞임", fitsBar(listOf(Role.V, Role.L), hasFinal = true))
+        assertFalse("중성 없이 종성", fitsBar(listOf(Role.L, Role.T), hasFinal = true))
+        assertFalse("초성 없음", fitsBar(listOf(Role.V), hasFinal = false))
+    }
+
+    @Test
     fun dragKeepsBoundariesValid() {
         for (n in 1..4) {
             for (hasFinal in listOf(true, false)) {

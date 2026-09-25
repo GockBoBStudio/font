@@ -211,6 +211,15 @@ final class CaptureSessionTests: XCTestCase {
         XCTAssertFalse(inOrder([.l, .v, .l]))
     }
 
+    func testRestoredRolesWithoutValidBoundariesDoNotFitBar() {
+        XCTAssertTrue(fitsBar([], hasFinal: true))
+        XCTAssertTrue(fitsBar([.l], hasFinal: true))
+        XCTAssertTrue(fitsBar([.l, .v, .t], hasFinal: true))
+        XCTAssertFalse(fitsBar([.v, .l], hasFinal: true), "순서 섞임")
+        XCTAssertFalse(fitsBar([.l, .t], hasFinal: true), "중성 없이 종성")
+        XCTAssertFalse(fitsBar([.v], hasFinal: false), "초성 없음")
+    }
+
     func testDragKeepsBoundariesValid() {
         for n in 1 ... 4 {
             for hasFinal in [true, false] {
@@ -440,7 +449,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
 
         let second = CaptureSession(samples: [spec])
         second.restore(from: try waitFor { queue.loadResumeState(completion: $0) })
-        XCTAssertFalse(second.rolesInOrder)
+        XCTAssertFalse(second.rolesFitBar)
         write(second, queue, [at(0.2, 0.7), at(0.2, 0.9), at(0.8, 0.9)]) // 받침 ㄴ
         XCTAssertEqual(second.currentRoles, [.v, .l, .t])
         XCTAssertEqual(try active(queue).map(\.role), second.currentRoles)

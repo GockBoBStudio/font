@@ -66,12 +66,8 @@ final class BoundaryBarView: UIView {
         setNeedsDisplay()
     }
 
-    /// 한 획뿐이면 초성밖에 될 수 없어 손잡이를 두지 않는다. 단계 입력으로 복원해 중간 역할이 빈 표본(`[초성][종성]`)도
-    /// 막대가 놓일 수 없는 경계라 손잡이를 두지 않는다.
-    private var hasHandles: Bool {
-        roles.count >= 2 && ordered
-            && validBoundaries(first: shownFirst, second: shownSecond, count: roles.count, hasFinal: hasFinal)
-    }
+    /// 한 획뿐이면 초성밖에 될 수 없어 손잡이를 두지 않는다. 경계로 나타낼 수 없는 복원 표본(`fitsBar`)도 손잡이를 두지 않는다.
+    private var hasHandles: Bool { roles.count >= 2 && fitsBar(roles, hasFinal: hasFinal) }
 
     private var cellWidth: CGFloat { bounds.width / CGFloat(max(roles.count, 1)) }
 

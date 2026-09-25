@@ -8,10 +8,10 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import app.songeulkkol.capture.dragBoundary
+import app.songeulkkol.capture.fitsBar
 import app.songeulkkol.capture.grabHandle
 import app.songeulkkol.capture.inOrder
 import app.songeulkkol.capture.roleAt
-import app.songeulkkol.capture.validBoundaries
 import uniffi.ink_contract.Role
 import kotlin.math.roundToInt
 
@@ -67,12 +67,8 @@ class BoundaryBarView(context: Context, private val roleColors: Map<Role, Int>) 
         invalidate()
     }
 
-    /**
-     * 한 획뿐이면 초성밖에 될 수 없어 손잡이를 두지 않는다. 단계 입력으로 복원해 중간 역할이 빈 표본(`[초성][종성]`)도
-     * 막대가 놓일 수 없는 경계라 손잡이를 두지 않는다.
-     */
-    private val hasHandles get() =
-        roles.size >= 2 && ordered && validBoundaries(shownFirst, shownSecond, roles.size, hasFinal)
+    /** 한 획뿐이면 초성밖에 될 수 없어 손잡이를 두지 않는다. 경계로 나타낼 수 없는 복원 표본([fitsBar])도 손잡이를 두지 않는다. */
+    private val hasHandles get() = roles.size >= 2 && fitsBar(roles, hasFinal)
 
     private val cellWidth get() = width.toFloat() / roles.size.coerceAtLeast(1)
 

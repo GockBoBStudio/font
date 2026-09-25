@@ -161,8 +161,8 @@ class CaptureSession(val samples: List<SampleSpec>) {
     /** 현재 표본의 획 ID(확정 순서). */
     val currentStrokeIds: List<String> get() = current?.strokes?.map { it.id }.orEmpty()
 
-    /** 현재 표본의 역할이 획 순서대로 초·중·종성으로 이어지는지. 아니면(단계 입력으로 복원) 경계 막대로 나타낼 수 없다. */
-    val rolesInOrder: Boolean get() = inOrder(currentRoles)
+    /** 현재 표본의 역할을 경계 막대로 나타낼 수 있는지([fitsBar]). 아니면(단계 입력으로 복원) 막대로 고칠 수 없다. */
+    val rolesFitBar: Boolean get() = fitsBar(currentRoles, currentSample.layout.hasFinal)
 
     /**
      * 음절을 마칠 때 나눈 결과가 2위 후보와 거의 비겨 경계 막대로 확인을 권하는지. 쓰는 중에는 후보가 많아 여백이
@@ -307,6 +307,16 @@ fun validBoundaries(first: Int, second: Int, n: Int, hasFinal: Boolean): Boolean
 
 /** 역할이 획 순서대로 초·중·종성으로 이어지는지(`[초성][중성][종성]`). */
 fun inOrder(roles: List<Role>): Boolean = roles.zipWithNext().all { (a, b) -> a <= b }
+
+/**
+ * 역할을 경계 막대의 경계로 나타낼 수 있는지. 순서가 섞였거나([inOrder]) 중간 역할이 빈(`[초성][종성]`) 표본은
+ * 단계 입력으로 복원한 것이라 [validBoundaries]를 지키는 경계가 없다. 획이 없으면 나타낼 것이 없어 맞는다고 본다.
+ */
+fun fitsBar(roles: List<Role>, hasFinal: Boolean): Boolean {
+    if (roles.isEmpty()) return true
+    val first = roles.count { it == Role.L }
+    return inOrder(roles) && validBoundaries(first, first + roles.count { it == Role.V }, roles.size, hasFinal)
+}
 
 /**
  * 경계 막대에서 칸 폭 단위 위치 `x`를 눌렀을 때 잡는 손잡이(1: 초성|중성, 2: 중성|종성). 가장 가까운 손잡이도

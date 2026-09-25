@@ -326,7 +326,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let step = "\(session.sampleIndex + 1)/\(session.samples.count)" + (sample.groupLabel.map { " (\($0))" } ?? "")
         prompt.text = "\(step)  \(sample.character)"
         cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
-        notice.text = session.rolesInOrder ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
+        notice.text = session.rolesFitBar ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
         showRoles()
     }
 

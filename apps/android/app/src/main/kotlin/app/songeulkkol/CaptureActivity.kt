@@ -474,7 +474,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         prompt.text = "$step  ${sample.character}"
         canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
         showRoles()
-        if (!session.rolesInOrder) {
+        if (!session.rolesFitBar) {
             Toast.makeText(this, "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요.", Toast.LENGTH_LONG).show()
         }
     }

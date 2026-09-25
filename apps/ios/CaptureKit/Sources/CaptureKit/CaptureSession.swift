@@ -134,8 +134,8 @@ public final class CaptureSession {
     /// 현재 표본의 획 ID(확정 순서).
     public var currentStrokeIds: [String] { current?.strokes.map(\.id) ?? [] }
 
-    /// 현재 표본의 역할이 획 순서대로 초·중·종성으로 이어지는지. 아니면(단계 입력으로 복원) 경계 막대로 나타낼 수 없다.
-    public var rolesInOrder: Bool { inOrder(currentRoles) }
+    /// 현재 표본의 역할을 경계 막대로 나타낼 수 있는지(`fitsBar`). 아니면(단계 입력으로 복원) 막대로 고칠 수 없다.
+    public var rolesFitBar: Bool { fitsBar(currentRoles, hasFinal: currentSample.layout.hasFinal) }
 
     /// 음절을 마칠 때 나눈 결과가 2위 후보와 거의 비겨 경계 막대로 확인을 권하는지. 쓰는 중에는 후보가 많아 여백이
     /// 다르게 분포하므로 보지 않는다.
@@ -288,6 +288,15 @@ public func validBoundaries(first: Int, second: Int, count n: Int, hasFinal: Boo
 /// 역할이 획 순서대로 초·중·종성으로 이어지는지(`[초성][중성][종성]`).
 public func inOrder(_ roles: [Role]) -> Bool {
     zip(roles, roles.dropFirst()).allSatisfy { $0.rank <= $1.rank }
+}
+
+/// 역할을 경계 막대의 경계로 나타낼 수 있는지. 순서가 섞였거나(`inOrder`) 중간 역할이 빈(`[초성][종성]`) 표본은
+/// 단계 입력으로 복원한 것이라 `validBoundaries`를 지키는 경계가 없다. 획이 없으면 나타낼 것이 없어 맞는다고 본다.
+public func fitsBar(_ roles: [Role], hasFinal: Bool) -> Bool {
+    if roles.isEmpty { return true }
+    let first = roles.filter { $0 == .l }.count
+    let second = first + roles.filter { $0 == .v }.count
+    return inOrder(roles) && validBoundaries(first: first, second: second, count: roles.count, hasFinal: hasFinal)
 }
 
 /// 경계 막대에서 칸 폭 단위 위치 `x`를 눌렀을 때 잡는 손잡이(1: 초성|중성, 2: 중성|종성). 가장 가까운 손잡이도
