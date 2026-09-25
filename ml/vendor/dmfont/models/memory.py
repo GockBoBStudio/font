@@ -48,9 +48,9 @@ class DynamicMemory(nn.Module):
         """
         assert len(style_ids) == len(comp_addrs) == len(comp_feats), "Input sizes are different"
 
-        # batch iter
-        for style_id, comp_addrs_per_char, comp_feats_per_char in zip(style_ids,
-                                                                      comp_addrs,
+        # batch iter. id는 한 번에 CPU 정수로 옮긴다(점마다 .item()을 부르면 GPU 동기화가 수천 번 일어난다)
+        for style_id, comp_addrs_per_char, comp_feats_per_char in zip(style_ids.tolist(),
+                                                                      comp_addrs.tolist(),
                                                                       comp_feats):
             # comp iter
             for comp_addr, comp_feat in zip(comp_addrs_per_char, comp_feats_per_char):
@@ -66,7 +66,7 @@ class DynamicMemory(nn.Module):
                        ['mean' (default), 'first', 'rand', 'none']
         """
         out = []
-        for style_id, comp_addrs_per_char in zip(style_ids, comp_addrs):
+        for style_id, comp_addrs_per_char in zip(style_ids.tolist(), comp_addrs.tolist()):
             char_feats = []
             for comp_addr in comp_addrs_per_char:
                 comp_feat = self.read_point(style_id, comp_addr, reduction)
@@ -79,13 +79,13 @@ class DynamicMemory(nn.Module):
         return out
 
     def write_point(self, style_id, comp_addr, data):
-        self.memory.setdefault(style_id.item(), {}) \
-                   .setdefault(comp_addr.item(), []) \
+        self.memory.setdefault(style_id, {}) \
+                   .setdefault(comp_addr, []) \
                    .append(data)
 
     def read_point(self, style_id, comp_addr, reduction='mean'):
         """ Point read """
-        comp_feats = self.memory[style_id.item()][comp_addr.item()]
+        comp_feats = self.memory[style_id][comp_addr]
         return self.reduce_features(comp_feats, reduction)
 
     def reduce_features(self, feats, reduction='mean'):
@@ -107,12 +107,12 @@ class DynamicMemory(nn.Module):
         self.memory = {}
 
     def reset_batch(self, style_ids, comp_addrs):
-        for style_id, comp_addrs_per_char in zip(style_ids, comp_addrs):
+        for style_id, comp_addrs_per_char in zip(style_ids.tolist(), comp_addrs.tolist()):
             for comp_addr in comp_addrs_per_char:
                 self.reset_point(style_id, comp_addr)
 
     def reset_point(self, style_id, comp_addr):
-        self.memory[style_id.item()].pop(comp_addr.item())
+        self.memory[style_id].pop(comp_addr)
 
 
 class PersistentMemory(nn.Module):
