@@ -51,6 +51,9 @@ npm-debug.log*
 experiments/composition-level/fonts/*.ttf
 experiments/composition-level/fonts/*.otf
 
+# 손글씨 폰트 학습 데이터 (datasets/handwriting_fonts/fetch.py로 다시 받는다. 목록·라이선스는 manifest.csv)
+datasets/handwriting_fonts/fonts/
+
 # Rust
 target/
 
