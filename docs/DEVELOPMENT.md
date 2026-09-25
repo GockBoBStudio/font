@@ -14,7 +14,7 @@ fixtures/ink           합성 획 명령 (실제 손글씨 아님)
 apps/ios               XcodeGen + UIKit 호스트, PencilKit 작성 화면
 apps/ios/CaptureKit    작성 화면의 UI 없는 로직(획 변환·역할 상태·저장 큐) + Rust 바인딩. macOS에서 swift test
 apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity. 작성 로직(capture/)은 iOS CaptureKit을 옮긴 것이며 호스트 JVM에서 테스트
-apps/shared_ui         Flutter 관문 대기 (미연결)
+apps/shared_ui         Flutter 모듈 예정 (4단계, 미연결)
 benchmarks/ink         실기기 입력 지연 기록 템플릿
 ```
 
