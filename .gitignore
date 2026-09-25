@@ -54,6 +54,14 @@ experiments/composition-level/fonts/*.otf
 # 손글씨 폰트 학습 데이터 (datasets/handwriting_fonts/fetch.py로 다시 받는다. 목록·라이선스는 manifest.csv)
 datasets/handwriting_fonts/fonts/
 
+# AI Hub 데이터 (이용 신청 후 aihub.or.kr에서 다시 받는다. 재배포 금지)
+datasets/aihub/
+
+# ML 학습용 파생 파일 (docs/ML_PLAN.md 준비 단계로 다시 만든다)
+datasets/handwriting_fonts/ttf/
+datasets/real_handwriting/
+ml/runs/
+
 # Rust
 target/
 

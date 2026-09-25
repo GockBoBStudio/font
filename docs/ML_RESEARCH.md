@@ -1,0 +1,78 @@
+# AI 슬롯 생성 — 선행 연구와 외부 데이터 조사
+
+조사일: 2026-09-25. arXiv, OpenAlex, Semantic Scholar, GitHub, AI Hub에서 찾았다. 학습 계획은 [ML_PLAN](ML_PLAN.md)에 있다.
+
+"읽은 범위"가 초록인 항목은 초록만 보고 적었다.
+
+## 계획을 바꾼 발견
+
+1. **한글 손글씨 few-shot 생성의 기준 실험이 있고, 그 데이터 대부분이 이미 우리에게 있다.**
+   - DM-Font(ECCV 2020)는 어비(UhBee) 손글씨 86종, 2,448자로 실험했다. 참고 글자 30자를 주고 나머지를 만들었다.
+   - 이 실험의 폰트 목록은 공개 코드(`clovaai/dmfont`의 `meta/kor_split.json`)에 있다.
+   - 그 86종 중 75종(학습 60, 평가 15)이 우리 수집본(눈누 어비 76종)과 파일 이름으로 일치한다. 75종 모두 2,448자를 빠짐없이 담고 있다.
+   - 한국어 학습 체크포인트(`korean-handwriting.pth`, 192MB)가 공개돼 있다.
+2. **자모 픽셀 라벨이 없어도 학습할 수 있다.** DM-Font는 음절에 어떤 자모가 있는지(유니코드로 계산되는 라벨)만 쓰고, 자모별 상자나 마스크는 쓰지 않는다. MX-Font도 자모 라벨을 약한 감독으로만 쓴다. 윤곽 배정이나 영역 모델은 출력을 슬롯 단위로 할 때만 필요하다.
+3. **자모마다 한 번씩 보려면 최소 28자가 필요하다.**
+   - DM-Font는 참고 글자를 초성 19·중성 21·종성 28개가 모두 나오도록 골랐다(최소 28자). 참고 글자에서 자모별 필체 특징을 꺼내 쓰는 구조라 이 조건을 전제로 한다.
+   - 통합 저장소의 한국어 참고 글자 목록(`data/kor/ref_chars.json`)은 36자이고 초성 19·중성 21·종성 28을 모두 덮는다(직접 확인).
+   - MX-Font는 참고 글자 4자로 생성했고, 중국어로 학습한 모델로 한글도 만들었다. 28자 미만 선택지는 이런 모델이 있어야 한다.
+4. **"표준 글꼴을 사용자 필체로 변형하는" 방식은 표준 글꼴처럼 보이는 결과로 수렴할 수 있다.**
+   - 한 개인 프로젝트 보고서(2608.15812)의 결과다. 사용자 한 명의 한자 197자로 실험했고, 확산 모델 개인화·필체 임베딩·변형 기반 방법이 모두 "표준 글꼴의 변형" 같은 결과를 냈다.
+   - 결국 여러 사람의 실제 손글씨 중 사용자와 가장 맞는 것을 글자마다 골라 섞는 방식(한 줄에 약 30명의 글씨)이 가장 나았다.
+   - 단일 저자 프리프린트이고 동료 심사를 받지 않았다. 그래도 우리 비교 기준과 평가 설계에 직접 걸리는 위험이다.
+5. **자모를 다 덮으면 참고 글자를 무작위로 골라도 결과가 거의 같았다.**
+   - DM-Font에서 서로 다른 무작위 참고 세트 8개의 SSIM 표준편차는 0.001이었다.
+   - 2606.16502는 모자란 부분(획 모양 특징)을 가장 많이 채우는 글자를 다음에 요청하는 방식이 무작위보다 낫다고 보고했다. 라틴 대문자(Google Fonts)로만 확인됐다. 보완 루프의 선례다.
+
+## 공개 코드
+
+| 저장소 | 내용 | 라이선스 | 확인한 것 |
+|---|---|---|---|
+| `clovaai/dmfont` | DM-Font 원본 구현, 한국어·태국어 체크포인트 | MIT | 128×128, batch 12, 20만 회(`cfgs/kor.yaml`). 폰트 목록 `meta/kor_split.json`. 픽셀 평가 `evaluator.py --mode cv-save` |
+| `clovaai/fewshot-font-generation` | FUNIT·DM-Font·LF-Font·MX-Font 통합 구현, 평가용 분류기 학습(`train_evaluator.py`) | MIT. 단 FUNIT 폴더와 `base/modules/modules.py`(43줄, FUNIT에서 가져옴)는 NVlabs FUNIT의 CC BY-NC-SA 4.0 | 한국어 가중치는 DM만 있고 MX는 중국어뿐. MX 기본 80만 회, batch 8. `.cuda` 호출 155곳. 폰트는 한 확장자만 읽는다(`glob("*.ttf")`). Pillow 10에서 없어진 `font.getsize`를 쓴다. 글자마다 외곽 상자를 128px에 맞춰 늘려 그려 음절 칸 안의 위치·크기가 사라진다 |
+| `ammar-deep/SKFont` | SKFont(TensorFlow 1.13) | 개인·학술 용도만 | 새 필체마다 파인튜닝 |
+
+## 외부 데이터
+
+### AI Hub 71307 「개인 특정을 위한 자필과 모사 필기체 데이터」(받음, `datasets/aihub/71307/`)
+
+- 라벨링 데이터만 받았다: `TL.zip` 14.1GB(69,090 JSON), `VL.zip` 1.8GB(8,700 JSON). 압축을 풀면 약 115GB다. CRC 검사는 통과했다.
+- JSON마다 펜 궤적(`track[].sensing_feature`의 x·y, 필압, DOWN/UP/MOVE, 시각)과 작성자 정보(성별·연령대·자세)가 있다.
+- 작성자 학습 2,303명 + 검증 290명이고 두 세트에 겹치는 사람이 없다. **한 사람은 문장 하나만** 자세 3가지 × 5회 = 15번 썼다. 자필 폴더마다 같은 번호의 모사(다른 사람이 흉내 냄) 폴더가 짝으로 있다.
+- 문장 30개(수능·모의평가 문구)는 음절 153종이고, 초성 19/19·중성 14/21·종성 20/27을 덮는다.
+- 궤적을 그려 보니 글자가 또렷하고 단어 사이가 떨어져 있다.
+- 쓸 곳: 글자 이미지 → 획 순서·좌표 복원 모델의 학습 데이터, 같은 사람 안의 편차 측정("내 글씨 같다"의 기준).
+- 못 쓰는 곳: 몇 자로 한 사람의 필체를 배우는 학습(한 사람당 약 13자).
+
+### AI Hub 81 「한국어 글자체 이미지」(받지 않음)
+
+- 11,172자 인쇄체 폰트 50종, 손글씨 약 250만 자(성별·연령별 작성), 간판 등 실사 10만 장. 라벨은 글자 내용과 상자 좌표다. 펜 궤적은 없다.
+- 작성자 번호가 라벨에 있으면 실제 손글씨 평가 세트가 될 수 있다. 소개 페이지로는 확인하지 못했다.
+
+## 관련 연구
+
+| 논문 | 연도·게재 | ID | 읽은 범위 | 시사점 |
+|---|---|---|---|---|
+| Few-shot Compositional Font Generation with Dual Memory (DM-Font) | 2020 ECCV | arXiv 2005.10510, `clovaai/dmfont` | 본문 | 한글 손글씨 기준 실험. 어비 86종·2,448자, 폰트 80%/글자 90% 분할, 참고 30자. 최소 28자로 모든 자모를 덮음. 자모 라벨만 사용. 참고 세트 8개의 SSIM 표준편차 0.001. 비전문가 88명 × 150자로 따로 평가 |
+| Few-shot Font Generation with Localized Style Representations and Factorization (LF-Font) | 2021 AAAI | arXiv 2009.11042 | 본문 일부 | 자모 요소 × 필체 요소 분해로 참고 글자를 줄이려는 설계 |
+| Multiple Heads are Better than One (MX-Font) | 2021 ICCV | arXiv 2104.00887, `clovaai/mxfont` | 본문 일부 | 참고 4자. 자모 라벨은 약한 감독. 중국어로 학습해 한글 생성 |
+| Diff-Font | 2024 IJCV | arXiv 2212.05895 | 초록 | 획 단위 조건의 diffusion, 참고 1자 |
+| FontDiffuser | 2023 | arXiv 2312.12142 | 본문 일부 | 참고 1자 diffusion, DPM-Solver++ 20단계 |
+| HFH-Font | 2024 ACM TOG | arXiv 2410.06488 | 본문 일부 | 자모 인지 조건, 참고 글자 선택 전략, 증류로 1단계 생성, 1024px 뒤 벡터화. 사용자 판별 정답률 51.07%(93명) |
+| Text-Conditioned Diffusion Model for High-Fidelity Korean Font Generation (DK-Font) | 2025 | arXiv 2504.21325 | 본문 일부 | 한국어, 참고 1자, 발음 텍스트 인코더, 2,350자, 학습 T=1000. 생성 단계 수는 확인하지 못함 |
+| DML-Font | 2026 KSII TIIS | doi 10.3837/tiis.2026.05.013 | 초록 | 한글 자모 분해 텍스트 인코딩 + 여러 참고 이미지 diffusion |
+| Positional Component-Guided Hangul Font Image Generation | 2025 Electronics | doi 10.3390/electronics14132699 | 초록 | YOLOv8-Seg로 초·중·종 위치별 자모 분할 데이터를 만들고 cGAN을 조건화. 슬롯 라벨의 선례 |
+| SKFont: skeleton-driven Korean font generator | 2021 IJDAR | doi 10.1007/s10032-021-00374-4, `ammar-deep/SKFont` | 초록(저장소 README) | 114자 → 나머지. 음절 생성 → 골격 추출 → 필체 입히기의 3단계 pix2pix. 필체마다 파인튜닝(예시 500 epoch). 비교 대상일 뿐 기반 모델 후보는 아님 |
+| Hangul Fonts Dataset | 2019 | arXiv 1905.13308 | 초록 | 한글 폰트 35종 × 11,172자 조합 구조 데이터셋 |
+| Active Reference Acquisition in Few-Shot Font Generation | 2026 | arXiv 2606.16502 | 본문 일부 | 다음에 요청할 글자를 부분 특징 범위로 고르면 무작위보다 나음. 라틴 대문자만 |
+| Few-Part-Shot Font Generation | 2025 | arXiv 2509.10006 | 본문 일부 | 글자 일부 모양만으로 폰트 생성. 라틴, 폰트 패밀리 단위 분할 |
+| From Generation to Matching (개인 한자 손글씨) | 2026 | arXiv 2608.15812 | 본문 | 단일 저자 프리프린트. 표준 글꼴 중심 개인화는 표준 글꼴처럼 보임. 여러 사람 실제 글씨를 글자마다 골라 섞는 방식이 나았음. 맞음과 닮음을 따로 평가 |
+| FontRNN | 2019 CGF | doi 10.1111/cgf.13861 | 초록 | 글자를 궤적 점열로 생성. 수백 자로 학습해 수천 자 생성 |
+| SCFont | 2019 AAAI | doi 10.1609/aaai.v33i01.33014015 | 초록 | 궤적 변환 뒤 윤곽 세부 복원 |
+| Write Like You | 2021 CGF | doi 10.1111/cgf.142621 | 초록 | 온라인 한자 손글씨 필체 전이(메타 학습) |
+| Disentangling Writer and Character Styles (SDT) | 2023 | arXiv 2303.14736 | 본문 일부 | 작가·글자 수준 필체 분리. CASIA-OLHWDB 1,020명·약 370만 자. 일본어·인도 문자에도 적용 |
+| DNA: Open-Set Online Handwriting Generation | 2025 | arXiv 2511.22064 | 초록 | 본 적 없는 글자의 온라인 손글씨 생성 |
+| Decoupling Layout from Glyph in Online Chinese Handwriting Generation | 2025 ICLR | arXiv 2410.02309 | 초록 | 배치와 글자 모양을 따로 생성 |
+| Online trajectory recovery from offline handwritten Japanese kanji | 2020 | arXiv 2009.04284 | 초록 | 이미지에서 펜 궤적 복원 |
+| Handwriting Trajectory Recovery with Diffusion Models | 2026 | arXiv 2607.03422 | 초록 | diffusion 궤적 복원, 다른 문자로 옮겨도 동작 |
+| Advancements in Chinese font generation since deep learning era: A survey | 2025 | arXiv 2508.06900 | 초록 | 한자 폰트 생성 조사 논문. 추가 문헌 찾을 때 참고 |
