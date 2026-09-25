@@ -295,9 +295,20 @@ final class CaptureSessionTests: XCTestCase {
         XCTAssertTrue(session.currentRoles.isEmpty)
     }
 
+    func testExperimentListAppendsRustExperimentGroup() {
+        let samples = SampleSpec.experiment
+        let standard = SampleSpec.standard.count
+        XCTAssertEqual(samples.prefix(standard).map(\.sampleId), SampleSpec.standard.map(\.sampleId))
+        XCTAssertEqual(Set(samples.map(\.sampleId)).count, samples.count)
+        let extra = samples.dropFirst(standard)
+        XCTAssertFalse(extra.isEmpty)
+        XCTAssertTrue(extra.allSatisfy { $0.groupLabel == experimentGroup().label })
+        XCTAssertEqual(Set(extra.compactMap { $0.jamo[.l] }), ["ㄱ", "ㄴ", "ㅅ", "ㅎ"])
+    }
+
     func testEveryListedSyllableHasGhost() throws {
-        // 목록 음절은 모두 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
-        for s in SampleSpec.standard { XCTAssertTrue(RoleGuide.hasGhost(s), s.character) }
+        // 실험 목록은 표준 목록 전체를 포함한다. 모두 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
+        for s in SampleSpec.experiment { XCTAssertTrue(RoleGuide.hasGhost(s), s.character) }
         XCTAssertFalse(RoleGuide.hasGhost(try XCTUnwrap(SampleSpec(character: "뷁"))))
     }
 }
