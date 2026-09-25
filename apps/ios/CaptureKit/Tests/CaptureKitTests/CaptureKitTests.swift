@@ -178,6 +178,19 @@ final class CaptureSessionTests: XCTestCase {
         XCTAssertEqual(session.currentSample.character, "가")
     }
 
+    func testPreviousSampleKeepsWrittenStrokes() throws {
+        let session = CaptureSession(samples: ["간", "가"].compactMap { SampleSpec(character: $0) })
+        XCTAssertThrowsError(try session.previousSample()) { XCTAssertEqual($0 as? CaptureSessionError, .noMoreSamples) }
+        gan.forEach { session.write($0) }
+        _ = try session.completeSample()
+        let roles = session.currentRoles
+        try session.nextSample()
+        try session.previousSample()
+        XCTAssertEqual(session.currentSample.character, "간")
+        XCTAssertEqual(session.currentRoles, roles)
+        XCTAssertFalse(try session.undoLast().isEmpty, "돌아온 글자도 되돌릴 수 있다")
+    }
+
     func testAmbiguousSplitAsksOnceWithoutReassigning() throws {
         let session = CaptureSession(samples: SampleSpec.prototype)
         // 둘째 세로획이 초성 구역 안(x 0.5)이지만 중성 구역과 0.11 떨어져, 획수 비용과 거의 비긴다(여백 0.013).

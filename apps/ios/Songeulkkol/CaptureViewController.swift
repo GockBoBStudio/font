@@ -103,6 +103,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let buttons = UIStackView(arrangedSubviews: [
             button("되돌리기") { [weak self] in self?.undo() },
             button("글자 다시 쓰기") { [weak self] in self?.rewrite() },
+            button("이전 글자") { [weak self] in self?.previousSample() },
             button("다음 글자") { [weak self] in self?.nextSample(force: false) },
         ])
         buttons.spacing = 12
@@ -266,6 +267,12 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         } catch CaptureSessionError.noMoreSamples {
             prompt.text = "표본을 모두 작성했습니다"
         } catch {}
+    }
+
+    private func previousSample() {
+        guard (try? session.previousSample()) != nil else { return }
+        refresh()
+        requestRedraw()
     }
 
     private func removeFromCanvas(_ ids: [String]) {

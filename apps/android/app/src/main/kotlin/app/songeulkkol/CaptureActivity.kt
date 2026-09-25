@@ -121,8 +121,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         boundaryBar = BoundaryBarView(this, roleColors).apply { onBoundaries = ::setBoundaries }
         val undoButton = button("되돌리기") { undo() }
         val rewriteButton = button("글자 다시 쓰기") { rewrite() }
+        val previousButton = button("이전 글자") { previousSample() }
         val nextButton = button("다음 글자") { nextSample(force = false) }
-        editButtons += listOf(undoButton, rewriteButton, nextButton)
+        editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton)
         generateButton = button("만들기") { generate() }
 
         setContentView(
@@ -141,7 +142,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 )
                 addView(boundaryBar)
                 addView(row(undoButton, rewriteButton))
-                addView(row(nextButton, generateButton))
+                addView(row(previousButton, nextButton, generateButton))
             },
         )
         saveQueue.onStatus = ::show
@@ -425,6 +426,17 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             confirm("${roleNames[e.role]}으로 나눈 획이 없습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
         } catch (_: CaptureSessionException.NoMoreSamples) {
             prompt.text = "표본을 모두 작성했습니다"
+        } catch (_: CaptureSessionException.StrokeInProgress) {
+        }
+    }
+
+    private fun previousSample() {
+        try {
+            session.previousSample()
+            redrawGeneration++
+            refresh()
+            requestRedraw()
+        } catch (_: CaptureSessionException.NoMoreSamples) {
         } catch (_: CaptureSessionException.StrokeInProgress) {
         }
     }

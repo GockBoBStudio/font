@@ -296,6 +296,13 @@ class CaptureSession(val samples: List<SampleSpec>) {
         }
         sampleIndex += 1
     }
+
+    /** 이전 표본. 잘못 넘긴 글자로 돌아가 되돌리기·다시 쓰기를 할 수 있다. 빈 역할 확인은 하지 않는다. */
+    fun previousSample() {
+        if (isStrokeActive) throw CaptureSessionException.StrokeInProgress()
+        if (sampleIndex == 0) throw CaptureSessionException.NoMoreSamples()
+        sampleIndex -= 1
+    }
 }
 
 /**

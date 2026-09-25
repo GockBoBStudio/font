@@ -99,6 +99,20 @@ class CaptureSessionTest {
     }
 
     @Test
+    fun previousSampleKeepsWrittenStrokes() {
+        val session = CaptureSession(listOf(SampleSpec.of('간')!!, SampleSpec.of('가')!!))
+        assertThrows<CaptureSessionException.NoMoreSamples> { session.previousSample() }
+        gan.forEach { session.write(*it) }
+        session.completeSample()
+        val roles = session.currentRoles
+        session.nextSample()
+        session.previousSample()
+        assertEquals("간", session.currentSample.character)
+        assertEquals(roles, session.currentRoles)
+        assertTrue("돌아온 글자도 되돌릴 수 있다", session.undoLast().isNotEmpty())
+    }
+
+    @Test
     fun ambiguousSplitAsksOnceWithoutReassigning() {
         val session = CaptureSession(SampleSpec.prototype)
         // 둘째 세로획이 초성 구역 안(x 0.5)이지만 중성 구역과 0.11 떨어져, 획수 비용과 거의 비긴다(여백 0.013).

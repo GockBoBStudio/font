@@ -271,6 +271,13 @@ public final class CaptureSession {
         }
         sampleIndex += 1
     }
+
+    /// 이전 표본. 잘못 넘긴 글자로 돌아가 되돌리기·다시 쓰기를 할 수 있다. 빈 역할 확인은 하지 않는다.
+    public func previousSample() throws {
+        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard sampleIndex > 0 else { throw CaptureSessionError.noMoreSamples }
+        sampleIndex -= 1
+    }
 }
 
 extension Role {
