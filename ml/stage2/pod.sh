@@ -22,6 +22,10 @@ RSYNC=(/opt/homebrew/bin/rsync -rtz --partial -e "ssh -i $KEY -p $port -o Strict
 
 case $cmd in
 up)
+  # GPU부터 본다. nvidia-smi는 보여도 CUDA 초기화(cuInit)가 실패하는 불량 호스트가 있어(2026-09-27, cuInit=999), 데이터를 올리기 전에 거른다
+  if ! $SSH "python -c 'import torch; assert torch.cuda.is_available(); torch.zeros(1).cuda()' 2>&1 | tail -2; exit \${PIPESTATUS[0]}"; then
+    echo "GPU 불량 호스트: CUDA를 쓸 수 없다. 이 Pod를 지우고 다른 호스트를 받는다" >&2; exit 3
+  fi
   $SSH 'command -v rsync >/dev/null || (apt-get update -qq && apt-get install -y -qq rsync >/dev/null)'
   $SSH "mkdir -p $REMOTE/ml/runs/stage0 $REMOTE/ml/runs/stage2"
   cd $ROOT
