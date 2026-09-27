@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import PencilKit
 
 /// 작성할 표본 하나. 역할 목록과 배치는 Rust 분해 결과로 정한다.
 public struct SampleSpec: Equatable {
@@ -98,11 +99,54 @@ public final class CaptureSession {
     private static let uncertainMargin = 0.02
     private static let zeroCosts = RoleCosts(l: 0, v: 0, t: 0)
 
+    /// 펜 다운(`beginStroke`)부터 PencilKit이 `canvasView.drawing`에 실제로 반영할 때(`contextForCommittedStroke`)까지
+    /// 기다리는 획 하나. 실기기에서 반영은 펜 뗀 시점보다 관측상 ~100ms 늦게 오고, 그동안 다음 획이 이미
+    /// 시작되는 게 예외가 아니라 일상이라(획 간격이 그보다 짧을 때가 흔함), 슬롯 하나로는 "누구 문맥인지"를
+    /// 표현할 수 없다. 펜 다운 순서 = PencilKit이 확정하는 순서라고 보고 큐로 맞춘다(Android `PendingStrokes`와 같은 발상).
+    private struct Pending {
+        let context: StrokeContext
+        /// 펜 다운 시점의 도구 색 역할. 획을 저장할 때 이 값을 그대로 쓴다 — 확정이 늦게 오는 동안
+        /// (관측 ~100ms) 다른 획 때문에 도구 색이 이미 바뀌었을 수 있어, 확정 시점 색을 읽으면 화면과
+        /// 저장 값이 어긋난다(재현·로그로 확인. 재시작해 저장소에서 다시 그리면 저장 값이 맞아 정상으로 보임).
+        let inkRole: Role
+        /// 이 획을 시작한 시각. 진단 로그에서 `PKStrokePath.creationDate`와 견줘 본다.
+        let beganAt: Date
+        var lifted = false
+        /// 펜을 뗀 시각. 확정 대기 시간 초과는 이 시각부터 잰다 — 시작 시각부터 재면, 그리는 데
+        /// 오래 걸린 정상 획(예: 1.5초짜리 동그라미)이 다 그리기도 전에 시간 초과로 버려진다.
+        var liftedAt: Date?
+    }
+
+    /// 확정 대기를 포기하는 시간(펜을 뗀 시점부터). PencilKit엔 명시적 취소 콜백이 없어, 이보다 오래 확정이
+    /// 안 오면 취소된 것으로 본다. Android `deferBack`의 1초와 같다.
+    private static let settleTimeout: TimeInterval = 1
+
     public let samples: [SampleSpec]
     public private(set) var sampleIndex = 0
-    /// 펜 다운 때 고정한 문맥. 도구 사용이 끝나면 비운다.
-    private var pendingContext: StrokeContext?
-    public var isStrokeActive: Bool { pendingContext != nil }
+    private var pendingStrokes: [Pending] = []
+
+    /// 지금 펜이 눌려 있다(아직 떼지 않은 획이 있다). 쓰는 중에만 막을 동작(캔버스 상호작용 끄기 등)의 최소 조건.
+    public var isStrokeActive: Bool { pendingStrokes.contains { !$0.lifted } }
+
+    /// 확정을 기다리는 획이 하나도 없다. `canvas.drawing`을 바꾸는 동작(다시 칠하기·되돌리기·다시 그리기)과
+    /// 표본 전환은 전부 이 조건에서만 안전하다 — `isStrokeActive`(펜이 닿아 있는지)만으로는 부족하다:
+    /// 펜을 뗀 뒤에도 PencilKit이 아직 반영하지 않은 획이 큐에 남아 있을 수 있다. 부수효과 없는 순수 값이다
+    /// (시간 초과 정리는 `pruneStale`이 한다 — 로그가 이 프로퍼티를 읽는 것만으로 상태가 바뀌면 안 된다).
+    public var isSettled: Bool { pendingStrokes.isEmpty }
+
+    /// 시간 안에 확정이 오지 않은 큐 앞쪽 항목을 버린다. 새 확정이 들어올 때, 그리고 컨트롤러가 타이머로도
+    /// 부른다 — 마지막으로 뗀 획이 끝내 확정되지 않으면(짧은 탭 등) 아무도 다시 부르지 않아 큐가 영원히
+    /// 안 빌 수 있기 때문이다. 버려진 문맥을 돌려준다(로그용, 비어 있으면 아무것도 안 버려짐).
+    @discardableResult
+    public func pruneStale(now: Date = Date()) -> [StrokeContext] {
+        var dropped: [StrokeContext] = []
+        while let first = pendingStrokes.first, let liftedAt = first.liftedAt, now.timeIntervalSince(liftedAt) > Self.settleTimeout {
+            dropped.append(first.context)
+            pendingStrokes.removeFirst()
+        }
+        return dropped
+    }
+
     private var nextOrder: [String: UInt32] = [:]
     private var written: [String: SampleStrokes] = [:]
 
@@ -122,7 +166,7 @@ public final class CaptureSession {
             sample.strokes.append(Written(id: s.strokeId, role: s.role, costs: nil))
         }
         for w in written.values { w.pinned = w.strokes.count }
-        pendingContext = nil
+        pendingStrokes = []
         let firstIncomplete = samples.firstIndex { sample in
             let roles = written[sample.sampleId]?.strokes.map(\.role) ?? []
             return sample.roles.contains { !roles.contains($0) }
@@ -152,18 +196,52 @@ public final class CaptureSession {
     // MARK: 획
 
     /// 펜 다운. 표본·음절 칸을 이 시점에 고정한다. 역할은 임시이며 확정할 때 다시 정한다.
+    /// 이전 획이 아직 확정 전이어도(큐에 남아 있어도) 새 획을 따로 큐에 쌓는다 — 실기기에서는 이게 정상 흐름이다.
     public func beginStroke(cellRect: CGRect, toolWidth: CGFloat) {
-        pendingContext = makeContext(cellRect: cellRect, toolWidth: toolWidth)
+        pendingStrokes.append(Pending(
+            context: makeContext(cellRect: cellRect, toolWidth: toolWidth), inkRole: provisionalRole, beganAt: Date()
+        ))
     }
 
-    /// 도구 사용 종료. 확정되지 않은(취소된) 획의 문맥은 버린다.
+    /// 펜 뗌. 아직 확정(`contextForCommittedStroke`)되지 않았다고 표시만 하고 큐에는 남긴다 — PencilKit이
+    /// 이 획을 `canvas.drawing`에 반영하는 게 이 호출보다 늦을 수 있다(실기기 관측). 진짜로 취소된
+    /// 획(확정이 끝내 오지 않을 게 확실한 경우)은 `cancelStroke()`로 큐에서 아예 지운다.
     public func endStroke() {
-        pendingContext = nil
+        if let i = pendingStrokes.lastIndex(where: { !$0.lifted }) {
+            pendingStrokes[i].lifted = true
+            pendingStrokes[i].liftedAt = Date()
+        }
     }
 
-    /// drawing에 새 획이 추가됐을 때 호출한다. 펜 다운 때 고정한 문맥이 없을 때만 칸 좌표를 계산한다.
-    public func contextForCommittedStroke(cellRect: @autoclosure () -> CGRect, toolWidth: CGFloat) -> StrokeContext {
-        pendingContext ?? makeContext(cellRect: cellRect(), toolWidth: toolWidth)
+    /// 확정되지 않을 게 확실한 획(예: 시스템이 취소한 제스처)을 큐에서 완전히 지운다. PencilKit 델리게이트에는
+    /// 이런 취소를 알려주는 콜백이 없어 지금은 테스트에서만 쓰지만, 나중에 그런 신호가 생기면 여기에 잇는다.
+    public func cancelStroke() {
+        if let i = pendingStrokes.lastIndex(where: { !$0.lifted }) { pendingStrokes.remove(at: i) }
+    }
+
+    /// `contextForCommittedStroke`가 돌려주는 값. `inkRole`은 이 획의 펜 다운 시점 도구 색이다.
+    /// 큐에 맞는 항목이 없어(추적 밖 획) 새로 만든 경우 `nil` — 호출자는 이때 무조건 다시 칠해야 한다.
+    public struct CommittedContext {
+        public let context: StrokeContext
+        public let inkRole: Role?
+    }
+
+    /// `pk`가 방금 `canvas.drawing`에 나타난 새 획일 때, 그 획의 펜 다운 문맥을 큐에서 꺼낸다. PencilKit이
+    /// 획을 그린 순서대로 확정한다는 것(추가 전용 배열)은 대체로 맞지만 순전한 가정일 뿐 검증 수단이
+    /// 없었다 — 코드 리뷰 지적. 그래서 순서만 믿지 않고, 확정을 기다리는(lifted) 항목 중 `pk.path.creationDate`가
+    /// 자기 펜 다운 시각(`beganAt`)과 가장 가까운 것을 고른다. 유령(시간 초과 대상)이 앞을 막고 있어도
+    /// 이 때문에 건너뛸 수 있어 더 안전하다. 큐에 lifted 항목이 없으면(추적 밖에서 생긴 획) 지금 상태로 새로 만든다.
+    public func contextForCommittedStroke(_ pk: PKStroke, cellRect: @autoclosure () -> CGRect, toolWidth: CGFloat) -> CommittedContext {
+        pruneStale()
+        let createdAt = pk.path.creationDate
+        let closest = pendingStrokes.enumerated()
+            .filter(\.element.lifted)
+            .min { abs($0.element.beganAt.timeIntervalSince(createdAt)) < abs($1.element.beganAt.timeIntervalSince(createdAt)) }
+        guard let (index, entry) = closest else {
+            return CommittedContext(context: makeContext(cellRect: cellRect(), toolWidth: toolWidth), inkRole: nil)
+        }
+        pendingStrokes.remove(at: index)
+        return CommittedContext(context: entry.context, inkRole: entry.inkRole)
     }
 
     private func makeContext(cellRect: CGRect, toolWidth: CGFloat) -> StrokeContext {
@@ -215,7 +293,7 @@ public final class CaptureSession {
     /// 경계 막대 보정. 앞 `first`획은 초성, `second`획까지는 중성, 나머지는 종성이다(받침 없는 음절은 `second` = 획 수).
     /// 모든 획의 역할을 고정하므로 이후에 쓰는 획만 자동으로 나눈다. 바뀐 획이 없으면 `nil`.
     public func setBoundaries(first: Int, second: Int) throws -> Command? {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         guard let sample = current else { return nil }
         let n = sample.strokes.count
         precondition(validBoundaries(first: first, second: second, count: n, hasFinal: currentSample.layout.hasFinal))
@@ -232,7 +310,7 @@ public final class CaptureSession {
 
     /// 표본의 마지막 획을 되돌리고 남은 획을 다시 나눈다. 되돌릴 획이 없으면 빈 목록.
     public func undoLast() throws -> [Command] {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         guard let sample = current, let last = sample.strokes.popLast() else { return [] }
         sample.pinned = min(sample.pinned, sample.strokes.count)
         sample.reviewed = false
@@ -242,7 +320,7 @@ public final class CaptureSession {
 
     /// 현재 표본의 획을 모두 비운다. 반환한 ID의 획을 캔버스에서도 지운다.
     public func rewriteSample() throws -> (commands: [Command], removed: [String]) {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         let removed = written.removeValue(forKey: currentSample.sampleId)?.strokes.map(\.id) ?? []
         if removed.isEmpty { return ([], removed) }
         return (currentSample.roles.map { .rewriteRole(sampleId: currentSample.sampleId, role: $0) }, removed)
@@ -254,7 +332,7 @@ public final class CaptureSession {
     /// 호출자는 색을 보여 주고 다음 글자로 넘어가지 않는다. 같은 획으로 다시 부르면 요청하지 않는다.
     /// `nil`이면 넘어가도 된다. 획이 모자라 나눌 수 없으면 `nextSample`이 빈 역할 확인을 요구한다.
     public func completeSample() throws -> Review? {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         guard let sample = current, !sample.reviewed else { return nil }
         let changed = resegment(sample, syllable: currentSample.syllable, complete: true)
         if changed.isEmpty, !needsCheck { return nil }
@@ -264,7 +342,7 @@ public final class CaptureSession {
 
     /// 다음 표본. 비어 있는 역할이 있으면 확인을 요구한다.
     public func nextSample(force: Bool = false) throws {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         guard sampleIndex + 1 < samples.count else { throw CaptureSessionError.noMoreSamples }
         if !force, let empty = currentSample.roles.first(where: { !currentRoles.contains($0) }) {
             throw CaptureSessionError.roleEmpty(empty)
@@ -274,7 +352,7 @@ public final class CaptureSession {
 
     /// 이전 표본. 잘못 넘긴 글자로 돌아가 되돌리기·다시 쓰기를 할 수 있다. 빈 역할 확인은 하지 않는다.
     public func previousSample() throws {
-        guard !isStrokeActive else { throw CaptureSessionError.strokeInProgress }
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
         guard sampleIndex > 0 else { throw CaptureSessionError.noMoreSamples }
         sampleIndex -= 1
     }

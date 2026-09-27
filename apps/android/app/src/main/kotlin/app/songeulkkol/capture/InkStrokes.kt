@@ -17,9 +17,10 @@ import uniffi.mobile_bridge.SavedStroke
 
 /** Ink 객체와 공통 획 사이의 변환. Ink는 네이티브 코드라 이 파일은 기기에서만 동작한다. */
 object InkStrokes {
-    /** 재현 가능한 한 종류의 브러시(TODO: MVP 브러시 1종). 폭은 캔버스 px. */
+    /** 재현 가능한 한 종류의 브러시(TODO: MVP 브러시 1종). 폭은 캔버스 px.
+     * marker는 필압에 반응하지 않아 pressurePen을 쓴다(필압 테스트 화면 피드백용). */
     fun brush(colorArgb: Int, size: Float): Brush =
-        Brush.createWithColorIntArgb(StockBrushes.marker(), colorArgb, size, 0.1f)
+        Brush.createWithColorIntArgb(StockBrushes.pressurePen(), colorArgb, size, 0.1f)
 
     /** 확정 입력 → 변환용 점 목록. 필압·기울기·방향은 배치가 제공할 때만 넣는다. */
     fun points(batch: StrokeInputBatch): List<InputPoint> {

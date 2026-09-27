@@ -23,6 +23,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private var saveQueue: SaveQueue { project.saveQueue }
 
     private let canvas = PKCanvasView()
+    /// 확정 획을 역할 색으로 보여 주는 전용 레이어. `canvas` 위에 겹쳐 두되 터치는 안 받는다(`isUserInteractionEnabled
+    /// = false`). 색을 바꿀 때 `canvas.drawing`을 통째로 바꾸면, 그 순간 PencilKit이 아직 자기 drawing에 반영
+    /// 전인 획(펜을 막 뗀 획)을 덮어써 지운다 — 대입 후 60ms 안에 시작된 획이 예외 없이 사라지는 것으로
+    /// 실기기에서 확인했다(재배정을 꺼 보니 씹힘이 완전히 없어짐). 그래서 색이 바뀌어도 `canvas.drawing`은
+    /// 절대 안 건드리고, 이 레이어에 역할 색으로 다시 그린 이미지만 얹는다. `canvas.drawing`은 실행 취소·
+    /// 다시 쓰기·다음 글자·복원처럼 사용자가 직접 시킨(그리고 정착 상태를 확인한) 동작에서만 바뀐다.
+    private let confirmedOverlay = UIImageView()
     private let cellView = GuideCellView()
     private let prompt = UILabel()
     private let saveStatus = UILabel()
@@ -46,6 +53,19 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private var drawn: [(id: String, inkRole: Role?)] = []
     /// 캔버스 도구의 잉크 역할. 바뀔 때만 도구를 다시 정한다.
     private var toolRole: Role?
+    /// 지금 실제로 펜이 캔버스에 닿아 획을 만드는 중인가. PencilKit이 잉크에 쓰는 바로 그 제스처 인식기의
+    /// 상태를 직접 읽는다(`PKCanvasView.drawingGestureRecognizer`, 공개 API) — 자체 터치 추적을 새로 만들면
+    /// 손바닥(`.pencilOnly`라 원래 무시돼야 함)까지 세거나 해제가 안 되는 등 부수 버그가 생기기 쉽다(실기기 재현).
+    private var touchIsDown: Bool {
+        switch canvas.drawingGestureRecognizer.state {
+        case .began, .changed: true
+        default: false
+        }
+    }
+
+    /// `session.pruneStale()`을 주기적으로 불러 확정이 끝내 안 온 획을 정리한다. 마지막 획이 그런 경우
+    /// `canvasViewDrawingDidChange`가 다시 오지 않아, 아무도 안 부르면 큐가 영원히 안 빈다(버튼도 안 풀림).
+    private var settleTimer: Timer?
     /// PencilKit 기본 실행 취소를 끈다. 실행 취소는 공통 이력과 맞추기 위해 이 화면이 소유한다.
     private let disabledUndoManager: UndoManager = {
         let manager = UndoManager()
@@ -62,6 +82,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) { fatalError("코드로만 만든다") }
+
+    deinit { settleTimer?.invalidate() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -83,6 +105,20 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.delegate = self
+
+        // 시간 초과로 확정을 포기한 획이 큐를 막고 있으면 주기적으로 치운다(짧은 탭 등 확정이 끝내 안
+        // 오는 경우). 이게 없으면 마지막 획이 그런 경우 아무도 다시 확인하지 않아 버튼이 영원히 안 풀린다.
+        // `showRoles()`/`applyInputState()`를 콜백으로(예: `CaptureSession.onSettle`) 큐 변경 시점에
+        // 곧장 부르면 안 된다 — `canvasViewDrawingDidChange`의 반복문 한가운데서 큐가 비는 순간 그 콜백이
+        // `canvas.drawing`을 건드려, 반복문이 아직 못 따라잡은 `drawn`과 실제 캔버스 획 수가 어긋나고
+        // 재진입까지 겹쳐 막 쓰던 획이 사라졌다(실기기 재현·로그로 확인). 그래서 타이머(반복문 밖의
+        // 안전한 시점)에서만 확인한다.
+        settleTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+            guard let self, !self.session.isSettled else { return }
+            guard !self.session.pruneStale().isEmpty, self.session.isSettled else { return }
+            self.showRoles()
+            self.applyInputState()
+        }
 
         prompt.font = .systemFont(ofSize: 28, weight: .semibold)
         prompt.textAlignment = .center
@@ -109,7 +145,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         buttons.spacing = 12
         buttons.distribution = .fillEqually
 
-        for v in [prompt, saveStatus, notice, cellView, canvas, boundaryBar, buttons] as [UIView] {
+        confirmedOverlay.isUserInteractionEnabled = false
+        // 이미지는 `canvas.bounds` 그대로 렌더링하고 뷰도 같은 프레임(아래 제약)으로 두므로 1:1로 맞는다.
+        confirmedOverlay.contentMode = .scaleToFill
+
+        for v in [prompt, saveStatus, notice, cellView, canvas, confirmedOverlay, boundaryBar, buttons] as [UIView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(v)
         }
@@ -139,6 +179,12 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             canvas.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             canvas.bottomAnchor.constraint(equalTo: boundaryBar.topAnchor, constant: -8),
+
+            // 확정 획 색 레이어는 캔버스와 정확히 같은 자리. 이미지도 `canvas.bounds`로 렌더링해 1:1로 맞춘다.
+            confirmedOverlay.topAnchor.constraint(equalTo: canvas.topAnchor),
+            confirmedOverlay.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            confirmedOverlay.trailingAnchor.constraint(equalTo: canvas.trailingAnchor),
+            confirmedOverlay.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
 
             // 경계 막대는 캔버스 밖 자기 줄에 둔다. 캔버스와 겹치면 막대를 끄는 손가락이 획으로 들어간다.
             boundaryBar.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
@@ -201,7 +247,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     func canvasViewDidEndUsingTool(_: PKCanvasView) {
         session.endStroke()
-        // 펜이 닿아 있는 동안 미룬 다시 칠하기.
+        // 색은 `confirmedOverlay`에만 그리므로(아래 프로퍼티 주석 참고) 확정 전에 불러도 안전하다.
         showRoles()
         applyInputState()
     }
@@ -213,11 +259,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         // 앱이 직접 지우거나 다시 칠한 경우 `drawn`을 먼저 맞추므로 개수가 같다.
         guard strokes.count > drawn.count else { return }
         for pk in strokes[drawn.count...] {
-            let context = session.contextForCommittedStroke(cellRect: cellRect, toolWidth: Self.toolWidth)
-            let committed = session.commit(context: context) { id, order in
-                StrokeConverter.convert(pk, context: context, strokeId: id, order: order)
+            let result = session.contextForCommittedStroke(pk, cellRect: cellRect, toolWidth: Self.toolWidth)
+            let committed = session.commit(context: result.context) { id, order in
+                StrokeConverter.convert(pk, context: result.context, strokeId: id, order: order)
             }
-            drawn.append((committed.stroke.strokeId, toolRole))
+            // 펜 다운 시점의 도구 색을 쓴다(`result.inkRole`). 지금 시점의 `toolRole`은 확정이 늦게 오는
+            // 동안(관측 ~100ms) 다른 획 때문에 이미 바뀌었을 수 있어, 그걸 쓰면 화면 색이 저장 값과 어긋난다.
+            drawn.append((committed.stroke.strokeId, result.inkRole))
             saveQueue.enqueue(committed.commands, nativeOriginal: pk)
         }
         strokesChanged()
@@ -301,7 +349,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let cell = cellRect
         saveQueue.loadSample(sample.sampleId, transform: { saved in
             saved.compactMap { s -> (String, PKStroke)? in
-                let ink = PKInk(.monoline, color: Self.roleColors[s.stroke.role] ?? .label)
+                // monoline은 필압에 반응하지 않는다. 실제로 그릴 때 쓰는 도구(.pen)와 맞춘다.
+                let ink = PKInk(.pen, color: Self.roleColors[s.stroke.role] ?? .label)
                 return StrokeRestorer.restore(s, into: cell, ink: ink).map { (s.stroke.strokeId, $0) }
             }
         }, completion: { [weak self] result in
@@ -341,29 +390,50 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func strokesChanged() {
         notice.text = nil
         showRoles()
+        // 이 시점(반복문이 다 끝난 뒤)엔 `drawn`이 `canvas.drawing.strokes`를 정확히 따라잡은 상태라 안전하다.
+        // 이 확정으로 큐가 다 비었으면(마지막 획이었으면) 편집 버튼도 바로 다시 켠다 — 타이머(최대 0.3초
+        // 지연)까지 기다리지 않는다.
+        applyInputState()
     }
 
-    /// 확정 획과 경계 막대를 세션의 현재 역할로 칠하고, 다음 획의 잉크를 임시 역할 색으로 맞춘다.
-    /// 펜이 닿아 있으면 drawing을 바꾸지 않는다(쓰던 획이 끊긴다). 펜을 떼면 `canvasViewDidEndUsingTool`이 다시 부른다.
+    /// 확정 획 오버레이와 경계 막대를 세션의 현재 역할로 칠하고, 다음 획의 잉크를 임시 역할 색으로 맞춘다.
+    /// 색은 `confirmedOverlay`에만 그리고 `canvas.drawing`은 안 건드린다(위 프로퍼티 주석 참고) — 그래서 펜이
+    /// 닿아 있어도 안전하며, 예전처럼 `isStrokeActive`/`isSettled`로 미룰 필요가 없다.
     private func showRoles() {
-        guard !session.isStrokeActive else { return }
         let roles = session.currentRoles
         let roleOf = Dictionary(uniqueKeysWithValues: zip(session.currentStrokeIds, roles))
-        if drawn.contains(where: { d in roleOf[d.id].map { $0 != d.inkRole } ?? false }) {
-            var strokes = canvas.drawing.strokes
-            for i in drawn.indices where i < strokes.count {
-                guard let role = roleOf[drawn[i].id], role != drawn[i].inkRole, let color = Self.roleColors[role] else { continue }
-                strokes[i].ink = PKInk(strokes[i].ink.inkType, color: color)
-                drawn[i].inkRole = role
-            }
-            // 아직 확정 처리하지 않은 뒤쪽 획은 그대로 넘긴다. 변경 콜백이 이어서 확정한다.
-            canvas.drawing = PKDrawing(strokes: strokes)
+        var changed = false
+        for i in drawn.indices {
+            guard let role = roleOf[drawn[i].id], role != drawn[i].inkRole else { continue }
+            drawn[i].inkRole = role
+            changed = true
         }
+        // 역할이 실제로 바뀐 게 있을 때만 다시 그린다 — 이 함수는 펜 다운/뗄 때마다 자주 불리는데, 매번
+        // 이미지를 새로 렌더링하면(변화가 없어도) 메인 스레드 작업이 쌓여 다른 처리(확정 등)가 밀린다.
+        if changed { refreshConfirmedOverlay() }
         if toolRole != session.provisionalRole {
             toolRole = session.provisionalRole
-            canvas.tool = PKInkingTool(.monoline, color: Self.roleColors[session.provisionalRole] ?? .label, width: Self.toolWidth)
+            // monoline은 필압에 반응하지 않아 pen을 쓴다(필압 테스트 화면 피드백용, Android pressurePen과 대응).
+            canvas.tool = PKInkingTool(.pen, color: Self.roleColors[session.provisionalRole] ?? .label, width: Self.toolWidth)
         }
         boundaryBar.show(roles: roles, hasFinal: session.currentSample.layout.hasFinal, uncertain: session.needsCheck)
+    }
+
+    /// `drawn`에 기록된 지금 역할 색으로 확정 획을 다시 그려 `confirmedOverlay`에 얹는다. `canvas.drawing`은
+    /// 읽기만 하고 절대 바꾸지 않으므로 펜이 닿아 있는 동안 불러도 안전하다.
+    private func refreshConfirmedOverlay() {
+        guard !drawn.isEmpty else { confirmedOverlay.image = nil; return }
+        var strokes = canvas.drawing.strokes
+        // PencilKit이 아직 다 반영하지 못했으면(드묾) 이번엔 건너뛴다. `drawn`이 늘 때마다 다시 불리므로
+        // 다음 기회에 맞는 상태로 다시 그려진다 — 잘못된 스냅샷으로 화면을 갱신하는 것보다 한 프레임 늦는
+        // 게 낫다.
+        guard drawn.count <= strokes.count else { return }
+        for i in drawn.indices {
+            guard let color = drawn[i].inkRole.flatMap({ Self.roleColors[$0] }) else { continue }
+            strokes[i].ink = PKInk(strokes[i].ink.inkType, color: color)
+        }
+        let drawing = PKDrawing(strokes: Array(strokes.prefix(drawn.count)))
+        confirmedOverlay.image = drawing.image(from: canvas.bounds, scale: canvas.traitCollection.displayScale)
     }
 
     private func show(_ status: SaveQueue.Status) {
@@ -385,11 +455,23 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     }
 
     /// 펜이 닿아 있는 동안에는 캔버스를 끄지 않는다(쓰던 획이 끊긴다). 펜을 떼면 다시 적용한다.
+    /// 캔버스 상호작용과 편집 버튼은 서로 다른 조건으로 켠다 — 함수 전체를 하나의 `guard session.isSettled`로
+    /// 막으면(예전 코드), 펜을 뗀 직후엔 거의 항상 아직 확정 전이라 이 함수가 사실상 아무것도 못 하고 매번
+    /// 그냥 끝나 버려, 한 번 꺼진 편집 버튼이 다시는 안 켜졌다(재현·로그로 확인). 이 함수는 `strokesChanged()`
+    /// (반복문이 끝난 뒤)와 정착 타이머에서만 다시 불리므로, 여기서는 "지금 상태에서 켤 수 있는 것"만 켠다.
+    /// 되돌리기·다시 쓰기·다음 글자는 모두 정착 상태를 요구하므로(`CaptureSessionError.strokeInProgress`),
+    /// 편집 버튼은 미리 켜 봐야 눌리지 않는다.
     private func applyInputState() {
-        guard !session.isStrokeActive else { return }
-        let enabled = inputRequested && !saveBacklogged
-        canvas.isUserInteractionEnabled = enabled
-        setEditingEnabled(enabled)
+        let requested = inputRequested && !saveBacklogged
+        // 펜이 지금 닿아 있으면 절대 끄지 않는다(쓰던 획이 끊긴다). `touchIsDown`은 델리게이트보다 먼저 안다.
+        if !session.isStrokeActive, !touchIsDown {
+            canvas.isUserInteractionEnabled = requested
+        }
+        // 되돌리기·다시 쓰기·다음 글자는 확정 대기 획이 하나도 없어야 한다(`CaptureSessionError.strokeInProgress`).
+        // `session.isSettled`만으로는 부족하다 — 펜이 막 닿아 `drawingGestureRecognizer`는 이미 `.began`인데
+        // `canvasViewDidBeginUsingTool`(그래서 `session.beginStroke`)이 아직 안 불린 짧은 틈에는 세션이 이
+        // 획을 아직 모른다. `touchIsDown`도 같이 봐서 그 틈에 버튼이 잠깐 열리지 않게 한다(코드 리뷰 지적).
+        setEditingEnabled(requested && session.isSettled && !touchIsDown)
     }
 
     /// 펜이 닿아 있거나 복원 중이면 편집 버튼·경계 막대와 함께 만들기도 막는다(펜 접촉 중 생성 유예).

@@ -31,7 +31,7 @@ public struct StrokeContext: Equatable {
 /// - `PKDrawing`에는 확정된 획만 들어오므로 예측 샘플은 포함되지 않는다.
 /// - 취소된 획은 drawing에 추가되지 않으므로 이 변환을 거치지 않는다.
 public enum StrokeConverter {
-    public static let brushId = "pk-monoline"
+    public static let brushId = "pk-pen"
     public static let brushVersion: UInt32 = 1
 
     /// Apple Pencil의 `UITouch.maximumPossibleForce`(≈ 4.17)를 기준으로 한 **잠정값**.

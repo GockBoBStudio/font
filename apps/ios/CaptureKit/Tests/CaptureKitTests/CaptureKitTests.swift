@@ -49,8 +49,8 @@ extension CaptureSession {
 
     fileprivate func commitStroke(_ pk: PKStroke) -> Committed {
         beginStroke(cellRect: cell, toolWidth: 6)
-        let ctx = contextForCommittedStroke(cellRect: cell, toolWidth: 6)
         endStroke()
+        let ctx = contextForCommittedStroke(pk, cellRect: cell, toolWidth: 6).context
         return commit(context: ctx) { id, order in StrokeConverter.convert(pk, context: ctx, strokeId: id, order: order) }
     }
 
@@ -132,6 +132,8 @@ final class CaptureSessionTests: XCTestCase {
         let session = CaptureSession(samples: SampleSpec.prototype)
         session.write(ga[0])
         session.beginStroke(cellRect: cell, toolWidth: 6)
+        XCTAssertTrue(session.isStrokeActive)
+        XCTAssertFalse(session.isSettled)
         func assertBlocked(_ body: () throws -> Void, line: UInt = #line) {
             XCTAssertThrowsError(try body(), line: line) { XCTAssertEqual($0 as? CaptureSessionError, .strokeInProgress) }
         }
@@ -140,8 +142,128 @@ final class CaptureSessionTests: XCTestCase {
         assertBlocked { _ = try session.setBoundaries(first: 1, second: 1) }
         assertBlocked { _ = try session.completeSample() }
         assertBlocked { try session.nextSample(force: true) }
-        session.endStroke() // 취소: drawing에 추가되지 않음
+        session.cancelStroke() // 취소: drawing에 추가되지 않고, 큐에도 안 남는다
+        XCTAssertFalse(session.isStrokeActive)
+        XCTAssertTrue(session.isSettled)
         XCTAssertEqual(session.currentStrokeIds.count, 1)
+    }
+
+    /// 큐가 실제로 비는 시점을 콜백이 아니라 `isSettled`를 직접 읽어서 확인한다. 한때 `onSettle` 콜백을
+    /// 뒀는데, `contextForCommittedStroke`가 `canvasViewDrawingDidChange`의 반복문 한가운데서 큐를 비우는
+    /// 순간 그 콜백이 곧장 `showRoles()`를 불러 `canvas.drawing`을 건드렸다. 그 시점엔 아직 `drawn`이
+    /// 방금 확정된 획을 못 따라잡은 상태라(반복문이 끝나기 전) `drawn`과 실제 캔버스 획 수가 어긋났고,
+    /// 다시 대입이 스스로를 다시 부르는 재진입까지 겹쳐 막 쓰던 획이 사라졌다(실기기 재현·로그로 확인).
+    /// 그래서 지금은 콜백 없이, "안전한 지점"(반복문이 다 끝난 뒤, 또는 타이머)에서만 상태를 확인한다.
+    func testQueueDrainsByCommit() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        session.beginStroke(cellRect: cell, toolWidth: 6)
+        session.endStroke()
+        XCTAssertFalse(session.isSettled, "아직 확정 전")
+        let pk = pkStroke(ga[0])
+        let result = session.contextForCommittedStroke(pk, cellRect: cell, toolWidth: 6)
+        XCTAssertTrue(session.isSettled, "이 호출로 큐가 빈다")
+        _ = session.commit(context: result.context) { id, order in StrokeConverter.convert(pk, context: result.context, strokeId: id, order: order) }
+        XCTAssertTrue(session.isSettled)
+    }
+
+    /// 시간 초과로 버려도(정상 확정이 아니어도) 큐는 정착된다 — 컨트롤러는 타이머로 `pruneStale`을 불러
+    /// 이걸 확인하고 그때 편집 버튼을 다시 켠다. 시계를 주입해 `Thread.sleep` 없이 시간 초과를 만든다.
+    func testQueueDrainsByTimeout() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        session.beginStroke(cellRect: cell, toolWidth: 6)
+        session.endStroke()
+        let dropped = session.pruneStale(now: Date().addingTimeInterval(2))
+        XCTAssertEqual(dropped.count, 1)
+        XCTAssertTrue(session.isSettled)
+    }
+
+    /// 그리는 데 오래 걸린(1.5초) 정상 획은, 아직 펜이 눌려 있는 동안은 시간 초과로 버려지면 안 된다.
+    /// 시간 초과는 뗀 시각부터 재야 한다 — 시작 시각부터 재면 이 획이 다 그리기도 전에 사라진다.
+    func testSlowStrokeIsNotDroppedWhileStillBeingDrawn() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        session.beginStroke(cellRect: cell, toolWidth: 6)
+        // 아직 펜을 안 뗐다(1.5초를 그리는 중). 시간이 아무리 지나도 안 버려져야 한다.
+        let dropped = session.pruneStale(now: Date().addingTimeInterval(1.5))
+        XCTAssertTrue(dropped.isEmpty)
+        XCTAssertTrue(session.isStrokeActive)
+    }
+
+    /// 펜을 뗀 직후에도 확정 전 획은 정착되지 않은 것으로 본다.
+    /// `didEndUsingTool`이 뜬 시점과 `drawingDidChange`가 그 획을 반영하는 시점 사이(실기기 관측 ~100ms)에
+    /// 편집·캔버스 교체가 끼어들면 안 되기 때문이다.
+    func testLiftedStrokeIsNotSettledUntilCommitted() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        session.beginStroke(cellRect: cell, toolWidth: 6)
+        session.endStroke()
+        XCTAssertFalse(session.isStrokeActive, "펜은 뗐다")
+        XCTAssertFalse(session.isSettled, "그러나 아직 확정 전이다")
+        XCTAssertThrowsError(try session.undoLast()) { XCTAssertEqual($0 as? CaptureSessionError, .strokeInProgress) }
+        // 이 획(아직 큐에 남은 바로 그 획)의 확정이 이제 온다. 새 beginStroke를 또 하지 않는다 —
+        // 그러면 다른 획이 대기열에 하나 더 생겨 이 테스트의 취지(같은 획의 확정을 기다림)가 어긋난다.
+        let pk = pkStroke(ga[0])
+        let result = session.contextForCommittedStroke(pk, cellRect: cell, toolWidth: 6)
+        _ = session.commit(context: result.context) { id, order in StrokeConverter.convert(pk, context: result.context, strokeId: id, order: order) }
+        XCTAssertTrue(session.isSettled, "확정되면 정착된다")
+    }
+
+    /// 다음 획이 이미 시작된 뒤에 이전 획이 확정돼도(실기기에서 매 획 벌어지는 일) 자기 자신의 펜 다운
+    /// 문맥을 받는다 — 단일 슬롯(`pendingContext`)이던 시절엔 이때 다음 획의 문맥을 잘못 갖다 썼다.
+    /// 칸을 서로 다르게 둬서 어느 쪽 문맥을 받았는지 구분한다.
+    func testCommitArrivingAfterNextStrokeBeginsGetsItsOwnContext() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let cell1 = CGRect(x: 0, y: 0, width: 400, height: 400)
+        let cell2 = CGRect(x: 500, y: 0, width: 400, height: 400)
+        session.beginStroke(cellRect: cell1, toolWidth: 6) // 획 1 다운
+        session.endStroke() // 획 1 뗌, 확정 대기
+        session.beginStroke(cellRect: cell2, toolWidth: 6) // 획 2가 이미 시작됨(확정보다 빠름)
+        XCTAssertTrue(session.isStrokeActive)
+        // 획 1의 확정이 이제 도착한다. 큐 앞(획 1의 cell1)을 받아야지, 지금 펜 다운 중인 획 2(cell2)를 받으면 안 된다.
+        let pk1 = pkStroke(ga[0])
+        let ctx1 = session.contextForCommittedStroke(pk1, cellRect: cell1, toolWidth: 6)
+        XCTAssertEqual(ctx1.context.cellRect, cell1, "획 2의 칸이 아니라 자기 자신(획 1)의 칸을 받는다")
+        XCTAssertEqual(ctx1.inkRole, .l, "획 1 펜 다운 시점의 도구 색")
+        XCTAssertTrue(session.isStrokeActive, "획 2는 여전히 펜이 닿아 있다")
+        // 칸이 서로 다른 걸 확인하는 게 목적이라 실제 획 좌표와 안 맞는 칸으로 커밋하면 역할 나누기 결과가
+        // 의미 없어진다. 큐 매칭만 확인하고, 역할 나누기 자체는 다른 테스트(`testStrokesWrittenInOneGoAreSplitAsTheyCome`)가 본다.
+        session.endStroke() // 획 2도 뗀다
+        let pk2 = pkStroke(ga[1])
+        let ctx2 = session.contextForCommittedStroke(pk2, cellRect: cell2, toolWidth: 6)
+        XCTAssertEqual(ctx2.context.cellRect, cell2, "이번엔 획 2 자기 자신의 칸")
+        XCTAssertTrue(session.isSettled)
+    }
+
+    /// 짧은 탭 등으로 PencilKit이 아예 획을 만들지 않아 확정이 끝내 안 오면(유령 항목), 허용 시간을 넘긴
+    /// 뒤 도착한 새 획은 유령의 문맥이 아니라 자기 자신의 문맥을 받고, 큐도 정착된다. 이게 없으면 되돌리기·
+    /// 다음 글자가 영원히 막히고, 다음 획이 유령의 칸·역할을 잘못 물려받는다.
+    func testStaleUnconfirmedStrokeIsDroppedForANewerCommit() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let ghostCell = CGRect(x: 0, y: 0, width: 1, height: 1)
+        session.beginStroke(cellRect: ghostCell, toolWidth: 6) // 유령 획: 확정이 끝내 안 온다
+        session.endStroke()
+        XCTAssertFalse(session.isSettled)
+        Thread.sleep(forTimeInterval: 1.1) // 허용 시간(1s) 초과
+        session.beginStroke(cellRect: cell, toolWidth: 6) // 진짜 획: 방금 시작
+        session.endStroke()
+        let pk = pkStroke(ga[0]) // creationDate가 방금 시작한 획과 가깝다
+        let ctx = session.contextForCommittedStroke(pk, cellRect: cell, toolWidth: 6)
+        XCTAssertEqual(ctx.context.cellRect, cell, "유령 획의 칸이 아니라 자기 자신의 칸을 받는다")
+        XCTAssertTrue(session.isSettled)
+    }
+
+    /// 순서(펜 다운 순서 = 확정 순서)만 믿지 않는다 — 코드 리뷰 지적. 아직 시간 초과 전이라 큐 앞을 막고
+    /// 있는 유령이 있어도, 확정된 `pk`의 생성 시각에 더 가까운 항목을 고른다.
+    func testNearestMatchSkipsAnUnstalePhantomAheadInQueue() throws {
+        let session = CaptureSession(samples: SampleSpec.prototype)
+        let phantomCell = CGRect(x: 0, y: 0, width: 1, height: 1)
+        session.beginStroke(cellRect: phantomCell, toolWidth: 6) // 유령: 아직 시간 초과(1s) 전
+        session.endStroke()
+        Thread.sleep(forTimeInterval: 0.05)
+        session.beginStroke(cellRect: cell, toolWidth: 6) // 진짜 획: 훨씬 최근에 시작
+        session.endStroke()
+        let pk = pkStroke(ga[0]) // creationDate가 진짜 획과 가깝다
+        let result = session.contextForCommittedStroke(pk, cellRect: cell, toolWidth: 6)
+        XCTAssertEqual(result.context.cellRect, cell, "순서상 앞선 유령이 아니라 생성 시각이 가까운 획을 받는다")
+        XCTAssertFalse(session.isSettled, "유령은 아직 시간 초과 전이라 큐에 남아 있다")
     }
 
     func testStrokesWrittenInOneGoAreSplitAsTheyCome() throws {
