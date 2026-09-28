@@ -9,11 +9,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import app.songeulkkol.capture.SampleSpec
 import java.io.File
 import java.util.concurrent.Executors
 import uniffi.mobile_bridge.buildSmokeFont
 import uniffi.mobile_bridge.coreVersion
-import uniffi.mobile_bridge.sampleSummary
 
 /**
  * 호스트 홈 화면. 공통 UI 프레임워크는 입력 기준선 측정 후 정하므로(TODO 1단계) 지금은 네이티브 뷰만 쓴다.
@@ -38,25 +38,30 @@ class MainActivity : ComponentActivity() {
             text = "스모크: Rust TTF로 ‘가’ 렌더링"
             setOnClickListener { runSmoke() }
         }
+        fun openCapture(kind: SongeulkkolApp.Kind) =
+            startActivity(Intent(this, CaptureActivity::class.java).putExtra(SongeulkkolApp.EXTRA_PROJECT, kind.name))
         val capture = Button(this).apply {
             text = "작성 화면 열기"
-            setOnClickListener { startActivity(Intent(this@MainActivity, CaptureActivity::class.java)) }
+            setOnClickListener { openCapture(SongeulkkolApp.Kind.AI) }
         }
-        // 손글씨 실험 목록은 debug 빌드에만 둔다(JAMO_PIPELINE 「손글씨 실험 절차」).
-        val experiment = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
-            null
+        // 규칙 기반 119자(비교용)와 손글씨 실험 목록은 debug 빌드에만 둔다(JAMO_PIPELINE 「손글씨 실험 절차」).
+        val debugOnly = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            emptyList()
         } else {
-            Button(this).apply {
-                text = "실험 목록 열기"
-                setOnClickListener {
-                    startActivity(
-                        Intent(this@MainActivity, CaptureActivity::class.java)
-                            .putExtra(SongeulkkolApp.EXTRA_EXPERIMENT, true),
-                    )
-                }
-            }
+            listOf(
+                Button(this).apply {
+                    text = "규칙 기반 119자 열기"
+                    setOnClickListener { openCapture(SongeulkkolApp.Kind.RULE) }
+                },
+                Button(this).apply {
+                    text = "실험 목록 열기"
+                    setOnClickListener { openCapture(SongeulkkolApp.Kind.EXPERIMENT) }
+                },
+            )
         }
-        val amount = TextView(this).apply { text = sampleSummary() }
+        val amount = TextView(this).apply {
+            text = "참고 ${SampleSpec.aiReferences.size}자를 쓰면 AI가 2,350자를 만들어요(서버 생성)."
+        }
         setContentView(
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -64,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 addView(status)
                 addView(smoke)
                 addView(capture)
-                experiment?.let(::addView)
+                debugOnly.forEach(::addView)
                 addView(amount)
                 addView(preview)
             },

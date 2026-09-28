@@ -220,10 +220,50 @@ class SaveQueueTest {
         // 대기 명령을 먼저 커밋하므로 저장이 끝나기를 따로 기다리지 않는다.
         val font = await { queue.generate("테스트", it) }
         assertEquals(settledStatus(queue)!!.revision, font.revision)
-        assertEquals("각", font.report.mapped)
-        assertTrue(font.report.writtenUnmapped.isEmpty())
+        assertEquals("각", font.report!!.mapped)
+        assertTrue(font.report!!.writtenUnmapped.isEmpty())
         // TrueType 시그니처(0x00010000)
         assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
+    /**
+     * AI 생성: 쓴 음절 TTF를 서버 호출에 넘기고, 응답(글자 이미지 묶음, `font_core::ai_font::parse_images`)으로 만든
+     * 폰트를 쓴 리비전으로 돌려준다. 서버 대신 16×16 검은 사각형 하나를 돌려주는 가짜 호출을 쓴다.
+     */
+    @Test
+    fun generateAiSendsWrittenFontAndBuildsResponse() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+
+        var sent: ByteArray? = null
+        val font = await { queue.generateAi("테스트", { ttf -> sent = ttf; aiResponse('가') }, it) }
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), sent!!.copyOf(4))
+        assertEquals(settledStatus(queue)!!.revision, font.revision)
+        assertEquals("가", font.ai!!.mapped)
+        assertEquals(null, font.report)
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
+    @Test
+    fun generateAiPassesServerFailureThrough() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+        assertThrows<java.io.IOException> {
+            await<GeneratedFont> { queue.generateAi("테스트", { throw java.io.IOException("offline") }, it) }
+        }
+    }
+
+    /** `DMF1`, 한 변 16, 변환(x0 y0 sx sy), 글자 수 1, 코드 포인트와 가운데 8×8이 검은 이미지. little-endian. */
+    private fun aiResponse(ch: Char): ByteArray {
+        val size = 16
+        val buffer = java.nio.ByteBuffer.allocate(4 + 2 + 16 + 4 + 4 + size * size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buffer.put("DMF1".toByteArray()).putShort(size.toShort())
+        buffer.putFloat(0f).putFloat(880f).putFloat(60f).putFloat(60f)
+        buffer.putInt(1).putInt(ch.code)
+        for (y in 0 until size) for (x in 0 until size) buffer.put(if (x in 4..11 && y in 4..11) 0 else -1)
+        return buffer.array()
     }
 
     @Test

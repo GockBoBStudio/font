@@ -35,10 +35,13 @@ python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
 python3 scripts/gen_guide.py                    # 흐린 안내 글꼴·역할 구역 재생성(작성 목록이 바뀌면)
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
 cargo run -p font_core --example gen_fixture_font -- target/fixture.ttf   # 7자 fixture 획 → TTF
-scripts/pull_android_store.sh                   # debug 기기의 손글씨 실험 저장소 → target/handwriting/ (JAMO_PIPELINE 「손글씨 실험 절차」)
+scripts/pull_android_store.sh [출력] [experiment|ai|projects]   # debug 기기의 손글씨 저장소 → target/handwriting/ (JAMO_PIPELINE 「손글씨 실험 절차」)
 cargo run -p font_core --example handwriting_report -- target/handwriting/experiment experiment   # 초성 칸·받침 재사용·겹받침 합성 비교 + 규칙별 평가
 cargo run -p mobile_bridge --example make_store_fixture   # 교차 플랫폼 기준 저장소 재생성(저장 형식 변경 시에만)
 swift scripts/check_font_coretext.swift target/fixture.ttf 가고과각국곽값 # macOS CoreText 글리프·bbox 확인
+
+cargo run -p font_core --example export_written -- <저장소> <프로젝트> out.ttf      # 쓴 음절을 쓴 그대로 TTF(AI 생성 요청 본문과 같음)
+cargo run -p font_core --example build_ai_font -- <서버 응답> out.ttf             # AI 서버 응답 → TTF(앱과 같은 경로)
 
 scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Generated/ (iOS·시뮬레이터·macOS 슬라이스)
 (cd apps/ios/CaptureKit && swift test)          # 획 변환·역할 상태·저장 큐 (실제 Rust 저장소 통합 포함)
@@ -47,6 +50,8 @@ scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Genera
 scripts/build_android_core.sh [--release]       # → apps/android/app/src/generated/
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # JVM 테스트는 호스트 target/debug/libmobile_bridge를 JNA로 부른다
 ```
+
+AI 생성(TODO 0단계) 확인: 개발 Mac에서 `ml/server/dmfont_server.py`를 띄우고(실행 명령은 파일 머리) `adb reverse tcp:8765 tcp:8765`로 폰의 `127.0.0.1:8765`를 Mac에 잇는다. 무선 adb가 다시 연결되면 reverse도 다시 한다. 서버 주소는 `BuildConfig.AI_SERVER_URL`이고, 평문 HTTP는 debug 빌드에서 127.0.0.1·localhost만 허용한다(`src/debug/res/xml/network_security_config.xml`).
 
 Android 에뮬레이터 스모크: debug 빌드는 손가락·마우스 입력도 받으므로 `adb shell input motionevent DOWN/MOVE/UP`으로 획을 넣어 저장·생성·미리보기·재실행 복원을 확인할 수 있다. 성능 판정에는 쓰지 않는다.
 

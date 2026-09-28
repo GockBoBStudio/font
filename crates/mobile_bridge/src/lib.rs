@@ -31,6 +31,9 @@ pub enum BridgeError {
     /// 필요한 자모를 모두 갖춘 음절이 아직 없다. 폰트 오류가 아니라 작성이 더 필요한 상태.
     #[error("nothing to generate yet")]
     NothingToGenerate,
+    /// AI 생성 서버 응답을 읽지 못했다(`font_core::ai_font::parse_images`).
+    #[error("ai response: {detail}")]
+    AiResponse { detail: String },
     /// 이 생성 작업보다 새로운 리비전의 TTF가 이미 게시돼 있어 결과를 버렸다. 최신 결과를 쓰면 된다.
     #[error("superseded by revision {current}")]
     Superseded { current: u64 },
@@ -49,6 +52,16 @@ impl From<project_store::StoreError> for BridgeError {
 impl From<font_core::ttf::TtfError> for BridgeError {
     fn from(e: font_core::ttf::TtfError) -> Self {
         Self::Font { detail: e.to_string() }
+    }
+}
+
+impl From<font_core::ai_font::AiFontError> for BridgeError {
+    fn from(e: font_core::ai_font::AiFontError) -> Self {
+        match e {
+            font_core::ai_font::AiFontError::NothingToMap => Self::NothingToGenerate,
+            font_core::ai_font::AiFontError::Format(detail) => Self::AiResponse { detail },
+            font_core::ai_font::AiFontError::Ttf(e) => e.into(),
+        }
     }
 }
 
@@ -205,6 +218,17 @@ pub fn experiment_group() -> SampleGroupInfo {
     }
 }
 
+/// AI 생성(공개 DM-Font)의 참고 36자(`font_core::coverage::AI_REFERENCES`). 앱의 기본 작성 목록이다(TODO 0단계).
+#[uniffi::export]
+pub fn ai_reference_group() -> SampleGroupInfo {
+    SampleGroupInfo {
+        id: "R".into(),
+        label: group_label('R', Some("AI 참고")),
+        syllables: font_core::coverage::ai_reference_samples().iter().map(|s| s.codepoint()).collect(),
+        supplementary: false,
+    }
+}
+
 /// 시작 전에 알리는 작성량. 예: `모두 119자(기본 76 + 받침 보완 43)`.
 /// 생성은 규칙을 쓰지 않으므로(`font_core::glyphs::generate`) 받침 보완도 필수라 합계를 먼저 쓴다.
 #[uniffi::export]
@@ -333,6 +357,23 @@ impl From<font_core::glyphs::GenerateError> for BridgeError {
     }
 }
 
+/// AI 생성 요청 본문: 쓴 음절을 쓴 그대로 그린 TTF(`font_core::ai_font::written_font`)와 그 리비전.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WrittenFont {
+    pub ttf: Vec<u8>,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AiFontResult {
+    /// 검증된 TTF. `GenerationResult::ttf`와 같이 호스트는 이 바이트를 쓴다.
+    pub ttf: Vec<u8>,
+    pub ttf_path: String,
+    pub revision: u64,
+    /// 매핑한 음절(코드 포인트 순).
+    pub mapped: String,
+}
+
 /// 저장소 디렉터리 하나에 대한 유일한 저장 서비스.
 #[derive(uniffi::Object)]
 pub struct StoreHandle {
@@ -424,6 +465,37 @@ impl StoreHandle {
                 revision: snapshot.revision,
                 report: generated.report.into(),
                 ttf: generated.ttf,
+            }),
+            project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
+        }
+    }
+
+    /// AI 생성 서버에 보낼 참고 글자 TTF. 현재 리비전의 활성 획으로 만든다. 쓴 음절이 없으면 `NothingToGenerate`.
+    pub fn written_font(&self, project_id: String) -> Result<WrittenFont, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let ttf = font_core::ai_font::written_font(&snapshot.strokes, "Written", snapshot.revision)?;
+        Ok(WrittenFont { ttf, revision: snapshot.revision })
+    }
+
+    /// 서버 응답(글자 이미지 묶음)으로 TTF를 만들어 `revision`으로 게시한다. `revision`은 `written_font`가 돌려준 값이다.
+    /// 그사이 더 새로운 리비전의 TTF가 게시됐으면 `Superseded`. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
+    pub fn build_ai_font(
+        &self,
+        project_id: String,
+        family: String,
+        revision: u64,
+        response: Vec<u8>,
+    ) -> Result<AiFontResult, BridgeError> {
+        let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
+        let images = font_core::ai_font::parse_images(&response)?;
+        drop(response); // 응답(수십 MB)은 윤곽을 만들기 전에 놓는다.
+        let font = font_core::ai_font::build(&images, &family, revision)?;
+        match self.lock().publish_file(&project_id, "ttf", revision, &font.ttf)? {
+            project_store::PublishOutcome::Published(path) => Ok(AiFontResult {
+                ttf_path: path.to_string_lossy().into_owned(),
+                revision,
+                mapped: font.mapped.into_iter().collect(),
+                ttf: font.ttf,
             }),
             project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
         }

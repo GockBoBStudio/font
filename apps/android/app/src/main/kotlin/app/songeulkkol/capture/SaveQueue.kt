@@ -158,6 +158,33 @@ class SaveQueue(
         }
     }
 
+    /**
+     * 대기 명령을 모두 커밋한 뒤 그 리비전에 쓴 음절을 TTF로 만들어 `request`(AI 생성 서버 호출)에 넘기고,
+     * 돌려받은 글자 이미지로 폰트를 만든다(TODO 0단계). `request`는 생성 스레드에서 불리며 오래 걸릴 수 있다.
+     * 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
+     */
+    fun generateAi(family: String, request: (ByteArray) -> ByteArray, completion: (Result<GeneratedFont>) -> Unit) {
+        queue.execute {
+            drain()
+            val store = try {
+                settledStore()
+            } catch (e: SaveQueueException) {
+                main.execute { completion(Result.failure(e)) }
+                return@execute
+            }
+            generation.execute {
+                val started = System.nanoTime()
+                val result = runCatching {
+                    val written = store.writtenFont(projectId)
+                    val response = request(written.ttf)
+                    val r = store.buildAiFont(projectId, family, written.revision, response)
+                    GeneratedFont(r.ttf, r.revision, report = null, ai = AiSummary(r.mapped, (System.nanoTime() - started) / 1e9))
+                }
+                main.execute { completion(result) }
+            }
+        }
+    }
+
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {
         val store = store ?: throw SaveQueueException.StoreUnavailable()
@@ -313,8 +340,14 @@ class GeneratedFont(
     val data: ByteArray,
     /** 생성에 쓴 스냅샷의 리비전. */
     val revision: ULong,
-    val report: GenerationReport,
+    /** 기기 안 규칙 기반 조합의 보고. AI 생성이면 `null`. */
+    val report: GenerationReport?,
+    /** AI 생성 결과. 규칙 기반이면 `null`. */
+    val ai: AiSummary? = null,
 )
+
+/** `mapped`: 만든 음절(코드 포인트 순). `seconds`: 요청부터 폰트 완성까지(서버 생성·전송 포함). */
+class AiSummary(val mapped: String, val seconds: Double)
 
 sealed class SaveQueueException : Exception() {
     class StoreUnavailable : SaveQueueException()

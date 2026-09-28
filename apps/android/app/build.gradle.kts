@@ -15,6 +15,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // AI 생성 서버(TODO 0단계). 검증 동안은 개발 Mac을 `adb reverse tcp:8765 tcp:8765`로 잇는다(ml/server/dmfont_server.py).
+        buildConfigField("String", "AI_SERVER_URL", "\"http://127.0.0.1:8765\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

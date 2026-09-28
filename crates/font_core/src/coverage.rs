@@ -234,9 +234,25 @@ pub fn experiment_samples() -> Vec<Syllable> {
     out
 }
 
-/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 목록). 안내 글꼴과 역할 영역 표(`guide`)가 이 집합을 덮는다.
+/// AI 생성(공개 DM-Font)의 참고 글자. `ml/splits/chars.json`의 `ref`와 같다(공개 36자에서 `훟`→`뭏`, ML_PLAN
+/// 「앱 먼저」). 초성 19·중성 21·종성 28(없음 포함)을 모두 덮어야 KS X 1001 2,350자를 전부 만들 수 있다.
+pub const AI_REFERENCES: &str = "값같곬곶깎넋늪닫닭닻됩뗌략몃밟볘뺐뽈솩쐐앉않얘얾엌옳읊죡쮜춰츄퀭틔핀핥뭏";
+
+pub fn ai_reference_samples() -> Vec<Syllable> {
+    AI_REFERENCES.chars().map(|c| Syllable::decompose(c as u32).unwrap()).collect()
+}
+
+/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 + AI 참고 목록, 중복 제외). 안내 글꼴과 역할 영역 표(`guide`)가
+/// 이 집합을 덮는다.
 pub fn guide_syllables() -> Vec<Syllable> {
-    sample_groups().into_iter().flat_map(|g| g.syllables).chain(experiment_samples()).collect()
+    let mut seen = BTreeSet::new();
+    sample_groups()
+        .into_iter()
+        .flat_map(|g| g.syllables)
+        .chain(experiment_samples())
+        .chain(ai_reference_samples())
+        .filter(|s| seen.insert(s.codepoint()))
+        .collect()
 }
 
 /// 빈 슬롯을 채우려고 더 쓸 표본 하나와 그 이유.

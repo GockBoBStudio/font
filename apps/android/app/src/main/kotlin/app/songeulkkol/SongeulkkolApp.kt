@@ -9,6 +9,15 @@ import java.io.File
 
 /** 저장 큐·세션은 화면이 아니라 프로젝트 단위로 산다. 작성 화면을 다시 열어도 저장소를 다시 열지 않는다. */
 class SongeulkkolApp : Application() {
+    /** 작성 화면이 여는 프로젝트. Intent에 이름으로 넣는다([EXTRA_PROJECT]). */
+    enum class Kind { AI, RULE, EXPERIMENT }
+
+    /** 기본 프로젝트: 참고 36자를 쓰고 서버의 AI(DM-Font)로 KS X 1001 2,350자를 만든다(TODO 0단계). */
+    val ai: CaptureProject by lazy {
+        CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
+    }
+
+    /** 규칙 기반 119자(기기 안에서 조합). AI 결과와 비교용으로 debug 빌드에 남긴다. 폴더는 이전 기본 프로젝트 그대로다. */
     val project: CaptureProject by lazy {
         CaptureProject(File(filesDir, "projects"), "prototype", "프로토타입", ContextCompat.getMainExecutor(this))
     }
@@ -27,7 +36,11 @@ class SongeulkkolApp : Application() {
         )
     }
 
-    fun project(experiment: Boolean): CaptureProject = if (experiment) this.experiment else project
+    fun project(kind: Kind): CaptureProject = when (kind) {
+        Kind.AI -> ai
+        Kind.RULE -> project
+        Kind.EXPERIMENT -> experiment
+    }
 
     /**
      * 미리보기 화면에 넘길 생성 결과. 폰트 바이트가 Intent 크기 한도를 넘을 수 있어 프로세스 안에서 건넨다.
@@ -36,7 +49,7 @@ class SongeulkkolApp : Application() {
     var preview: GeneratedFont? = null
 
     companion object {
-        /** 작성 화면 Intent: 실험 프로젝트를 연다. 화면을 다시 만들어도 Intent에 남는다. */
-        const val EXTRA_EXPERIMENT = "experiment"
+        /** 작성 화면 Intent: 열 프로젝트([Kind] 이름). 없으면 AI 프로젝트. 화면을 다시 만들어도 Intent에 남는다. */
+        const val EXTRA_PROJECT = "project"
     }
 }

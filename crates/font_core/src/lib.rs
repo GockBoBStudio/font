@@ -4,6 +4,7 @@
 //! → 슬롯별 컴포넌트·음절 조합(`glyphs`) → TTF(`ttf`). 미작성 음절 평가(`evaluate`)는 같은 글리프를 거친 래스터(`raster`)로 잰다.
 //! 작성 화면의 흐린 안내 글자와 역할 영역은 `guide`, 한 번에 쓴 획의 역할 나누기는 `segment`.
 
+pub mod ai_font;
 pub mod coverage;
 pub mod evaluate;
 pub mod experiment;
@@ -14,6 +15,7 @@ pub mod jamo;
 pub mod outline;
 pub mod raster;
 pub mod segment;
+pub mod trace;
 pub mod ttf;
 
 /// 캐시 무효화 키에 들어가는 엔진 버전.

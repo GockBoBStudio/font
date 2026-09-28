@@ -13,6 +13,7 @@
 
 import argparse
 import functools
+import io
 import random
 import sys
 from pathlib import Path
@@ -50,11 +51,11 @@ def ks_x_1001() -> list[str]:
     return out
 
 
-def render(ttf: Path) -> dict[str, Image.Image]:
+def render(ttf: bytes) -> dict[str, Image.Image]:
     """공개 코드와 같은 렌더링. fontmaxsize는 폰트에 있는 모든 한글 음절로 정한다."""
     proc = FontProcessor("kor")
-    font = ImageFont.truetype(str(ttf), proc.font_size)
-    chars = sorted(chr(c) for c in TTFont(str(ttf)).getBestCmap() if 0xAC00 <= c <= 0xD7A3)
+    font = ImageFont.truetype(io.BytesIO(ttf), proc.font_size)
+    chars = sorted(chr(c) for c in TTFont(io.BytesIO(ttf)).getBestCmap() if 0xAC00 <= c <= 0xD7A3)
     fontmaxsize = max(max(proc.get_charsize(ch, font)) for ch in chars)
     return {ch: proc.render_center_no_offset(ch, font, fontmaxsize, size=128, margin=0) for ch in chars}
 
@@ -128,7 +129,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
-    written = render(args.ttf)
+    written = render(args.ttf.read_bytes())
     chars = list(written)
     refs = pick_refs(chars, args.refs, args.seed)
     covered = set().union(*(comps(c) for c in refs))

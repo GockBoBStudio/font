@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -49,13 +50,16 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private companion object {
         const val TOOL_WIDTH_DP = 6f
         const val FONT_FAMILY = "손글꼴 프로토타입"
+        const val AI_FONT_FAMILY = "손글꼴 AI"
         const val LOG_TAG = "Songeulkkol"
         val roleColors = mapOf(Role.L to Color.rgb(0, 122, 255), Role.V to Color.rgb(255, 59, 48), Role.T to Color.rgb(52, 199, 89))
         val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
     }
 
-    private val project get() =
-        (application as SongeulkkolApp).project(intent.getBooleanExtra(SongeulkkolApp.EXTRA_EXPERIMENT, false))
+    private val kind by lazy {
+        intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: SongeulkkolApp.Kind.AI
+    }
+    private val project get() = (application as SongeulkkolApp).project(kind)
     private val session get() = project.session
     private val saveQueue get() = project.saveQueue
 
@@ -66,6 +70,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private lateinit var boundaryBar: BoundaryBarView
     private val editButtons = mutableListOf<Button>()
     private lateinit var generateButton: Button
+    /** debug 빌드의 규칙 기반·실험 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
+    private var aiButton: Button? = null
+    private var progress: AlertDialog? = null
 
     private val toolWidthPx by lazy { TOOL_WIDTH_DP * resources.displayMetrics.density }
     /** 역할별 브러시. 불변이라 펜 다운·복원마다 새로 만들지 않는다. */
@@ -124,7 +131,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val previousButton = button("이전 글자") { previousSample() }
         val nextButton = button("다음 글자") { nextSample(force = false) }
         editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton)
-        generateButton = button("만들기") { generate() }
+        generateButton = button(if (kind == SongeulkkolApp.Kind.AI) "AI로 만들기" else "만들기") {
+            if (kind == SongeulkkolApp.Kind.AI) generateAi() else generate()
+        }
+        if (kind != SongeulkkolApp.Kind.AI && acceptsFinger) aiButton = button("AI로 만들기") { generateAi() }
 
         setContentView(
             LinearLayout(this).apply {
@@ -143,6 +153,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 addView(boundaryBar)
                 addView(row(undoButton, rewriteButton))
                 addView(row(previousButton, nextButton, generateButton))
+                aiButton?.let { addView(row(it)) }
             },
         )
         saveQueue.onStatus = ::show
@@ -161,6 +172,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     override fun onDestroy() {
         // 세션은 화면보다 오래 산다. 이 화면에서 시작한 획 상태를 끝내야 다시 열었을 때 버튼이 막혀 있지 않다.
         session.endStroke()
+        progress?.dismiss()
         saveQueue.onStatus = null
         inkView.removeFinishedStrokesListener(this)
         super.onDestroy()
@@ -523,6 +535,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         editButtons.forEach { it.isEnabled = enabled }
         boundaryBar.isEnabled = enabled
         generateButton.isEnabled = enabled && !isGenerating
+        aiButton?.isEnabled = enabled && !isGenerating
     }
 
     // 생성
@@ -551,19 +564,75 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
     }
 
-    private fun showGenerationError(error: Throwable) {
+    /**
+     * AI 생성(TODO 0단계): 쓴 음절을 TTF로 서버에 보내고, 돌려받은 글자 이미지로 폰트를 만들어 미리보기로 넘어간다.
+     * 입력을 막는 이유는 [generate]와 같다. 서버 생성·전송이 걸리는 동안 경과 시간을 보여 준다.
+     */
+    private fun generateAi() {
+        isGenerating = true
+        setInputEnabled(false)
+        progress = showProgress()
+        val cookie = System.identityHashCode(this) + 1
+        Trace.beginAsyncSection("generateAi", cookie)
+        saveQueue.generateAi(AI_FONT_FAMILY, AiServer::generate) { result ->
+            Trace.endAsyncSection("generateAi", cookie)
+            isGenerating = false
+            progress?.dismiss()
+            progress = null
+            if (isDestroyed) return@generateAi
+            setInputEnabled(true)
+            result
+                .onSuccess { font ->
+                    font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
+                    (application as SongeulkkolApp).preview = font
+                    startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY))
+                }
+                .onFailure { showGenerationError(it, ai = true) }
+        }
+    }
+
+    /** 닫을 수 없는 진행 표시. 1초마다 경과 시간을 고친다. */
+    private fun showProgress(): AlertDialog {
+        val started = System.currentTimeMillis()
+        val text = TextView(this).apply { textSize = 16f }
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            addView(ProgressBar(this@CaptureActivity))
+            addView(text)
+        }
+        val dialog = AlertDialog.Builder(this).setView(content).setCancelable(false).show()
+        val tick = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                text.text = "AI가 글자를 만드는 중… ${(System.currentTimeMillis() - started) / 1000}초"
+                text.postDelayed(this, 1000)
+            }
+        }
+        tick.run()
+        return dialog
+    }
+
+    private fun showGenerationError(error: Throwable, ai: Boolean = false) {
         val (message, retry) = when (error) {
-            is BridgeException.NothingToGenerate -> "아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요." to false
+            is BridgeException.NothingToGenerate ->
+                (if (ai) "아직 쓴 글자가 없어요. 참고 글자를 먼저 써 주세요." else "아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요.") to false
             is BridgeException.Superseded -> "만드는 동안 작성 내용이 바뀌었어요. 다시 만들어 주세요." to true
             // 생성 전에 대기열을 비우므로, 남아 있다면 저장이 실패하고 있다는 뜻이다.
             is SaveQueueException.PendingCommands -> "저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요." to true
             is BridgeException.Font -> "폰트를 만들지 못했어요. (${error.detail})" to true
             is SaveQueueException.StoreUnavailable -> "저장소를 열지 못해 만들 수 없어요." to true
+            is AiServer.ServerException -> "AI 서버가 요청을 처리하지 못했어요. (HTTP ${error.code})" to true
+            is BridgeException.AiResponse -> "AI 서버 응답을 읽지 못했어요. (${error.detail})" to true
+            // 검증 단계에서는 개발 Mac의 서버를 adb reverse로 잇는다(ml/server/dmfont_server.py).
+            is java.io.IOException -> "AI 서버에 연결하지 못했어요. 서버와 adb reverse를 확인해 주세요. (${error.javaClass.simpleName})" to true
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
         }
         val dialog = AlertDialog.Builder(this).setMessage(message)
         if (retry) {
-            dialog.setNegativeButton("취소", null).setPositiveButton("다시 만들기") { _, _ -> generate() }
+            dialog.setNegativeButton("취소", null).setPositiveButton("다시 만들기") { _, _ -> if (ai) generateAi() else generate() }
         } else {
             dialog.setPositiveButton("확인", null)
         }

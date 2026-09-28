@@ -21,6 +21,8 @@ import java.io.File
 class PreviewActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FAMILY = "family"
+        /** AI 생성 결과의 첫 예문. 2,350자 전체는 너무 길어 예문으로 보여 준다. */
+        private const val AI_SAMPLE = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
         private const val EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000L
     }
 
@@ -39,10 +41,17 @@ class PreviewActivity : ComponentActivity() {
         title = "미리보기"
 
         val report = font.report
-        val summary = footnote("r${font.revision} · 조합 ${report.mapped.codePointCount(0, report.mapped.length)}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개")
+        val ai = font.ai
+        val summary = footnote(
+            when {
+                ai != null -> "r${font.revision} · AI 생성 ${ai.mapped.codePointCount(0, ai.mapped.length)}자 · ${"%.1f".format(ai.seconds)}초"
+                report != null -> "r${font.revision} · 조합 ${report.mapped.codePointCount(0, report.mapped.length)}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개"
+                else -> "r${font.revision}"
+            },
+        )
         val sample = EditText(this).apply {
-            setText(report.mapped)
-            textSize = 64f
+            setText(if (ai != null) AI_SAMPLE else report?.mapped.orEmpty())
+            textSize = if (ai != null) 40f else 64f
             // 여러 줄을 입력해도 화면 밖으로 커지지 않게 높이를 고정하고 안에서 스크롤한다.
             height = (260 * resources.displayMetrics.density).toInt()
             gravity = Gravity.TOP
@@ -61,14 +70,14 @@ class PreviewActivity : ComponentActivity() {
         val hint = footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
         val supplement = TextView(this).apply {
             textSize = 16f
-            if (report.supplement.isNotEmpty()) {
+            if (report != null && report.supplement.isNotEmpty()) {
                 text = "더 쓸 글자 ${report.supplement.size}자\n" +
                     report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
             }
         }
         val missing = TextView(this).apply {
             textSize = 16f
-            if (report.writtenUnmapped.isNotEmpty()) {
+            if (report != null && report.writtenUnmapped.isNotEmpty()) {
                 text = "만들지 못한 글자\n" + report.writtenUnmapped.joinToString("\n") { "${it.syllable} — ${it.slots.joinToString(", ")} 없음" }
             }
         }

@@ -9,6 +9,7 @@ import uniffi.ink_contract.Stroke
 import uniffi.ink_contract.SyllableLayout
 import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.RoleCosts
+import uniffi.mobile_bridge.aiReferenceGroup
 import uniffi.mobile_bridge.decompose
 import uniffi.mobile_bridge.experimentGroup
 import uniffi.mobile_bridge.guideRegions
@@ -58,6 +59,12 @@ data class SampleSpec(
         /** 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. iOS와 같다. */
         val standard: List<SampleSpec> by lazy {
             sampleGroups().flatMap { g -> g.syllables.map { of(Char(it.toInt()), g.label)!! } }
+        }
+
+        /** AI 생성 참고 36자(Rust `ai_reference_group`). 앱의 기본 작성 목록이다(TODO 0단계). iOS는 아직 없다. */
+        val aiReferences: List<SampleSpec> by lazy {
+            val g = aiReferenceGroup()
+            g.syllables.map { of(Char(it.toInt()), g.label)!! }
         }
 
         /** 손글씨 실험 목록: 표준 목록 뒤에 Rust `experiment_group`(X·실험). debug 빌드의 실험 프로젝트만 쓴다. */
