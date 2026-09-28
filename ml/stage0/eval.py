@@ -5,6 +5,8 @@
         --with fonttools --with sconf --with tensorboardX --with fire --with tqdm \
         python ../../stage0/eval.py [--debug]
 
+CKPT=<체크포인트> OUT=<그림 폴더 이름>을 주면 공개 체크포인트 대신 그 체크포인트를 같은 설정으로 평가한다(2단계 재학습 비교).
+
 받은 코드(ml/vendor/dmfont)는 고치지 않는다. CUDA 호출만 이 파일에서 MPS로 돌린다.
 - Tensor.cuda·Module.cuda → .to(mps)
 - torch.load: CPU로 읽고, PyTorch 2.6부터 기본값이 된 weights_only를 끈다(공개 체크포인트는 dict에 숫자가 섞여 있다)
@@ -13,6 +15,7 @@
 """
 
 import functools
+import os
 import sys
 from pathlib import Path
 
@@ -44,7 +47,8 @@ def main() -> None:
         encoding="utf-8",
     )
     sys.argv = [
-        "evaluator.py", "stage0", str(ROOT / "ml/runs/pretrained/korean-handwriting.pth"), str(RUN / "images"),
+        "evaluator.py", "stage0", os.environ.get("CKPT", str(ROOT / "ml/runs/pretrained/korean-handwriting.pth")),
+        str(RUN / os.environ.get("OUT", "images")),
         str(VENDOR / "cfgs/kor.yaml"), str(CFG), "--mode", "eval", "--deterministic", *sys.argv[1:],
     ]
     evaluator.eval_ckpt()

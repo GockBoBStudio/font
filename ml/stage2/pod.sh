@@ -18,7 +18,8 @@ LOCAL=$ROOT/ml/runs/pod_stage2
 REMOTE=/workspace/font
 cmd=$1 ip=$2 port=$3
 SSH=(ssh -i $KEY -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30 root@$ip)
-RSYNC=(/opt/homebrew/bin/rsync -rtz --partial -e "ssh -i $KEY -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR")
+# 연결이 조용히 끊기면 rsync가 몇 시간씩 멈춰 있어(2026-09-27), keepalive로 끊김을 알아채고 --timeout으로 멈춘 전송을 끝낸다
+RSYNC=(/opt/homebrew/bin/rsync -rtz --timeout=120 -e "ssh -i $KEY -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30 -o ServerAliveCountMax=4")
 
 case $cmd in
 up)
@@ -58,7 +59,15 @@ status)
   ;;
 pull)
   mkdir -p $LOCAL
-  $RSYNC --info=stats1 root@$ip:$REMOTE/ml/runs/stage2/{logs,train.log,checkpoints} $LOCAL/
+  # 학습이 1000회마다 last.pth를 지우고 다시 써서, 받는 도중 원본이 바뀌지 않게 하드 링크로 떠 둔 사본을 받는다
+  $SSH "cd $REMOTE/ml/runs/stage2 && rm -rf pull_snap && cp -al checkpoints pull_snap"
+  # 전송이 끊겨도 받아 둔 체크포인트를 반쪽 파일로 덮지 않게 조각은 --partial-dir에 둔다(2026-09-27 반쪽 last.pth로 덮인 적 있음)
+  $RSYNC --info=stats1 --partial-dir=.rsync-partial root@$ip:$REMOTE/ml/runs/stage2/{logs,train.log} $LOCAL/
+  # 이 Mac과 Pod(EU-SE-1) 사이 연결이 100MB대에서 자주 끊겨(2026-09-28) 받던 조각에서 이어 받기를 되풀이한다
+  for try in {1..20}; do
+    $RSYNC --info=stats1 --partial-dir=.rsync-partial root@$ip:$REMOTE/ml/runs/stage2/pull_snap/ $LOCAL/checkpoints/ && break
+    echo "전송 끊김($try/20), 이어 받는다" >&2; sleep 10
+  done
   # 저장 중인 파일을 받았을 수 있어(공개 코드는 last.pth를 지우고 다시 쓴다) 읽히는지 확인한다
   for f in $LOCAL/checkpoints/*/last.pth(N); do
     uv run --no-project -p 3.11 --with torch --with sconf python -c "import sys,torch; c=torch.load(sys.argv[1],map_location='cpu',weights_only=False); print('확인:', sys.argv[1], 'step', c['epoch'])" $f \

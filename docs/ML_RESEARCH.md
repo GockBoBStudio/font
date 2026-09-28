@@ -76,3 +76,22 @@
 | Online trajectory recovery from offline handwritten Japanese kanji | 2020 | arXiv 2009.04284 | 초록 | 이미지에서 펜 궤적 복원 |
 | Handwriting Trajectory Recovery with Diffusion Models | 2026 | arXiv 2607.03422 | 초록 | diffusion 궤적 복원, 다른 문자로 옮겨도 동작 |
 | Advancements in Chinese font generation since deep learning era: A survey | 2025 | arXiv 2508.06900 | 초록 | 한자 폰트 생성 조사 논문. 추가 문헌 찾을 때 참고 |
+
+### 최신 연구(2026-09-28 추가)
+
+목표가 손글씨 외 일반 폰트, 문장 이미지·프롬프트 입력으로 넓어져 2025~2026년 연구를 더 찾았다. 대부분 초록만 읽었다. 기반 모델, 코드 공개, 라이선스는 따로 적지 않은 한 확인하지 못했다.
+
+| 논문·자료 | 연도·게재 | ID | 읽은 범위 | 시사점 |
+|---|---|---|---|---|
+| Beyond Patches: Global-aware Autoregressive Model for Multimodal Few-Shot Font Generation (GAR-Font) | 2026 CVPR | arXiv 2601.01593 | 초록 | 자기회귀. 전역 인지 토크나이저, 참고 글자 + 선택적 스타일 문장을 받는 스타일 인코더(가벼운 어댑터), 후처리 정제. 한국어를 대상으로 언급. Cozens가 자기회귀 계열 최고로 평가. 라틴 Google Fonts로 다시 학습하니 빈 글자만 냈다고 함 |
+| VecGlypher: Unified Vector Glyph Generation with Language Models | 2026 CVPR | arXiv 2602.21461, `xk-huang/VecGlypher` | 프로젝트 페이지 | 언어 모델(27B·70B)이 스타일 문장 또는 참고 글자 1~8개에서 SVG 윤곽을 직접 씀. Envato 39,497종으로 1차, Google Fonts 2,497종(태그 포함)으로 2차 학습. 라틴만. 학습 밖 폰트 패밀리에서 FID 2.32(이미지 참고) 대 DualVector 105.5. 전체 폰트는 "문장으로 몇 자 만들고 그걸 참고로 나머지"를 제안 |
+| VecFontLLM: Anchor-Guided Direct Synthesis of Chinese Vector Fonts | 2026 | arXiv 2607.17251 | 초록 | 한자 벡터 글자를 다중모달 언어 모델로 직접 생성. 앵커(부품 배치) → 베지어 점 순서. 벡터화 없이 복잡한 한자 few-shot |
+| LoGAN: Multilingual Font Localization with Generative Agents | 2026 ECCV | arXiv 2609.07029 | 초록 | 폰트·로고의 글자 몇 개에서 CJK 포함 27개 이상 언어의 글자 세트를 만든다. 글자 단위 diffusion + 스타일 LoRA + 자간·커닝 전이 + 질감 확장 + VLM 에이전트. FLUX·Nano-Banana보다 글자 정확도가 높다고 보고. 입력 (b)에 가장 가까움 |
+| FontCrafter: Element-Driven Artistic Font Creation with Visual In-Context Generation | 2026 CVPR | arXiv 2603.22054 | 초록 | 요소 이미지(꽃·불꽃 등)를 문맥으로 주고 인페인팅 모델이 글자 영역을 채움. 글자 모양 어댑터, 학습 없는 어텐션 조정으로 획 환각 억제 |
+| FLUX-Font: Stylized Font Generation Based on Fine-Tuning Pre-trained Diffusion Transformer | 2025 ACPR | doi 10.1007/978-981-95-4395-3_23 | 초록(검색 요약) | 사전학습 FLUX를 LoRA로 한자 폰트용으로 조정. 작은 diffusion을 처음부터 학습하면 글자 구조가 틀리기 쉽다고 지적. OCR 기반 글자 손실 |
+| UTDesign: A Unified Framework for Stylized Text Editing and Generation in Graphic Design Images | 2025 | arXiv 2512.20479 | 초록 | DiT 기반 글자 스타일 전이, 투명 레이어 출력, 다중 조건 인코더. 영어·중국어 |
+| Structure-Level Disentangled Diffusion for Few-Shot Chinese Font Generation | 2026 | arXiv 2602.18874 | 초록 | 스타일 모듈만 갱신하는 파라미터 효율 미세조정, 글자 정확도용 OCR 지표 |
+| Stroke Modeling Enables Vectorized Character Generation with Large Vectorized Glyph Model | 2025 | arXiv 2511.11119 | 제목 | 획 단위 벡터 글자 생성 |
+| The State of AI Font Generation(Simon Cozens) | 2026-06 | simoncozens.github.io/state-of-ai-font-generation | 전문 | 폰트 개발자 관점 평가. 한자는 실무 수준, 라틴은 아님. 거의 모두 이미지 → 벡터화이고 벡터화가 약점(Glyph Tracy, img2bez가 개선 중). DiT 계열(UTDesign)이 다음 흐름. 연구 결과가 디자이너 기준에 못 미침. "3~4년 남았다" |
+| Qwen-Image / Qwen-Image-Edit | 2025 | `QwenLM/Qwen-Image` | 모델 카드 | 20B 이미지 생성·편집, 글자 렌더링 강점(공식은 중국어·영어, 한국어는 ComfyUI 문서와 제3자 주장). **Apache 2.0** |
+| FLUX.1 Kontext [dev] | 2025 | `black-forest-labs/FLUX.1-Kontext-dev` | 모델 카드·라이선스 | 12B 편집 모델. **비상업 라이선스**, 출력으로 경쟁 모델 학습 금지. 상업 라이선스는 유료 |
