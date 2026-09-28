@@ -95,3 +95,30 @@
 | The State of AI Font Generation(Simon Cozens) | 2026-06 | simoncozens.github.io/state-of-ai-font-generation | 전문 | 폰트 개발자 관점 평가. 한자는 실무 수준, 라틴은 아님. 거의 모두 이미지 → 벡터화이고 벡터화가 약점(Glyph Tracy, img2bez가 개선 중). DiT 계열(UTDesign)이 다음 흐름. 연구 결과가 디자이너 기준에 못 미침. "3~4년 남았다" |
 | Qwen-Image / Qwen-Image-Edit | 2025 | `QwenLM/Qwen-Image` | 모델 카드 | 20B 이미지 생성·편집, 글자 렌더링 강점(공식은 중국어·영어, 한국어는 ComfyUI 문서와 제3자 주장). **Apache 2.0** |
 | FLUX.1 Kontext [dev] | 2025 | `black-forest-labs/FLUX.1-Kontext-dev` | 모델 카드·라이선스 | 12B 편집 모델. **비상업 라이선스**, 출력으로 경쟁 모델 학습 금지. 상업 라이선스는 유료 |
+
+### 본체 설계 관련 연구(2026-09-28 추가, 「지향점」: 내용 이미지 + 라벨 없는 참고 + 내장 검증)
+
+arXiv 검색(초록)과 GitHub 검색으로 찾았다. 코드·라이선스는 GitHub 검색 결과 기준이며 저장소 안 파일은 읽지 않았다. "라이선스 -"는 검색 결과에 표기가 없다는 뜻이다.
+
+| 논문·자료 | 연도·게재 | ID·코드 | 본체 설계에 주는 것 |
+|---|---|---|---|
+| FontDiffuser: One-Shot Font Generation via Denoising Diffusion | 2023 AAAI 2024 | arXiv 2312.12142, `yeungchenwa/FontDiffuser`(★565, **LICENSE 파일 없음**: 기본 저작권이라 허락 없이 상업 사용 불가), 가중치 공개(UNet 315MB + 스타일 인코더 82MB + 내용 인코더 5MB, fp32 기준 약 1억 파라미터 추정) | 내용 이미지 + 참고 1자 diffusion의 기준 구현. 다중 스케일 내용 집계(획이 복잡한 글자 보존), 스타일 대조 학습 모듈. 본체 B2의 출발점 후보 |
+| SmartFont: Dynamic Condition Allocation for Few-Shot Font Generation | 2026 | arXiv 2606.13382 | diffusion. 전역 내용·스타일 조건에 약지도 부품 전문가(지역 보정)를 더하고, 잡음 단계마다 조건 비중을 바꾼다. 부품 조건 없이 추론. "자모를 다 덮어야 하는" 문제 없이 지역 필체를 살리는 방법 |
+| DA-Font: Few-Shot Font Generation via Dual-Attention Hybrid Integration | 2025 ACM MM | arXiv 2509.16632, `wrchen2001/DA-Font`(★58, Apache-2.0, PaddlePaddle 구현, 가중치 공개 여부 미확인) | 내용 이미지의 부품 정보로 스타일 전이를 이끄는 어텐션, 모서리 일관성·탄성 격자 손실로 획 오류·흐림을 줄인다. 코드가 상업 사용 가능한 라이선스 |
+| DRG-Font: Dynamic Reference-Guided Few-shot Font Generation | 2026 | arXiv 2604.13797 | 참고 후보 풀에서 가장 알맞은 참고를 고르는 모듈, 스타일·내용 대조 분리. 라벨 없는 참고 여러 장에서 고르는 문제와 같다 |
+| One-Shot Multilingual Font Generation via ViT | 2024 | arXiv 2412.11342 | ViT + MAE(가린 영역 복원) 사전학습으로 복잡한 설계 없이 CJK·알파벳 모두, 학습에 없던 글자·사용자가 만든 글자까지 생성. 검색으로 참고를 가져오는 RAG 모듈. 본체 항목 1(가린 글자 맞히기)·3과 가장 가깝다 |
+| GAS-NeXt: Few-Shot Cross-Lingual Font Generator | 2022 | arXiv 2212.02886 | 영어 참고 → 중국어 글자. 다국어 필체 전이 기준선. 우리는 반대 방향(한글 → 라틴) |
+| Text-Conditioned Diffusion Model for High-Fidelity Korean Font Generation | 2025 ICOIN | arXiv 2504.21325 | 한국어 손글씨·인쇄체, 참고 1자 diffusion. 발음 표현(자모)을 넣는 텍스트 인코더로 학습에 없던 글자도 맞게. DG-Font 스타일 인코더 재사용. 자모 토큰 보조 조건의 선례 |
+| MX-Font++: Mixture of Heterogeneous Aggregation Experts | 2025 ICASSP | arXiv 2503.02799 | MX-Font의 부품 전문가를 채널·공간 집계 전문가로 바꿔 내용·스타일 분리 개선. 옛 계열의 최근 개선 |
+| Few-Part-Shot Font Generation | 2025 ICDAR 워크숍 | arXiv 2509.10006 | 글자 전체가 아니라 부분 모양(획 조각)만 참고로 폰트 전체를 만든다. 로고·간판처럼 온전한 글자가 적은 입력 (b)에 관련 |
+| Active Reference Acquisition in Few-Shot Font Generation | 2026 ICDAR | arXiv 2606.16502 | 다음에 받을 참고 글자를 모델이 고른다(지역 부품 적용 범위 기준). 앱의 "이 글자만 더 써 주세요"와 같은 문제 |
+| Emuru: Zero-Shot Styled Text Image Generation, but Make It Autoregressive | 2025 CVPR | arXiv 2503.17074, `aimagelab/Emuru-autoregressive-text-img`(★29, MIT), 가중치 공개(MIT, 본체 2.9GB·약 7억 파라미터 추정 + VAE 56MB) | 글자 이미지 VAE + 자기회귀 트랜스포머로, 내용 문자열과 스타일 예시(손글씨·폰트)에서 학습에 없던 스타일을 만든다. 라틴 손글씨. 후속(2510.23240, WACV 2026)은 멈춤·반복 문제를 고침 |
+| Bridging Online and Offline Handwriting via Differentiable Physical Rendering | 2026 ECCV | arXiv 2608.03198 | 펜 궤적(온라인)과 이미지(오프라인)를 미분 가능한 물리 렌더링으로 잇는다. 앱의 획 입력과 이미지 입력을 한 모델에 넣는 데 관련 |
+| ScribeTokens: Fixed-Vocabulary Tokenization of Digital Ink | 2026 | arXiv 2603.02805 | 펜 궤적을 10개 기본 토큰 + BPE로 표현, 손글씨 생성 CER 17%(벡터 70%). 획을 직접 생성하는 설계를 고를 때 후보 |
+| Calligrapher: Freestyle Text Image Customization | 2025 | arXiv 2506.24123, `EzioBy/Calligrapher`(★299, 라이선스 -) | 사전학습 T2I로 스타일 벤치마크를 자동 구축(자기 증류), Q-Former 스타일 인코더, 문맥 안 생성. 앞단(프롬프트·이미지 → 참고 글자) 후보 |
+
+요약:
+- 내용 이미지 + 참고 방식은 한자에서 표준이 됐고(FontDiffuser, DA-Font, SmartFont), 다국어·학습 밖 글자 일반화는 MAE 사전학습 ViT(2412.11342)와 자기회귀(GAR-Font, Emuru)가 보고했다.
+- 내장 검증 머리를 명시한 폰트 논문은 찾지 못했다. 가까운 것은 DM-Font의 자모 보조 분류기(학습 손실), FLUX-Font·Structure-Level의 OCR 손실·지표다. 생성 뒤 확인 신호로 쓰는 것은 우리 설계에서 새로 정하는 부분이다.
+- 한글 → 라틴 필체 전이를 다룬 논문은 찾지 못했다(LoGAN은 폰트·로고 → 여러 언어로 가장 가깝다).
+- 코드·라이선스(2026-09-28 GitHub API 확인): FontDiffuser는 LICENSE 파일이 없어 구조 참고만 가능하다. DA-Font는 Apache-2.0(PaddlePaddle), Emuru는 코드·가중치 모두 MIT다. GAR-Font(`xTryer-s/GAR-Font`)는 공식 여부 미확인.
