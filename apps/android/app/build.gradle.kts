@@ -70,6 +70,12 @@ dependencies {
     implementation("androidx.ink:ink-storage:1.0.0")
     // UniFFI Kotlin 바인딩
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // 기기 안 DM-Font 생성 시험(debug 전용, ml/ondevice)
+    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    // litert 2.x의 Interpreter.Options에는 addDelegate가 없어 GPU 위임(litert-gpu 1.4.x)과 맞는 1.4.x를 쓴다.
+    debugImplementation("com.google.ai.edge.litert:litert:1.4.2")
+    debugImplementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    debugImplementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
 
     testImplementation("junit:junit:4.13.2")
     // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)

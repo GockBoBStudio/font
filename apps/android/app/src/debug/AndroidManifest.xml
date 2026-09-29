@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/network_security_config" />
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <!-- 기기 안 DM-Font 생성 시험(ml/ondevice). adb shell am start -n app.songeulkkol/.OnDeviceDmActivity -->
+        <activity
+            android:name=".OnDeviceDmActivity"
+            android:exported="true" />
+        <!-- 같은 시험을 LiteRT(GPU 위임 → 안 되면 CPU)로. adb shell am start -n app.songeulkkol/.LiteRtDmActivity -->
+        <activity
+            android:name=".LiteRtDmActivity"
+            android:exported="true" />
+    </application>
 </manifest>

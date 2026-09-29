@@ -22,7 +22,7 @@ class PreviewActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FAMILY = "family"
         /** AI 생성 결과의 첫 예문. 2,350자 전체는 너무 길어 예문으로 보여 준다. */
-        private const val AI_SAMPLE = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
+        const val AI_SAMPLE = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
         private const val EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000L
     }
 
@@ -98,6 +98,13 @@ class PreviewActivity : ComponentActivity() {
             padForSystemBars(extra = space)
             addView(stack)
         })
+    }
+
+    /** 이미 열린 미리보기에 새 결과가 오면(나눠 만들기의 다음 단계) 화면을 다시 만들어 `SongeulkkolApp.preview`를 다시 읽는다. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
     }
 
     /** `Typeface`는 파일에서만 만들 수 있으므로 미리보기용 복사본을 쓴다. 실패하면 `null`. */

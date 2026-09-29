@@ -176,9 +176,17 @@ class SaveQueue(
                 val started = System.nanoTime()
                 val result = runCatching {
                     val written = store.writtenFont(projectId)
+                    val requested = System.nanoTime()
                     val response = request(written.ttf)
+                    val built = System.nanoTime()
                     val r = store.buildAiFont(projectId, family, written.revision, response)
-                    GeneratedFont(r.ttf, r.revision, report = null, ai = AiSummary(r.mapped, (System.nanoTime() - started) / 1e9))
+                    val done = System.nanoTime()
+                    GeneratedFont(
+                        r.ttf,
+                        r.revision,
+                        report = null,
+                        ai = AiSummary(r.mapped, (done - started) / 1e9, (built - requested) / 1e9, (done - built) / 1e9),
+                    )
                 }
                 main.execute { completion(result) }
             }
@@ -346,8 +354,11 @@ class GeneratedFont(
     val ai: AiSummary? = null,
 )
 
-/** `mapped`: 만든 음절(코드 포인트 순). `seconds`: 요청부터 폰트 완성까지(서버 생성·전송 포함). */
-class AiSummary(val mapped: String, val seconds: Double)
+/**
+ * `mapped`: 만든 음절(코드 포인트 순). `seconds`: 요청부터 폰트 완성까지(서버 생성·전송 포함).
+ * `requestSeconds`: 글자 이미지를 받기까지(서버 또는 기기 생성), `buildSeconds`: 윤곽 따기·TTF 조립·게시.
+ */
+class AiSummary(val mapped: String, val seconds: Double, val requestSeconds: Double = 0.0, val buildSeconds: Double = 0.0)
 
 sealed class SaveQueueException : Exception() {
     class StoreUnavailable : SaveQueueException()

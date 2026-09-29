@@ -130,14 +130,30 @@ pub fn glyph_outline(pixels: &[u8], size: usize, at: Placement) -> Option<Outlin
     (!contours.is_empty()).then(|| Outline::polygon(&contours))
 }
 
+/// 글자마다 윤곽을 딴다. 글자끼리 독립이라 코어 수만큼 나눠 병렬로 돈다(순서는 입력 순서 그대로).
+fn trace_all(images: &GlyphImages) -> Vec<(char, Outline)> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let chunk = images.glyphs.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = images
+            .glyphs
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .filter_map(|(ch, pixels)| Some((*ch, glyph_outline(pixels, images.size, images.placement)?)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().expect("윤곽 따기 스레드")).collect()
+    })
+}
+
 /// 글자 이미지를 윤곽으로 바꿔 TTF를 만들고 검증한다. 윤곽이 하나도 안 나온 글자는 넣지 않는다.
 pub fn build(images: &GlyphImages, family: &str, revision: u64) -> Result<AiFont, AiFontError> {
     let em = EmBox::DEFAULT;
-    let mut glyphs: Vec<(char, Outline)> = images
-        .glyphs
-        .iter()
-        .filter_map(|(ch, pixels)| Some((*ch, glyph_outline(pixels, images.size, images.placement)?)))
-        .collect();
+    let mut glyphs = trace_all(images);
     glyphs.sort_by_key(|(ch, _)| *ch);
     glyphs.dedup_by_key(|(ch, _)| *ch);
     if glyphs.is_empty() {
