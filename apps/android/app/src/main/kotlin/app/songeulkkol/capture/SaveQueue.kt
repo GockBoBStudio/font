@@ -159,7 +159,7 @@ class SaveQueue(
     }
 
     /**
-     * 대기 명령을 모두 커밋한 뒤 그 리비전에 쓴 음절을 TTF로 만들어 `request`(AI 생성 서버 호출)에 넘기고,
+     * 대기 명령을 모두 커밋한 뒤 그 리비전에 쓴 음절을 TTF로 만들어 `request`(AI 생성: 기기 안 `DmFontGenerator`, debug 비교는 서버)에 넘기고,
      * 돌려받은 글자 이미지로 폰트를 만든다(TODO 0단계). `request`는 생성 스레드에서 불리며 오래 걸릴 수 있다.
      * 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
      */
@@ -355,7 +355,7 @@ class GeneratedFont(
 )
 
 /**
- * `mapped`: 만든 음절(코드 포인트 순). `seconds`: 요청부터 폰트 완성까지(서버 생성·전송 포함).
+ * `mapped`: 만든 음절(코드 포인트 순). `seconds`: 요청부터 폰트 완성까지(생성 포함).
  * `requestSeconds`: 글자 이미지를 받기까지(서버 또는 기기 생성), `buildSeconds`: 윤곽 따기·TTF 조립·게시.
  */
 class AiSummary(val mapped: String, val seconds: Double, val requestSeconds: Double = 0.0, val buildSeconds: Double = 0.0)

@@ -6,7 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * AI 생성 서버(`ml/server/dmfont_server.py`) 호출. 지금은 검증용으로 개발 Mac에서 돌리고 `adb reverse`로 잇는다.
+ * AI 생성 서버(`ml/server/dmfont_server.py`) 호출(debug 전용). 앱은 기기 안에서 만들고([DmFontGenerator]), 이것은 서버 결과와
+ * 비교할 때만 쓴다. 개발 Mac에서 돌리고 `adb reverse`로 잇는다.
  * 본문은 쓴 참고 글자 TTF, 응답은 글자 이미지 묶음(`font_core::ai_font::parse_images`)이다. gzip은
  * `HttpURLConnection`이 알아서 요청·해제한다. 생성 스레드에서만 부른다.
  */

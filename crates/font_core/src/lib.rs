@@ -6,12 +6,14 @@
 
 pub mod ai_font;
 pub mod coverage;
+pub mod dm_input;
 pub mod evaluate;
 pub mod experiment;
 pub mod glyphs;
 pub mod guide;
 mod guide_data;
 pub mod jamo;
+mod ks_x_1001;
 pub mod outline;
 pub mod raster;
 pub mod segment;

@@ -5,7 +5,7 @@
         <activity
             android:name=".OnDeviceDmActivity"
             android:exported="true" />
-        <!-- 같은 시험을 LiteRT(GPU 위임 → 안 되면 CPU)로. adb shell am start -n app.songeulkkol/.LiteRtDmActivity -->
+        <!-- 앱의 기기 안 AI 생성(DmFontGenerator) 시험 화면. adb shell am start -n app.songeulkkol/.LiteRtDmActivity -->
         <activity
             android:name=".LiteRtDmActivity"
             android:exported="true" />

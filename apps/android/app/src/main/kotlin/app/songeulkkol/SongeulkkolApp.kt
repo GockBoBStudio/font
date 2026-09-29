@@ -12,7 +12,7 @@ class SongeulkkolApp : Application() {
     /** 작성 화면이 여는 프로젝트. Intent에 이름으로 넣는다([EXTRA_PROJECT]). */
     enum class Kind { AI, RULE, EXPERIMENT }
 
-    /** 기본 프로젝트: 참고 36자를 쓰고 서버의 AI(DM-Font)로 KS X 1001 2,350자를 만든다(TODO 0단계). */
+    /** 기본 프로젝트: 참고 36자를 쓰고 기기 안 AI(DM-Font, `DmFontGenerator`)로 KS X 1001 2,350자를 만든다(TODO 0단계). */
     val ai: CaptureProject by lazy {
         CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
     }

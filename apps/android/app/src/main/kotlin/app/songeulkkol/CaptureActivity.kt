@@ -565,8 +565,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /**
-     * AI 생성(TODO 0단계): 쓴 음절을 TTF로 서버에 보내고, 돌려받은 글자 이미지로 폰트를 만들어 미리보기로 넘어간다.
-     * 입력을 막는 이유는 [generate]와 같다. 서버 생성·전송이 걸리는 동안 경과 시간을 보여 준다.
+     * AI 생성(TODO 0단계): 쓴 음절을 TTF로 만들어 기기 안 모델([DmFontGenerator])로 글자 이미지를 만들고, 폰트로 바꿔 미리보기로 넘어간다.
+     * 입력을 막는 이유는 [generate]와 같다. 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 경과 시간을 보여 준다.
      */
     private fun generateAi() {
         isGenerating = true
@@ -574,7 +574,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         progress = showProgress()
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
-        saveQueue.generateAi(AI_FONT_FAMILY, AiServer::generate) { result ->
+        saveQueue.generateAi(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
             progress?.dismiss()
@@ -624,10 +624,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             is SaveQueueException.PendingCommands -> "저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요." to true
             is BridgeException.Font -> "폰트를 만들지 못했어요. (${error.detail})" to true
             is SaveQueueException.StoreUnavailable -> "저장소를 열지 못해 만들 수 없어요." to true
-            is AiServer.ServerException -> "AI 서버가 요청을 처리하지 못했어요. (HTTP ${error.code})" to true
-            is BridgeException.AiResponse -> "AI 서버 응답을 읽지 못했어요. (${error.detail})" to true
-            // 검증 단계에서는 개발 Mac의 서버를 adb reverse로 잇는다(ml/server/dmfont_server.py).
-            is java.io.IOException -> "AI 서버에 연결하지 못했어요. 서버와 adb reverse를 확인해 주세요. (${error.javaClass.simpleName})" to true
+            // 모델을 넣지 않고 빌드했다(scripts/bundle_dm_models.sh).
+            is DmFontGenerator.ModelMissing -> "AI 모델 파일이 없어 만들 수 없어요. (${error.message})" to false
+            is BridgeException.AiResponse -> "AI가 만든 글자를 읽지 못했어요. (${error.detail})" to true
+            is OutOfMemoryError -> "메모리가 부족해 AI 글자를 만들지 못했어요. 다른 앱을 닫고 다시 시도해 주세요." to true
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
         }
         val dialog = AlertDialog.Builder(this).setMessage(message)

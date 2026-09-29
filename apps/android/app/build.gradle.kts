@@ -15,8 +15,11 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // AI 생성 서버(TODO 0단계). 검증 동안은 개발 Mac을 `adb reverse tcp:8765 tcp:8765`로 잇는다(ml/server/dmfont_server.py).
-        buildConfigField("String", "AI_SERVER_URL", "\"http://127.0.0.1:8765\"")
+    }
+
+    androidResources {
+        // 기기 안 AI 생성 모델(assets/dm, scripts/bundle_dm_models.sh)은 압축하지 않고 넣어 파일 그대로 메모리에 올린다.
+        noCompress += listOf("tflite", "bin")
     }
 
     buildFeatures {
@@ -24,6 +27,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 서버 생성 비교(debug 전용 `AiServer`). 개발 Mac을 `adb reverse tcp:8765 tcp:8765`로 잇는다(ml/server/dmfont_server.py).
+            buildConfigField("String", "AI_SERVER_URL", "\"http://127.0.0.1:8765\"")
+        }
         release {
             isMinifyEnabled = false
             // 입력 기준선 측정은 release 빌드로 한다. 서명은 로컬 debug 키를 쓴다.
@@ -70,12 +77,12 @@ dependencies {
     implementation("androidx.ink:ink-storage:1.0.0")
     // UniFFI Kotlin 바인딩
     implementation("net.java.dev.jna:jna:5.19.1@aar")
-    // 기기 안 DM-Font 생성 시험(debug 전용, ml/ondevice)
+    // 기기 안 AI 생성(`DmFontGenerator`). litert 2.x의 Interpreter.Options에는 addDelegate가 없어 GPU 위임(litert-gpu 1.4.x)과 맞는 1.4.x를 쓴다.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
+    // ONNX Runtime CPU 비교 시험(debug 전용, OnDeviceDmActivity)
     debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
-    // litert 2.x의 Interpreter.Options에는 addDelegate가 없어 GPU 위임(litert-gpu 1.4.x)과 맞는 1.4.x를 쓴다.
-    debugImplementation("com.google.ai.edge.litert:litert:1.4.2")
-    debugImplementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
-    debugImplementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
 
     testImplementation("junit:junit:4.13.2")
     // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)

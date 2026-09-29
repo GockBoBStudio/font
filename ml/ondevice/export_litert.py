@@ -8,6 +8,7 @@
   상대 위치 임베딩은 펼친 표(134MB)가 상수로 굳지 않게 같은 계산으로 바꿔 변환한다(`compact_rel_pos`).
 - `dm_decoder_b{N}.tflite`: comp [N,3,256,16,16](동적 메모리 평균 + 영속 메모리), skip [N,3,128,32,32] → [N,1,128,128].
   배치 N 고정(GPU 위임은 고정 모양이 안전하다). 주소로 고르기와 영속 메모리 더하기는 앱이 한다(`persistent.bin`).
+- `--fp16-safe`: GPU fp16 계산용 디코더 `dm_decoder_b{N}_f16.tflite`만 만든다(`fp16_safe`, 앱이 comp를 `IN_SCALE`로 나눠 넣음).
 - 확인: 같은 입력에서 PyTorch와 출력 차이.
 """
 
@@ -23,6 +24,7 @@ import export_onnx as ex  # noqa: E402
 
 dm = ex.dm
 BATCH = 32
+IN_SCALE = 4.0  # fp16 디코더 입력을 앱이 나누는 값(`fp16_safe`)
 
 
 def compact_rel_pos():
@@ -53,8 +55,63 @@ def compact_rel_pos():
     return original
 
 
+class PooledInstanceNorm(torch.nn.Module):
+    """InstanceNorm(affine 없음)을 fp16 GPU에서도 맞게 계산한다. 변환하면 평균·분산이 H×W 전체 SUM이 되는데, GPU fp16은
+    128×128개를 fp16으로 더해 넘치거나 작은 항을 잃는다. 입력을 1/16로 줄이고(정규화라 결과 같음, eps도 같이 줄임)
+    한 번에 4×4씩 평균 내는 풀링을 1×1이 될 때까지 거듭한다."""
+
+    def __init__(self, eps: float, scale: float = 1 / 16):
+        super().__init__()
+        self.eps, self.scale = eps, scale
+
+    @staticmethod
+    def mean(x):
+        while x.shape[-1] > 1:
+            k = min(4, x.shape[-1])
+            x = torch.nn.functional.avg_pool2d(x, k)
+        return x
+
+    def forward(self, x):
+        x = x * self.scale
+        c = x - self.mean(x)
+        return c * torch.rsqrt(self.mean(c * c) + self.eps * self.scale ** 2)
+
+
+def fp16_safe(dec: torch.nn.Module, in_scale: float = 1.0) -> torch.nn.Module:
+    """디코더를 계산 결과가 같으면서 fp16 범위 안에 들도록 바꾼다(제자리).
+
+    - 첫 1×1 합성곱(integrate) 출력은 최대 약 29만으로 fp16 최댓값을 넘는다. 바로 뒤 BatchNorm(추론 때는 채널별 곱·덧셈,
+      running_var 최대 4.3×10⁸)이 13 수준으로 줄이고 이 출력은 다른 곳에 쓰이지 않으므로, BatchNorm을 합성곱에 접어 넣는다.
+    - 건너뛰기 integrate 합성곱(출력 최대 약 1,500)은 이어 붙인 뒤 InstanceNorm(affine 없음)을 거쳐 채널별 크기가 사라지므로,
+      1/8로 줄여 분산 계산의 제곱(1,500² > 65,504)을 fp16 안에 둔다.
+    - InstanceNorm은 `PooledInstanceNorm`으로 바꾼다(GPU fp16의 큰 SUM 회피).
+    - `in_scale`: 입력 comp(최대 약 4.9만)를 앱이 이 값으로 나눠 넣는다. 첫 합성곱 가중치를 그만큼 키워 결과는 같다.
+    """
+    d = dec.dec if hasattr(dec, "dec") else dec
+    conv, bn = d.layers[0].integrate_layer.conv, d.layers[1].lefts[0].norm
+    with torch.no_grad():
+        k = bn.weight / torch.sqrt(bn.running_var + bn.eps)
+        conv.weight.mul_(k[:, None, None, None] * in_scale)
+        conv.bias.copy_((conv.bias - bn.running_mean) * k + bn.bias)
+        d.layers[1].lefts[0].norm = torch.nn.Identity()
+        sk = d.skip_layers[0].integrate_layer.conv
+        sk.weight.div_(8)
+        sk.bias.div_(8)
+    for parent in list(d.modules()):
+        for n, m in parent.named_children():
+            if isinstance(m, torch.nn.InstanceNorm2d):
+                assert not m.affine and not m.track_running_stats
+                setattr(parent, n, PooledInstanceNorm(m.eps))
+    return dec
+
+
 def main():
+    import argparse
+
     import litert_torch
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fp16-safe", action="store_true")
+    safe = ap.parse_args().fp16_safe
     dm.DEVICE = torch.device("cpu")
     gen = dm.load_gen().cpu().eval()
     enc, dec = ex.Encoder(gen).eval(), ex.Decoder(gen).eval()
@@ -88,7 +145,15 @@ def main():
     skip = skip_mem.index_select(0, flat).reshape(BATCH, 3, *skip_mem.shape[1:])
     # 앱이 comp에 더할 영속 메모리 [68,256,16,16], float32 little-endian 그대로
     (ex.OUT / "persistent.bin").write_bytes(dec.persistent.numpy().astype("<f4").tobytes())
-    for name, model, args in (("dm_encoder", enc, (img,)), (f"dm_decoder_b{BATCH}", Dec32(dec).eval(), (comp, skip))):
+    jobs = [("dm_encoder", enc, (img,)), (f"dm_decoder_b{BATCH}", Dec32(dec).eval(), (comp, skip))]
+    if safe:
+        ref = Dec32(dec).eval()
+        safe_dec = Dec32(fp16_safe(ex.Decoder(dm.load_gen().cpu().eval()).eval(), IN_SCALE)).eval()
+        with torch.no_grad():
+            d = (safe_dec(comp / IN_SCALE, skip) - ref(comp, skip)).abs().max()
+        print(f"fp16_safe 바꾼 뒤 디코더 최대 차이 {float(d):.1e}")
+        jobs = [(f"dm_decoder_b{BATCH}_f16", safe_dec, (comp / IN_SCALE, skip))]
+    for name, model, args in jobs:
         edge = litert_torch.convert(model, args)
         path = ex.OUT / f"{name}.tflite"
         edge.export(str(path))

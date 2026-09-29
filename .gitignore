@@ -74,6 +74,8 @@ target/
 .gradle/
 local.properties
 apps/android/app/src/generated/
+# 기기 안 AI 생성 모델(scripts/bundle_dm_models.sh, 약 96MB)
+apps/android/app/src/main/assets/dm/
 apps/android/**/build/
 
 # iOS (XcodeGen 생성물·코어 빌드 산출물)

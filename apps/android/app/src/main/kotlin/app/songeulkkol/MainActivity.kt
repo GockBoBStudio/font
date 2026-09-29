@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         val amount = TextView(this).apply {
-            text = "참고 ${SampleSpec.aiReferences.size}자를 쓰면 AI가 2,350자를 만들어요(서버 생성)."
+            text = "참고 ${SampleSpec.aiReferences.size}자를 쓰면 AI가 2,350자를 만들어요(휴대폰 안에서 생성)."
         }
         setContentView(
             LinearLayout(this).apply {
