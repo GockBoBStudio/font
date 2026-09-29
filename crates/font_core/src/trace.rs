@@ -16,13 +16,14 @@ pub fn trace(gray: &[u8], size: usize, tolerance: f64, min_area: f64) -> Vec<Con
     assert_eq!(gray.len(), size * size, "이미지 크기");
     // 덧댄 표본 격자: (i, j)는 원래 픽셀 (i − 1, j − 1)이고 중심 좌표는 (i − 0.5, j − 0.5)다.
     let n = size + 2;
-    let ink = |i: usize, j: usize| -> f64 {
-        if i == 0 || j == 0 || i == n - 1 || j == n - 1 {
-            0.0
-        } else {
-            1.0 - gray[(j - 1) * size + (i - 1)] as f64 / 255.0
+    // 칸마다 모서리 값을 여러 번 읽으므로 잉크 값은 한 번만 계산해 둔다.
+    let mut grid = vec![0.0f64; n * n];
+    for j in 1..n - 1 {
+        for i in 1..n - 1 {
+            grid[j * n + i] = 1.0 - gray[(j - 1) * size + (i - 1)] as f64 / 255.0;
         }
-    };
+    }
+    let ink = |i: usize, j: usize| grid[j * n + i];
     let pos = |i: usize, j: usize| (i as f64 - 0.5, j as f64 - 0.5);
     // 변 번호: 가로 변 (i, j)–(i+1, j)는 짝수, 세로 변 (i, j)–(i, j+1)은 홀수.
     let h = |i: usize, j: usize| (j * n + i) * 2;

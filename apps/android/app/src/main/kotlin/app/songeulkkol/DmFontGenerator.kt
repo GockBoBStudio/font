@@ -47,6 +47,9 @@ class DmFontGenerator(
         private const val SKIP = 128 * 32 * 32
         /** fp16 디코더 입력을 나누는 값. `ml/ondevice/export_litert.py`의 `IN_SCALE`과 같아야 한다(다르면 글자가 조용히 틀린다). */
         private const val IN_SCALE = 4f
+        /** 흰·검이 아닌 회색으로 치는 밝기 범위와, 이 픽셀이 글자의 1/GRAY_LIMIT을 넘으면 깨진 것으로 보는 비율. */
+        private val GRAY = 32..223
+        private const val GRAY_LIMIT = 4
         const val ASSET_DIR = "dm"
     }
 
@@ -88,7 +91,10 @@ class DmFontGenerator(
             throw e
         }
         val out = response(st.input.geometry)
-        if (only == null) close()
+        if (only == null) {
+            close()
+            made.clear() // 응답에 다 담겼으니, 이어지는 Rust 윤곽 따기 동안 38MB를 붙들지 않는다.
+        }
         return out
     }
 
@@ -233,8 +239,8 @@ class DmFontGenerator(
 
     /** 정상 글자는 흰 배경에 검은 획이라 거의 모든 픽셀이 양 끝(흰·검)이다. 회색이 넓으면 계산이 깨진 것이다. */
     private fun looksBroken(glyph: ByteArray): Boolean {
-        val gray = glyph.count { (it.toInt() and 0xFF) in 32..223 }
-        return gray > glyph.size / 4
+        val gray = glyph.count { (it.toInt() and 0xFF) in GRAY }
+        return gray > glyph.size / GRAY_LIMIT
     }
 
     private fun response(geometry: FloatArray): ByteArray {

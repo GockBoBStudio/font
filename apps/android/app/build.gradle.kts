@@ -81,8 +81,6 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
-    // ONNX Runtime CPU 비교 시험(debug 전용, OnDeviceDmActivity)
-    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     testImplementation("junit:junit:4.13.2")
     // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)
