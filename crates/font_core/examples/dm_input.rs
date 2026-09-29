@@ -1,4 +1,4 @@
-//! 쓴 글자 TTF → 단말기 생성 입력(`dm_input.bin`, `font_core::dm_input`). `ml/ondevice/make_input.py`를 대신한다.
+//! 쓴 글자 TTF → 기기 안 AI 생성 입력(`dm_input.bin`, `font_core::dm_input`). `ml/ondevice/make_input.py`를 대신한다.
 //!
 //!     cargo run --release -p font_core --example dm_input -- target/handwriting/ai36.ttf ml/runs/ondevice/dm_input_rust.bin [단계 덤프 폴더]
 //!

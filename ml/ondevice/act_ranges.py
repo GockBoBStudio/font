@@ -1,4 +1,4 @@
-"""DM-Font 인코더·디코더의 층별 활성값 범위를 재고, 어느 층이 fp16 계산을 망가뜨리는지 찾는다(ML_PLAN 「단말기 생성」).
+"""DM-Font 인코더·디코더의 층별 활성값 범위를 재고, 어느 층이 fp16 계산을 망가뜨리는지 찾는다(ML_PLAN 「기기 안 생성」).
 
     PYTORCH_ENABLE_MPS_FALLBACK=1 uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy>=2' --with torch \
         --with torchvision --with ai-edge-litert --with scikit-image --with fonttools --with sconf --with tqdm --with h5py --with fire \

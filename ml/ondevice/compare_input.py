@@ -1,4 +1,4 @@
-"""단말기 입력(Rust `font_core::dm_input`)과 서버 입력(Python `make_input.py`, Pillow + FreeType)으로 만든 글자를 비교한다.
+"""기기 입력(Rust `font_core::dm_input`)과 서버 입력(Python `make_input.py`, Pillow + FreeType)으로 만든 글자를 비교한다.
 
     cargo build --release -p font_core --example dm_input
     uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy>=2' --with torch --with torchvision \
@@ -143,8 +143,8 @@ def main() -> None:
         f"sx {max(r['geo_sx_rel'] for r in rows):.2%}, sy {max(r['geo_sy_rel'] for r in rows):.2%}",
         f"생성 글자 차이: |차| 평균 {np.mean([r['out_mean_abs'] for r in rows]):.3f}, 흑백 뒤집힘 글자당 평균 "
         f"{np.mean([r['out_flip_mean'] for r in rows]):.1f}px, 최대 {max(r['out_flip_max'] for r in rows)}px",
-        f"공개 폰트 실제 글자 대비 SSIM: 서버 입력 {np.mean([r['ssim_py'] for r in pub]):.5f}, 단말기 입력 "
-        f"{np.mean([r['ssim_rs'] for r in pub]):.5f}, 폰트별 차이(단말기 − 서버) " + cf.ci(list(d)),
+        f"공개 폰트 실제 글자 대비 SSIM: 서버 입력 {np.mean([r['ssim_py'] for r in pub]):.5f}, 기기 입력 "
+        f"{np.mean([r['ssim_rs'] for r in pub]):.5f}, 폰트별 차이(기기 − 서버) " + cf.ci(list(d)),
     ]
     (OUT / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report), f"\n→ {OUT}", sep="")

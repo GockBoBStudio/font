@@ -1,4 +1,4 @@
-"""공개 DM-Font 생성기를 LiteRT(.tflite) 두 개로 변환한다(범용 안드로이드 GPU 위임 시험, ML_PLAN 「단말기 생성」).
+"""공개 DM-Font 생성기를 LiteRT(.tflite) 두 개로 변환한다(범용 안드로이드 GPU 위임 시험, ML_PLAN 「기기 안 생성」).
 
     uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy>=2' --with torch --with torchvision \
         --with litert-torch --with fonttools --with sconf --with tqdm --with h5py --with fire \

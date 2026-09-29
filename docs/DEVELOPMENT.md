@@ -1,19 +1,21 @@
 # 개발 환경과 코드 구조
 
-상태: 2026-09-23 골격. [TODO.md 「구현 단위와 진행 순서」](../TODO.md#구현-단위와-진행-순서)의 단위를 빌드 가능한 형태로 만들었다. 기능은 TODO 1단계부터 채운다.
+상태(2026-09-29): Android는 작성(한 번 입력 + 경계 막대) → 기기 안 AI 생성(참고 36자 → 2,350자) → 미리보기 → TTF 공유가 실기기에서 이어진다. iOS는 작성 화면까지. 골격은 2026-09-23에 [TODO.md 「구현 단위와 진행 순서」](../TODO.md#구현-단위와-진행-순서)의 단위로 만들었다.
 
 ## 구조
 
 ```text
 crates/ink_contract    획·명령 계약(단일 원천). serde 저장 형식 + UniFFI 타입 + JSON Schema 골든
-crates/font_core       jamo(분해·배치) · coverage(슬롯·표본 목록) · outline(자리표시) · ttf(write-fonts 후보)
+crates/font_core       jamo(분해·배치) · coverage(슬롯·표본 목록) · segment(자동 분리) · outline(획 윤곽) · glyphs·ttf(조합·TTF)
+                       ai_font(AI 이미지 → 윤곽·TTF) · dm_input(AI 입력: 참고 렌더링·좌표 변환) · trace · evaluate
 crates/project_store   SQLite 트랜잭션 저장, 리비전·request_id 검사, 원자적 파일 게시
 crates/mobile_bridge   Swift/Kotlin용 UniFFI 바인딩 (staticlib/cdylib)
 fixtures/jamo          Python 오라클(scripts/build_sample_list.py)로 만든 골든 데이터
 fixtures/ink           합성 획 명령 (실제 손글씨 아님)
 apps/ios               XcodeGen + UIKit 호스트, PencilKit 작성 화면
 apps/ios/CaptureKit    작성 화면의 UI 없는 로직(획 변환·역할 상태·저장 큐) + Rust 바인딩. macOS에서 swift test
-apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity. 작성 로직(capture/)은 iOS CaptureKit을 옮긴 것이며 호스트 JVM에서 테스트
+apps/android           Gradle + 네이티브 호스트, Ink API 작성 Activity, 기기 안 AI 생성(DmFontGenerator, LiteRT). 작성 로직(capture/)은 iOS CaptureKit을 옮긴 것이며 호스트 JVM에서 테스트
+ml/                    AI(DM-Font) 실험·변환. ondevice/(LiteRT 변환·비교), handwriting/(조각 방식), server/(debug 비교 서버). ML_PLAN 참고
 apps/shared_ui         Flutter 모듈 예정 (4단계, 미연결)
 benchmarks/ink         실기기 입력 지연 기록 템플릿
 ```
@@ -41,7 +43,9 @@ cargo run -p mobile_bridge --example make_store_fixture   # 교차 플랫폼 기
 swift scripts/check_font_coretext.swift target/fixture.ttf 가고과각국곽값 # macOS CoreText 글리프·bbox 확인
 
 cargo run -p font_core --example export_written -- <저장소> <프로젝트> out.ttf      # 쓴 음절을 쓴 그대로 TTF(AI 생성 요청 본문과 같음)
-cargo run -p font_core --example build_ai_font -- <서버 응답> out.ttf             # AI 서버 응답 → TTF(앱과 같은 경로)
+cargo run -p font_core --example build_ai_font -- <DMF1 이미지 묶음> out.ttf      # AI 글자 이미지 → TTF(앱과 같은 경로)
+cargo run --release -p font_core --example dm_input -- in.ttf out.bin          # 쓴 글자 TTF → AI 입력(앱 `dmInput`과 같음)
+scripts/bundle_dm_models.sh                    # AI 모델(ml/runs/ondevice) → apps/android/app/src/main/assets/dm/ (빌드 전)
 
 scripts/build_ios_core.sh [--release]           # → apps/ios/CaptureKit/Generated/ (iOS·시뮬레이터·macOS 슬라이스)
 (cd apps/ios/CaptureKit && swift test)          # 획 변환·역할 상태·저장 큐 (실제 Rust 저장소 통합 포함)
@@ -110,6 +114,7 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 작성 부족 | 매핑할 음절이 하나도 없으면 `GenerateError::NothingToMap` → 브리지 `BridgeError::NothingToGenerate` | 앱이 "작성이 더 필요함"과 폰트 오류를 구분해 안내 | 확정 |
 | 오래된 생성 결과 | 저장소는 `PublishOutcome::Superseded`를 돌려주고, 브리지는 이를 `BridgeError::Superseded{current}`로 던진다(보고서는 버림). 앱은 "작성 내용이 바뀌었어요"와 다시 만들기 버튼으로 안내 | 결과 보고서는 새로 만들 때 다시 나오므로 버려도 됨. 계획(결과값으로 반환)과 다름 | 확정 |
 | 폰트 이름 | PostScript 이름은 가족 이름의 ASCII 영숫자. 한글 등 버려지는 글자가 있으면 원래 이름의 FNV 해시를 붙임(ASCII가 하나도 없으면 `Font` + 해시). 버전 문자열은 `ttf::version_string` = `Version 0.001;r{리비전}`이며 고유 ID(name ID 3)에도 들어감 | 설치 시 PostScript 이름 충돌 방지, 다시 만든 폰트를 OS가 구분 | 잠정. Mac 설치로 확인 |
+| 앱의 AI 생성 경로 | `SaveQueue.generateAi`: 대기 명령을 모두 커밋한 뒤 생성 큐에서 `StoreHandle.writtenFont`(쓴 음절 TTF) → 요청 함수 → `buildAiFont`(윤곽·TTF·게시). 요청 함수는 기기 안 `DmFontGenerator.generate`(debug 비교는 `AiServer.generate`). 생성기는 부를 때마다 모델을 열고(assets를 메모리 매핑) 끝나면 GPU 위임까지 닫는다. 모델이 없으면 `ModelMissing`, 메모리 부족은 `OutOfMemoryError`로 안내 | 서버와 기기 생성이 같은 입출력(`DMF1`)이라 게시·리비전 규칙을 공유 | 확정 |
 | 앱의 생성 경로 | `SaveQueue.generate`: 저장 큐에서 대기 명령을 모두 커밋한 뒤, 별도 직렬 생성 큐에서 `StoreHandle.generate`를 부르고 반환 바이트를 `GeneratedFont`로 돌려준다. 만들기 버튼은 펜 접촉·복원 중에 막고, 생성하는 동안에는 캔버스 입력도 막는다(생성 중 커밋되면 결과가 버려지므로). 소요 시간은 `OSSignposter`(`app.songeulkkol`/`generation`) 구간 | 저장소는 한 번만 열고, 커밋되지 않은 획이 빠진 폰트를 만들지 않으며, 생성 중에도 저장이 막히지 않게 | 확정 |
 | 내보내기 | 바이트를 임시 디렉터리에 `{가족 이름}-r{리비전}.ttf`로 써서 `UIActivityViewController`로 공유하고, 미리보기를 닫을 때 지운다(새로 쓸 때 이전 복사본도 비운다). iOS 시스템 등록은 하지 않음 | 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않음. Fonts entitlement는 5단계 | 확정 |
 | Android 작성 경로 | `InProgressStrokesView`에 펜 다운 때 문맥(표본·역할·칸)을 고정하고 `startStroke`/`addToStroke`/`finishStroke`, 취소(`ACTION_CANCEL`·`FLAG_CANCELED`)는 `cancelStroke`로 버린다. 확정 콜백(`onStrokesFinished`)에서 `Stroke.inputs`를 공통 획으로 변환해 저장 큐에 넣고 배경 뷰(`CanvasStrokeRenderer`)로 옮긴다. 확정을 기다리는 획이 있는 동안 역할 전환·만들기를 막는다 | iOS와 같은 계약·세션 규칙. 확정 콜백이 늦게 와도 펜 다운 때 문맥으로 저장 | 확정 |

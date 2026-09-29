@@ -1,10 +1,10 @@
-"""LiteRT 모델의 가중치만 fp16으로 저장한다(계산은 fp32, ML_PLAN 「단말기 생성」).
+"""LiteRT 모델의 가중치만 fp16으로 저장한다(계산은 fp32, ML_PLAN 「기기 안 생성」).
 
     uv run --no-project -p 3.11 --with 'numpy>=2' --with ai-edge-quantizer python ml/ondevice/fp16_weights.py
 
-- 입력: `export_litert.py`가 만든 `dm_encoder.tflite`, `dm_decoder_b32.tflite`.
+- 입력: 인자로 준 이름(기본 `dm_encoder`, `dm_decoder_b32`)의 `ml/runs/ondevice/<이름>.tflite`. 앱에는 `dm_encoder dm_decoder_b32_f16`.
 - 출력: 같은 폴더에 `*_wfp16.tflite`. 합성곱·전결합·전치 합성곱의 가중치를 fp16 상수로 바꾸고 앞에 DEQUANTIZE를 둔다.
-  런타임은 모델을 열 때 fp32로 되돌리므로 GPU fp32 계산(`setPrecisionLossAllowed(false)`)과 함께 쓴다.
+  런타임은 모델을 열 때 fp32로 되돌린다. 앱은 fp16 계산용 디코더(`export_litert.py --fp16-safe`)의 가중치 fp16 판을 쓴다.
 """
 
 import sys

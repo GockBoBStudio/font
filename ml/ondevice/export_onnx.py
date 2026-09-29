@@ -1,4 +1,4 @@
-"""공개 DM-Font 생성기를 기기용 ONNX 두 개로 나눈다(TODO 0단계 「단말기 생성」 확인).
+"""공개 DM-Font 생성기를 기기용 ONNX 두 개로 나눈다(TODO 0단계 「기기 안 생성」 확인).
 
     uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy<1.24' --with torch --with torchvision --with onnx \
         --with onnxruntime --with fonttools --with sconf --with tqdm --with h5py --with fire \

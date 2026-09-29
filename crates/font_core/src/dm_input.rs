@@ -1,4 +1,4 @@
-//! 단말기 AI 생성 입력(ML_PLAN 「단말기 생성」): 쓴 글자 TTF(`ai_font::written_font`) → 공개 DM-Font 참고 이미지와
+//! 기기 안 AI 생성 입력(ML_PLAN 「기기 안 생성」): 쓴 글자 TTF(`ai_font::written_font`) → 공개 DM-Font 참고 이미지와
 //! 이미지 → 폰트 좌표 변환, 만들 글자 목록.
 //!
 //! 서버(`ml/server/dmfont_server.py`)가 Pillow 9.5 + FreeType로 하던 일을 옮긴 것이다(`dm.render`, `geometry`,
@@ -32,7 +32,7 @@ pub enum DmInputError {
     NoSyllables,
 }
 
-/// 단말기 생성 입력. `to_bytes`가 `ml/ondevice/make_input.py`의 `dm_input.bin`과 같은 형식을 만든다.
+/// 기기 안 AI 생성 입력. `to_bytes`가 `ml/ondevice/make_input.py`의 `dm_input.bin`과 같은 형식을 만든다.
 pub struct DmInput {
     /// 참고 글자와 128×128 회색조(0 검정, 행 우선). 코드 포인트 순.
     pub refs: Vec<(char, Vec<u8>)>,

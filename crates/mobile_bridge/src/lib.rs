@@ -74,7 +74,7 @@ impl From<font_core::dm_input::DmInputError> for BridgeError {
     }
 }
 
-/// 단말기 AI 생성 입력: `StoreHandle::written_font`의 TTF → 참고 이미지·좌표 변환·만들 글자(`font_core::dm_input`).
+/// 기기 안 AI 생성 입력: `StoreHandle::written_font`의 TTF → 참고 이미지·좌표 변환·만들 글자(`font_core::dm_input`).
 /// 형식은 `DmInput::to_bytes`(ml/ondevice/make_input.py의 `dm_input.bin`과 같음).
 #[uniffi::export]
 pub fn dm_input(ttf: Vec<u8>) -> Result<Vec<u8>, BridgeError> {

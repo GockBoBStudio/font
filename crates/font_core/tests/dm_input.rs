@@ -1,8 +1,8 @@
-//! 단말기 AI 생성 입력(`dm_input`)을 `fixtures/ink/layouts_6.json`(가·각·값·고·과·곽·국)을 쓴 그대로 그린 TTF로 검사한다.
+//! 기기 안 AI 생성 입력(`dm_input`)을 `fixtures/ink/layouts_6.json`(가·각·값·고·과·곽·국)을 쓴 그대로 그린 TTF로 검사한다.
 //!
 //! 기대값은 같은 TTF를 FreeType 2.13(freetype-py, `FT_LOAD_NO_HINTING`)으로 Pillow 9.5 `getsize`·`getoffset` 규칙대로
 //! 잰 그림 상자·오프셋·잉크 상자다. 서버(Pillow 기본 로드)는 명령어 없는 TrueType를 자동 힌팅해 상자 끝이 1px 다를 수
-//! 있으므로(ML_PLAN 「단말기 생성」) 힌팅 없는 값과 맞춘다.
+//! 있으므로(ML_PLAN 「기기 안 생성」) 힌팅 없는 값과 맞춘다.
 
 use font_core::{ai_font::written_font, dm_input};
 
