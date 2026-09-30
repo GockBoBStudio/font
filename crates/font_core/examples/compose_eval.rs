@@ -29,7 +29,8 @@ fn main() {
     std::fs::write(format!("{out}/composed.ttf"), &composed.ttf).expect("쓰기");
     std::fs::write(format!("{out}/written36_composed.ttf"), &plain.ttf).expect("쓰기");
     let (trev, truth_strokes) = strokes(truth_root, truth);
-    std::fs::write(format!("{out}/truth.ttf"), written_font(&truth_strokes, "Truth", trev).expect("정답")).expect("쓰기");
+    std::fs::write(format!("{out}/truth.ttf"), written_font(&truth_strokes, "Truth", trev).expect("정답"))
+        .expect("쓰기");
     let names = |v: &[char]| v.iter().collect::<String>();
     std::fs::write(format!("{out}/composed_mapped.txt"), names(&composed.report.mapped)).expect("쓰기");
     std::fs::write(format!("{out}/written36_mapped.txt"), names(&plain.report.mapped)).expect("쓰기");

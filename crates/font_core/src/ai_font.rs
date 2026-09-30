@@ -16,6 +16,7 @@ use crate::{
     glyphs::{components, AiPiece, MODEL},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
+    redraw::redraw,
     split::split,
     trace::trace,
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
@@ -133,12 +134,21 @@ pub fn glyph_outline(pixels: &[u8], size: usize, at: Placement) -> Option<Outlin
     (!contours.is_empty()).then(|| Outline::polygon(&contours))
 }
 
+/// 쓴 획의 펜 지름 중앙값(폰트 단위). 획이 없으면 `None`이고 조각은 AI가 그린 굵기 그대로 쓴다.
+fn pen_width(strokes: &[Stroke], em: EmBox) -> Option<f64> {
+    let mut w: Vec<f64> = strokes.iter().map(|s| s.tool.nominal_width * em.units_per_em as f64).collect();
+    w.sort_by(f64::total_cmp);
+    w.get(w.len() / 2).copied().filter(|&v| v > 0.0)
+}
+
 /// AI 음절 이미지에서 떼어 슬롯을 채울 조각을 고른다(`glyphs::generate_with_ai`의 입력).
 /// 쓴 획이 이미 채운 슬롯은 건너뛰고, 나머지 슬롯마다 이미지 순서로 처음 나오는 후보를 쓴다.
+/// 쓴 획이 있으면 조각은 그 펜 굵기로 다시 그린다(`redraw`).
 ///
 /// 후보를 받아들이는 기준은 지금 떼기의 `clean`(다른 역할과 안 붙음)뿐이다. 자모 분류기(M4)가 나오면 이 판정만 바꾼다.
 pub fn ai_pieces(images: &GlyphImages, strokes: &[Stroke]) -> Vec<AiPiece> {
     let mut taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let pen = pen_width(strokes, EmBox::DEFAULT);
     let mut out = Vec::new();
     for (ch, pixels) in &images.glyphs {
         let Some(syllable) = Syllable::decompose(*ch as u32) else { continue };
@@ -151,7 +161,10 @@ pub fn ai_pieces(images: &GlyphImages, strokes: &[Stroke]) -> Vec<AiPiece> {
             if !clean || taken.contains(&slot) {
                 continue;
             }
-            let ink: Vec<u8> = piece.iter().map(|&on| if on { 0 } else { 255 }).collect();
+            let ink = match pen {
+                Some(width) => redraw(piece, images.size, images.placement, width),
+                None => piece.iter().map(|&on| if on { 0 } else { 255 }).collect(),
+            };
             if let Some(outline) = glyph_outline(&ink, images.size, images.placement) {
                 taken.insert(slot);
                 out.push(AiPiece { slot, outline, source: ch.to_string() });
