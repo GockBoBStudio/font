@@ -283,3 +283,52 @@ pub fn supplement_requests(mut left: BTreeSet<Slot>, model: FinalModel) -> Vec<S
     debug_assert!(left.is_empty(), "표본 목록이 덮지 못하는 빈 슬롯: {left:?}");
     out
 }
+
+/// 빠진 슬롯을 덮으려고 AI로 만들 음절과, 슬롯마다 그 음절 중 누가 후보인지.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CandidatePlan {
+    /// 만들 음절(뽑은 순서).
+    pub syllables: Vec<Syllable>,
+    /// 슬롯별 후보(뽑은 순서). 빠진 슬롯을 모두 담는다.
+    pub per_slot: BTreeMap<Slot, Vec<Syllable>>,
+    /// 후보가 `per_slot`개에 못 미친 슬롯(풀에 그 슬롯을 가진 음절이 모자란다).
+    pub short: Vec<Slot>,
+}
+
+/// 빠진 슬롯마다 후보를 `per_slot`개씩 갖도록 만들 음절을 탐욕으로 뽑는다.
+///
+/// `pools`는 우선순위 순이다. 앞 풀에서 더는 늘릴 수 없을 때만 다음 풀로 넘어간다(예: KS X 1001 → 11,172자).
+/// 매번 아직 후보가 모자란 슬롯을 가장 많이 채우는 음절을 고르고, 동률은 풀 안 순서가 앞선 쪽이다(결정적).
+pub fn candidate_plan(
+    missing: &BTreeSet<Slot>,
+    per_slot: usize,
+    pools: &[Vec<Syllable>],
+    model: FinalModel,
+) -> CandidatePlan {
+    let mut need: BTreeMap<Slot, usize> = missing.iter().map(|&s| (s, per_slot)).collect();
+    let mut plan = CandidatePlan { per_slot: missing.iter().map(|&s| (s, Vec::new())).collect(), ..Default::default() };
+    let mut chosen = BTreeSet::new();
+    for pool in pools {
+        loop {
+            let gain = |s: Syllable| slots(s, model).iter().filter(|x| need.get(x).is_some_and(|&n| n > 0)).count();
+            let mut best: Option<(usize, Syllable)> = None;
+            for &s in pool.iter().filter(|s| !chosen.contains(&s.codepoint())) {
+                let g = gain(s);
+                if g > best.map_or(0, |(bg, _)| bg) {
+                    best = Some((g, s));
+                }
+            }
+            let Some((_, s)) = best else { break };
+            chosen.insert(s.codepoint());
+            plan.syllables.push(s);
+            for slot in slots(s, model) {
+                if let Some(n) = need.get_mut(&slot).filter(|n| **n > 0) {
+                    *n -= 1;
+                    plan.per_slot.get_mut(&slot).unwrap().push(s);
+                }
+            }
+        }
+    }
+    plan.short = need.into_iter().filter(|&(_, n)| n > 0).map(|(s, _)| s).collect();
+    plan
+}
