@@ -218,6 +218,30 @@ class SaveQueue(
         }
     }
 
+    /**
+     * 글자 고치기: 대기 명령을 모두 커밋한 뒤 보관한 AI 응답과 현재 활성 획으로 조합만 다시 한다(`rebuildComposedFont`).
+     * 기기 안 모델은 다시 돌리지 않는다. 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
+     */
+    fun rebuildComposed(family: String, completion: (Result<GeneratedFont>) -> Unit) {
+        queue.execute {
+            drain()
+            val store = try {
+                settledStore()
+            } catch (e: SaveQueueException) {
+                main.execute { completion(Result.failure(e)) }
+                return@execute
+            }
+            generation.execute {
+                val started = System.nanoTime()
+                val result = runCatching {
+                    val r = store.rebuildComposedFont(projectId, family)
+                    GeneratedFont(r.ttf, r.revision, r.report, ai = AiSummary(r.report.mapped, (System.nanoTime() - started) / 1e9))
+                }
+                main.execute { completion(result) }
+            }
+        }
+    }
+
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {
         val store = store ?: throw SaveQueueException.StoreUnavailable()

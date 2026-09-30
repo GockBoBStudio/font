@@ -16,11 +16,14 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import app.songeulkkol.capture.GeneratedFont
 import java.io.File
+import uniffi.mobile_bridge.affectedGlyphs
 
 /** 생성한 폰트 미리보기와 내보내기(iOS `PreviewViewController`와 같은 구성). 폰트는 앱 안에서만 쓰고 시스템에 설치하지 않는다. */
 class PreviewActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FAMILY = "family"
+        /** 글자를 고친 뒤 열 때: 고친 글자와 함께 바뀐 대표 글자(미리보기에서 따로 보여 준다). */
+        const val EXTRA_CHANGED = "changed"
         /** AI 생성 결과의 첫 예문. 2,350자 전체는 너무 길어 예문으로 보여 준다. */
         const val AI_SAMPLE = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
         private const val EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000L
@@ -63,9 +66,14 @@ class PreviewActivity : ComponentActivity() {
                 cornerRadius = 8 * resources.displayMetrics.density
             }
         }
+        val changed = TextView(this).apply {
+            textSize = 32f
+            intent.getStringExtra(EXTRA_CHANGED)?.takeIf { it.isNotEmpty() }?.let { text = "다시 만든 글자\n$it" }
+        }
         val typeface = loadTypeface()
         if (typeface != null) {
             sample.typeface = typeface
+            changed.typeface = typeface
         } else {
             summary.text = "폰트를 읽지 못했어요."
             summary.setTextColor(Color.RED)
@@ -84,6 +92,7 @@ class PreviewActivity : ComponentActivity() {
                 text = "만들지 못한 글자\n" + report.writtenUnmapped.joinToString("\n") { "${it.syllable} — ${it.slots.joinToString(", ")} 없음" }
             }
         }
+        val fix = fixControls()
         val export = Button(this).apply {
             text = "내보내기"
             setOnClickListener { export() }
@@ -92,7 +101,7 @@ class PreviewActivity : ComponentActivity() {
         val space = (16 * resources.displayMetrics.density).toInt()
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            for (v in listOf(export, summary, sample, hint, supplement, missing)) {
+            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, sample, hint, supplement, missing)) {
                 addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = space })
             }
         }
@@ -101,6 +110,50 @@ class PreviewActivity : ComponentActivity() {
             padForSystemBars(extra = space)
             addView(stack)
         })
+    }
+
+    /**
+     * 「이 글자 고치기」 입력. 조합 폰트에서만 보인다(`report`와 프로젝트가 있을 때). 입력한 글자가 영향을 주는 글자 수를 보여 주고,
+     * 확인하면 작성 화면이 그 글자를 새 표본으로 쓰게 한다. 만들 수 없는 글자(음절이 아님)는 안내만 한다.
+     */
+    private fun fixControls(): LinearLayout? {
+        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
+        if (font.report == null) return null
+        val input = EditText(this).apply {
+            hint = "고칠 글자 한 자"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(2))
+            maxLines = 1
+        }
+        val start = Button(this).apply {
+            text = "이 글자 고치기"
+            setOnClickListener { askFix(kind, input.text.toString().trim()) }
+        }
+        return LinearLayout(this).apply {
+            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(start)
+        }
+    }
+
+    private fun askFix(kind: SongeulkkolApp.Kind, text: String) {
+        val cp = text.codePoints().toArray().singleOrNull()
+        val info = cp?.let { affectedGlyphs(it.toUInt()) }
+        if (cp == null || info == null || cp > 0xFFFF) {
+            AlertDialog.Builder(this).setMessage("고칠 글자는 한글 한 자만 넣을 수 있어요.").setPositiveButton("확인", null).show()
+            return
+        }
+        val examples = info.samples.joinToString(" ") { String(Character.toChars(it.toInt())) }
+        AlertDialog.Builder(this)
+            .setMessage(
+                "‘$text’을 다시 쓰면 함께 바뀌는 글자 ${info.count}개" +
+                    (if (examples.isEmpty()) "" else "\n예: $examples") +
+                    "\n\n쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
+            )
+            .setNegativeButton("취소", null)
+            .setPositiveButton("쓰러 가기") { _, _ ->
+                val app = application as SongeulkkolApp
+                if (app.project(kind).beginFix(text[0])) finish()
+            }
+            .show()
     }
 
     /** 이미 열린 미리보기에 새 결과가 오면(나눠 만들기의 다음 단계) 화면을 다시 만들어 `SongeulkkolApp.preview`를 다시 읽는다. */
