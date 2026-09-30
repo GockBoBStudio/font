@@ -44,14 +44,17 @@ class PreviewActivity : ComponentActivity() {
         val ai = font.ai
         val summary = footnote(
             when {
+                ai != null && report != null ->
+                    "r${font.revision} · 조합 ${ai.mapped.codePointCount(0, ai.mapped.length)}자 · AI 조각 ${report.aiSlots.size}자리 · ${"%.1f".format(ai.seconds)}초"
                 ai != null -> "r${font.revision} · AI 생성 ${ai.mapped.codePointCount(0, ai.mapped.length)}자 · ${"%.1f".format(ai.seconds)}초"
                 report != null -> "r${font.revision} · 조합 ${report.mapped.codePointCount(0, report.mapped.length)}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개"
                 else -> "r${font.revision}"
             },
         )
         val sample = EditText(this).apply {
-            setText(if (ai != null) AI_SAMPLE else report?.mapped.orEmpty())
-            textSize = if (ai != null) 40f else 64f
+            // 조합 폰트(`ai`와 `report`가 모두 있음)는 실제로 만든 글자만 보여 준다. 이미지만으로 만든 AI 폰트는 고정 예문.
+            setText(if (report != null) report.mapped else if (ai != null) AI_SAMPLE else "")
+            textSize = if (report == null && ai != null) 40f else 64f
             // 여러 줄을 입력해도 화면 밖으로 커지지 않게 높이를 고정하고 안에서 스크롤한다.
             height = (260 * resources.displayMetrics.density).toInt()
             gravity = Gravity.TOP

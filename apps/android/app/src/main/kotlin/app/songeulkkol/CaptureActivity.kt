@@ -574,12 +574,12 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         progress = showProgress()
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
-        saveQueue.generateAi(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
+        saveQueue.generateComposed(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
             progress?.dismiss()
             progress = null
-            if (isDestroyed) return@generateAi
+            if (isDestroyed) return@generateComposed
             setInputEnabled(true)
             result
                 .onSuccess { font ->

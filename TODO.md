@@ -28,6 +28,7 @@
   - [x] 직접 쓴 글자는 AI가 다시 그린 것 대신 쓴 획 그대로 쓰기로 결정(2026-09-29). 쓴 36자와 AI 출력을 나란히 비교하니 필체는 AI가 잘 따라가지만 삐져나온 획·비율을 정돈해 그리므로(틔·쮜·죡·뭏 등), 원본이 우선이라야 "AI가 만든 글자가 마음에 안 들면 다시 써서 보완한다" 흐름과 규칙이 같아진다. 조합식에서는 쓴 슬롯이 AI 슬롯보다 언제나 우선한다(`target/handwriting/compare_written_vs_ai.png`). 위 검증 결과("쓸 만함")는 지금의 2,350자 임시 경로에 대한 것이다
 - [x] AI 결과의 내보내기 버튼을 실기기에서 눌러 봄(2026-09-29, 정상)
 - [ ] **조각 방식을 앱 본 경로로**(2026-09-29 결정, ML_PLAN 「조각 방식: 앱 본 경로」). 앱에는 아직 없다
+  - [x] **조합 경로를 브리지·Android에 연결했다**(2026-09-30). `font_core::ai_font::ai_pieces`가 AI 이미지에서 떼기 `clean` 통과 첫 후보를 슬롯 조각으로 고르고(자모 분류기 M4가 나오면 이 판정만 바꾼다), `StoreHandle::build_composed_font`가 쓴 획 우선으로 `generate_with_ai`를 불러 게시한다(보고서 `ai_slots`). Android `SaveQueue.generateComposed`가 기기 안 `DmFontGenerator` 결과를 받아 "AI로 만들기"가 이 경로를 쓴다. iOS는 기기 안 AI가 없어 호출하는 곳이 아직 없다(바인딩만 갱신). 기기 실측은 안 했다.
   - [x] **초성 묶음을 4그룹에서 6그룹으로 바꿨다**(2026-09-30 코드 반영, 근거 `experiments/composition-level/FINDINGS.md` 「모음 묶음 측정」). 6그룹: {ㅏㅐㅑㅒㅓㅔㅕㅖㅣ}, {ㅗㅛ}, {ㅜㅠ}, {ㅡ}, {ㅘㅙㅚㅢ}, {ㅝㅞㅟ}. 초성 슬롯 76 → 228개, 전체 슬롯 199 → 351개(초성 228 + 중성 42 + 종성 81). Rust 워크스페이스 99개·Android JVM 50개·iOS CaptureKit 49개 테스트 통과, clippy 경고 0
     - `jamo::InitialGroup`을 모음 묶음 6개(`INITIAL_VOWEL_GROUPS`) × 받침 유무로, `coverage::sample_groups`를 새로 짰다(A–L 기본 228자 + 세로 배치 받침 보완 M 8자, 모두 236자). 파이썬 오라클(`scripts/build_sample_list.py`)과 골든(`fixtures/jamo/golden.json`)이 같은 규칙으로 서로 검증한다
     - 안내 글꼴·역할 구역 표(`scripts/gen_guide.py`)는 307자로 다시 만들었고 기존 199자의 구역은 바뀌지 않았다. 받침 있는 칸의 모음 시작 위치를 2칸 밀어 쥫의 구역 분리 실패를 피했다

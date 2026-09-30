@@ -245,6 +245,20 @@ class SaveQueueTest {
         assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
     }
 
+    /** 조합 경로: 쓴 음절('각')은 그대로 두고 보고서(슬롯 출처)를 함께 돌려준다. */
+    @Test
+    fun generateAiComposedKeepsWrittenSyllableAndReports() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+
+        val font = await { queue.generateComposed("테스트", { aiResponse('가') }, it) }
+        assertEquals(settledStatus(queue)!!.revision, font.revision)
+        assertTrue(font.report!!.mapped.contains('각'))
+        assertEquals(font.report!!.mapped, font.ai!!.mapped)
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

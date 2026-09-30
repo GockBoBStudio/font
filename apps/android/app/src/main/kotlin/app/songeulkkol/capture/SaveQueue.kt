@@ -162,8 +162,23 @@ class SaveQueue(
      * 대기 명령을 모두 커밋한 뒤 그 리비전에 쓴 음절을 TTF로 만들어 `request`(AI 생성: 기기 안 `DmFontGenerator`, debug 비교는 서버)에 넘기고,
      * 돌려받은 글자 이미지로 폰트를 만든다(TODO 0단계). `request`는 생성 스레드에서 불리며 오래 걸릴 수 있다.
      * 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
+     *
+     * [generateComposed]는 이미지를 통째로 폰트로 만들지 않고, 쓴 획을 우선하고 빠진 슬롯만 AI 글자에서 뗀 조각으로 채운
+     * 조합 폰트를 만든다(`buildComposedFont`). 이때 `GeneratedFont.report`에 슬롯 출처가 담긴다.
      */
-    fun generateAi(family: String, request: (ByteArray) -> ByteArray, completion: (Result<GeneratedFont>) -> Unit) {
+    fun generateAi(family: String, request: (ByteArray) -> ByteArray, completion: (Result<GeneratedFont>) -> Unit) =
+        generateAi(family, request, composed = false, completion)
+
+    /** [generateAi]와 같되 조합 폰트를 만든다. */
+    fun generateComposed(family: String, request: (ByteArray) -> ByteArray, completion: (Result<GeneratedFont>) -> Unit) =
+        generateAi(family, request, composed = true, completion)
+
+    private fun generateAi(
+        family: String,
+        request: (ByteArray) -> ByteArray,
+        composed: Boolean,
+        completion: (Result<GeneratedFont>) -> Unit,
+    ) {
         queue.execute {
             drain()
             val store = try {
@@ -179,13 +194,23 @@ class SaveQueue(
                     val requested = System.nanoTime()
                     val response = request(written.ttf)
                     val built = System.nanoTime()
-                    val r = store.buildAiFont(projectId, family, written.revision, response)
+                    val ttf: ByteArray
+                    val revision: ULong
+                    val mapped: String
+                    val report: GenerationReport?
+                    if (composed) {
+                        val r = store.buildComposedFont(projectId, family, written.revision, response)
+                        ttf = r.ttf; revision = r.revision; mapped = r.report.mapped; report = r.report
+                    } else {
+                        val r = store.buildAiFont(projectId, family, written.revision, response)
+                        ttf = r.ttf; revision = r.revision; mapped = r.mapped; report = null
+                    }
                     val done = System.nanoTime()
                     GeneratedFont(
-                        r.ttf,
-                        r.revision,
-                        report = null,
-                        ai = AiSummary(r.mapped, (done - started) / 1e9, (built - requested) / 1e9, (done - built) / 1e9),
+                        ttf,
+                        revision,
+                        report,
+                        ai = AiSummary(mapped, (done - started) / 1e9, (built - requested) / 1e9, (done - built) / 1e9),
                     )
                 }
                 main.execute { completion(result) }
@@ -348,7 +373,7 @@ class GeneratedFont(
     val data: ByteArray,
     /** 생성에 쓴 스냅샷의 리비전. */
     val revision: ULong,
-    /** 기기 안 규칙 기반 조합의 보고. AI 생성이면 `null`. */
+    /** 조합의 보고(슬롯 출처 포함). AI 이미지만으로 만든 폰트면 `null`. */
     val report: GenerationReport?,
     /** AI 생성 결과. 규칙 기반이면 `null`. */
     val ai: AiSummary? = null,
