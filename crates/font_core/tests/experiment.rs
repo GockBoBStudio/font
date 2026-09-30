@@ -12,7 +12,7 @@ use ink_contract::{Role, Stroke, VowelLayout};
 mod common;
 use common::{regions, syllable_strokes, z, Rect};
 
-/// 초성 모양이 앱의 4그룹(세로 / 가로·섞임 × 받침 유무)만 따르는 필체(`regions`). 겹받침은 두 홑받침을 좌우로 나란히 쓴다.
+/// 초성 모양이 배치(세로 / 그 밖 × 받침 유무)만 따르는 필체(`regions`). 앱의 초성 6그룹보다 거칠어 같은 배치의 묶음끼리는 초성이 같다. 겹받침은 두 홑받침을 좌우로 나란히 쓴다.
 fn four_group_hand(s: Syllable, role: Role) -> Vec<Rect> {
     if role == Role::T && font_core::jamo::compound_final_parts(s.t).is_some() {
         return vec![(0.20, 0.68, 0.50, 0.92), (0.50, 0.68, 0.80, 0.92)];
@@ -61,11 +61,11 @@ fn experiment_samples_give_every_cell_two_vowels() {
 }
 
 #[test]
-fn four_group_hand_matches_within_groups_only() {
+fn layout_hand_matches_within_layouts_only() {
     let e = analyze(&written());
     let initials = by_kind(&e.initials);
-    // 기준선이 있는 실험 초성만 모든 줄에 같은 수로 든다.
-    assert!(e.initials.iter().all(|s| s.groups == EXPERIMENT_INITIALS.len()), "{:?}", e.initials);
+    // 6그룹 표준 목록은 초성 19개 모두에게 같은 칸(배치 × 받침 유무)의 표본을 둘 이상 주므로 모든 초성이 같은 수로 든다.
+    assert!(e.initials.iter().all(|s| s.groups == 19), "{:?}", e.initials);
     for kind in ["기준선(민)", "기준선(받침)", "ㅗ↔ㅘ(민)", "ㅗ↔ㅘ(받침)", "받침유무(ㅗ)", "받침유무(ㅘ)"]
     {
         assert_eq!(initials[kind].f1, 1.0, "{:?}", initials[kind]);
@@ -95,8 +95,23 @@ fn missing_kinds_are_reported_empty() {
 
 #[test]
 fn initials_without_baseline_do_not_move_the_rows() {
-    // 실험 목록 밖의 ㄷ만 섞임 초성을 아래로 내려 쓴다. ㄷ은 같은 칸 쌍이 없으므로 결과가 그대로여야 한다.
+    // ㄷ의 같은 칸(배치 × 받침 유무) 쌍을 모두 지워 기준선이 없게 만든 뒤 섞임 초성을 아래로 내려 쓴다. 기준선이 없는 초성은
+    // 평균에서 빠지므로 결과는 ㄷ의 섞임 초성 모양과 무관해야 한다.
     let d = L_CHARS.iter().position(|&c| c == 'ㄷ').unwrap() as u8;
+    let without_d_pairs = |strokes: Vec<Stroke>| -> Vec<Stroke> {
+        let mut seen = BTreeSet::new();
+        strokes
+            .into_iter()
+            .filter(|x| {
+                let s = Syllable::decompose(x.syllable).unwrap();
+                // ㄷ은 칸마다 표본 하나만 남긴다(칸 안에 쌍이 없다).
+                s.l != d
+                    || seen.contains(&(s.layout().vowel, s.has_final(), x.syllable))
+                    || !seen.iter().any(|&(l, f, _)| l == s.layout().vowel && f == s.has_final())
+                        && seen.insert((s.layout().vowel, s.has_final(), x.syllable))
+            })
+            .collect()
+    };
     let odd = |s: Syllable, r: Role| {
         if s.l == d && r == Role::L && s.layout().vowel == VowelLayout::Mixed {
             vec![(0.15, 0.40, 0.55, 0.60)]
@@ -104,5 +119,8 @@ fn initials_without_baseline_do_not_move_the_rows() {
             four_group_hand(s, r)
         }
     };
-    assert_eq!(analyze(&written_with(odd)).initials, analyze(&written()).initials);
+    let normal = analyze(&without_d_pairs(written()));
+    let moved = analyze(&without_d_pairs(written_with(odd)));
+    assert_eq!(moved.initials, normal.initials);
+    assert!(normal.initials.iter().all(|s| s.groups == 18), "{:?}", normal.initials);
 }

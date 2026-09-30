@@ -44,9 +44,7 @@ fn layout_name(v: VowelLayout) -> &'static str {
 
 fn slot_key(s: &Slot) -> String {
     match *s {
-        Slot::Initial { l, group } => {
-            format!("L:{l}:{}:{}", if group.vertical { "vertical" } else { "other" }, group.has_final as u8)
-        }
+        Slot::Initial { l, group } => format!("L:{l}:g{}:{}", group.vowel_group, group.has_final as u8),
         Slot::Medial { v, has_final } => format!("V:{v}:{}", has_final as u8),
         Slot::Final { t, layout: None } => format!("T:{t}:shared"),
         Slot::Final { t, layout: Some(l) } => format!("T:{t}:{}", layout_name(l)),
@@ -99,8 +97,9 @@ fn universe_matches_oracle() {
     let g = golden();
     let per_layout = universe(FinalModel::PerLayout);
     let shared = universe(FinalModel::Shared);
-    assert_eq!(per_layout.len(), 199);
-    assert_eq!(shared.len(), 145);
+    // 초성 228(묶음 6 × 받침 유무 2 × 19) + 중성 42 + 종성 81(27 × 3배치). 종성 공유는 27.
+    assert_eq!(per_layout.len(), 351);
+    assert_eq!(shared.len(), 297);
     assert_eq!(keys(&per_layout), g.universe_per_layout);
     assert_eq!(keys(&shared), g.universe_shared);
 }
@@ -117,10 +116,10 @@ fn sample_groups_match_oracle_and_cover() {
 
     let base: Vec<Syllable> = groups.iter().filter(|g| !g.supplementary).flat_map(|g| g.syllables.clone()).collect();
     let all: Vec<Syllable> = groups.iter().flat_map(|g| g.syllables.clone()).collect();
-    assert_eq!((base.len(), all.len()), (76, 119));
+    assert_eq!((base.len(), all.len()), (228, 236));
     assert_eq!(covered(&all, FinalModel::PerLayout), universe(FinalModel::PerLayout));
     assert_eq!(covered(&base, FinalModel::Shared), universe(FinalModel::Shared));
-    assert_eq!(universe(FinalModel::PerLayout).difference(&covered(&base, FinalModel::PerLayout)).count(), 43);
+    assert_eq!(universe(FinalModel::PerLayout).difference(&covered(&base, FinalModel::PerLayout)).count(), 8);
 }
 
 fn sha256_hex(data: &[u8]) -> String {

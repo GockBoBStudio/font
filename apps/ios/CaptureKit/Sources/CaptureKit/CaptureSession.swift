@@ -12,7 +12,7 @@ public struct SampleSpec: Equatable {
     public let roles: [Role]
     /// 역할별 표시용 자모.
     public let jamo: [Role: String]
-    /// 진행 표시용 표본 그룹 이름. 예: `A`, `E·보완`. 그룹 없이 만든 표본은 `nil`.
+    /// 진행 표시용 표본 그룹 이름. 예: `A`, `M·보완`. 그룹 없이 만든 표본은 `nil`.
     public let groupLabel: String?
 
     public init?(character: Character, groupLabel: String? = nil) {
@@ -31,7 +31,7 @@ public struct SampleSpec: Equatable {
         self.groupLabel = groupLabel
     }
 
-    /// 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. Android와 같다.
+    /// 작성 표본 목록. Rust `sample_groups`(A–L 기본, M 받침 보완)의 순서 그대로다. Android와 같다.
     public static let standard: [SampleSpec] = sampleGroups().flatMap(specs)
 
     /// 손글씨 실험 목록: 표준 목록 뒤에 Rust `experiment_group`(X·실험). DEBUG 빌드의 실험 프로젝트만 쓴다. Android와 같다.

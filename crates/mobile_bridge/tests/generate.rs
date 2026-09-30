@@ -24,7 +24,9 @@ fn generate_publishes_validated_ttf() {
     let reasons: usize = supplement.iter().map(|q| q.slots.len()).sum();
     assert_eq!(reasons, result.report.missing_slot_count as usize);
     assert_eq!(supplement[0].group_label, "A");
-    assert!(supplement.iter().any(|q| q.group_label == "G·보완"));
+    assert!(supplement.iter().any(|q| q.group_label == "M·보완"));
+    // 초성 요청은 모음 묶음(예: `초성 ㄱ(ㅗㅛ·받침 없음)`)으로 표기하고, 종성 요청은 모음 배치로 표기한다.
+    assert!(supplement.iter().flat_map(|q| &q.slots).any(|s| s.starts_with("초성 ") && s.contains("ㅗㅛ")));
     assert!(supplement.iter().flat_map(|q| &q.slots).any(|s| s.starts_with("종성 ") && s.ends_with("(섞임)")));
     // 반환 바이트는 게시 파일과 같고, 버전 문자열에 스냅샷 리비전이 들어간다.
     assert_eq!(std::fs::read(&result.ttf_path).unwrap(), result.ttf);
@@ -64,7 +66,7 @@ fn concurrent_generations_leave_one_published_file() {
     assert_eq!(files, 1);
 }
 
-/// 표본 목록 A–G의 모든 역할을 쓰면 11,172자 전체가 매핑되고 검증을 통과한다.
+/// 표본 목록 A–M의 모든 역할을 쓰면 11,172자 전체가 매핑되고 검증을 통과한다.
 /// 시간·크기는 `cargo test --release -p mobile_bridge --test generate -- --nocapture`로 본다.
 #[test]
 fn full_sample_list_generates_every_syllable() {
@@ -74,12 +76,16 @@ fn full_sample_list_generates_every_syllable() {
     let template = ink_contract::fixtures::commands("layouts_6.json").remove(0);
     let Command::CommitStroke { stroke } = &template.command else { panic!("획 확정이 아님") };
     let groups = mobile_bridge::sample_groups();
-    assert_eq!(groups.iter().map(|g| g.syllables.len()).sum::<usize>(), 119);
+    assert_eq!(groups.iter().map(|g| g.syllables.len()).sum::<usize>(), 236);
     let kinds: Vec<(&str, bool)> = groups.iter().map(|g| (g.id.as_str(), g.supplementary)).collect();
-    assert_eq!(kinds, [("A", false), ("B", false), ("C", false), ("D", false), ("E", true), ("F", true), ("G", true)]);
+    let mut expected: Vec<(&str, bool)> =
+        ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"].map(|id| (id, false)).into();
+    expected.push(("M", true));
+    assert_eq!(kinds, expected);
     let labels: Vec<&str> = groups.iter().map(|g| g.label.as_str()).collect();
-    assert_eq!(labels, ["A", "B", "C", "D", "E·보완", "F·보완", "G·보완"]);
-    assert_eq!(mobile_bridge::sample_summary(), "모두 119자(기본 76 + 받침 보완 43)");
+    assert_eq!(&labels[..12], ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"]);
+    assert_eq!(labels[12], "M·보완");
+    assert_eq!(mobile_bridge::sample_summary(), "모두 236자(기본 228 + 받침 보완 8)");
 
     let mut revision = 0;
     for &syllable in groups.iter().flat_map(|g| &g.syllables) {

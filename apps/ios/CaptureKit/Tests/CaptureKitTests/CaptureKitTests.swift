@@ -119,13 +119,14 @@ final class CaptureSessionTests: XCTestCase {
 
     func testStandardListFollowsRustSampleGroups() {
         let samples = SampleSpec.standard
-        XCTAssertEqual(samples.count, 119)
-        XCTAssertEqual(Set(samples.map(\.sampleId)).count, 119)
+        XCTAssertEqual(samples.count, 236)
+        XCTAssertEqual(Set(samples.map(\.sampleId)).count, 236)
         XCTAssertEqual(samples[0].character, "가")
         let labels = samples.compactMap(\.groupLabel)
-        XCTAssertEqual(labels.count, 119)
+        XCTAssertEqual(labels.count, 236)
+        // 초성 모음 묶음 6개 × 받침 유무 12칸(A–L) 뒤에 세로 배치 받침 보완(M).
         XCTAssertEqual(labels.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } },
-                       ["A", "B", "C", "D", "E·보완", "F·보완", "G·보완"])
+                       ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M·보완"])
     }
 
     func testEditsBlockedWhileWriting() throws {

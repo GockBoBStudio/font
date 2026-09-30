@@ -32,7 +32,7 @@ data class SampleSpec(
     val roles: List<Role>,
     /** 역할별 표시용 자모. */
     val jamo: Map<Role, String>,
-    /** 진행 표시용 표본 그룹 이름. 예: `A`, `E·보완`. 그룹 없이 만든 표본은 `null`. */
+    /** 진행 표시용 표본 그룹 이름. 예: `A`, `M·보완`. 그룹 없이 만든 표본은 `null`. */
     val groupLabel: String? = null,
 ) {
     companion object {
@@ -56,7 +56,7 @@ data class SampleSpec(
             )
         }
 
-        /** 작성 표본 목록. Rust `sample_groups`(A–D 기본, E–G 받침 보완)의 순서 그대로다. iOS와 같다. */
+        /** 작성 표본 목록. Rust `sample_groups`(A–L 기본, M 받침 보완)의 순서 그대로다. iOS와 같다. */
         val standard: List<SampleSpec> by lazy {
             sampleGroups().flatMap { g -> g.syllables.map { of(Char(it.toInt()), g.label)!! } }
         }

@@ -34,7 +34,7 @@
     "sample-AC12-T-6"
   ],
   "mapped": "가각값고과곽국",
-  "missing_slot_count": 185,
+  "missing_slot_count": 335,
   "next_order": {
     "sample-AC00": 4,
     "sample-AC01": 4,
@@ -62,5 +62,5 @@
       "stroke_id": "sample-AC00-V-2"
     }
   ],
-  "ttf_sha256": "739dd89d90e8e5be2112c5d5e58367a621443e7161662c5937ae5b670d495cc4"
+  "ttf_sha256": "ef1b6c778f7fe545f97b138212ffb0ba39e8d05f6b1663ceb7d35b44ce3cdfc2"
 }

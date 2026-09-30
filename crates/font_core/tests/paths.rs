@@ -9,7 +9,7 @@ use font_core::{
 use ink_contract::{Role, Stroke, VowelLayout};
 
 mod common;
-use common::{first_of, sample_strokes, A_TO_D, A_TO_G};
+use common::{first_of, sample_strokes, ALL, BASE};
 
 /// 그룹의 음절마다 역할별 획 하나. 모양은 모두 같은 fixture 획이다.
 fn strokes(groups: &[char]) -> Vec<Stroke> {
@@ -53,17 +53,17 @@ fn fallbacks_follow_priority_order() {
 
 #[test]
 fn base_groups_without_rules_leave_finals_missing() {
-    let out = generate_with(&strokes(&A_TO_D), "테스트", 0, Rules::NONE).unwrap();
-    assert_eq!(out.report.missing_slot_count, 43);
+    let out = generate_with(&strokes(&BASE), "테스트", 0, Rules::NONE).unwrap();
+    assert_eq!(out.report.missing_slot_count, 8);
     assert!(out.report.derived.is_empty());
     assert!(out.report.mapped.len() < SYLLABLE_COUNT as usize);
 
-    // 빈 슬롯마다 한 번씩, 받침 보완 그룹 43자를 목록 순서대로 요청한다.
+    // 빈 슬롯마다 한 번씩, 받침 보완 그룹(M, 세로 배치 종성 8개)을 목록 순서대로 요청한다.
     let supplement = &out.report.supplement;
     let supplementary: Vec<_> =
         sample_groups().into_iter().filter(|g| g.supplementary).flat_map(|g| g.syllables).collect();
     assert_eq!(supplement.iter().map(|q| q.syllable).collect::<Vec<_>>(), supplementary);
-    assert!(supplement.iter().all(|q| ['E', 'F', 'G'].contains(&q.group)));
+    assert!(supplement.iter().all(|q| q.group == 'M' && q.supplementary));
     let requested: Vec<Slot> = supplement.iter().flat_map(|q| q.slots.clone()).collect();
     assert_eq!(requested.iter().collect::<std::collections::BTreeSet<_>>().len(), requested.len());
     assert_eq!(requested.len(), out.report.missing_slot_count);
@@ -72,11 +72,11 @@ fn base_groups_without_rules_leave_finals_missing() {
 #[test]
 fn base_groups_with_final_reuse_map_every_syllable() {
     let rules = Rules { reuse_final: true, compound_final: false };
-    let out = generate_with(&strokes(&A_TO_D), "테스트", 0, rules).unwrap();
+    let out = generate_with(&strokes(&BASE), "테스트", 0, rules).unwrap();
     assert_eq!(out.report.mapped.len(), SYLLABLE_COUNT as usize);
     assert_eq!(out.report.missing_slot_count, 0);
     assert!(out.report.supplement.is_empty());
-    assert_eq!(out.report.derived.len(), 43);
+    assert_eq!(out.report.derived.len(), 8);
     for (slot, path) in &out.report.derived {
         let (Slot::Final { t, layout }, SlotPath::Reuse(Slot::Final { t: from_t, layout: from_layout })) = (slot, path)
         else {
@@ -91,7 +91,7 @@ fn base_groups_with_final_reuse_map_every_syllable() {
 
 #[test]
 fn rules_never_replace_direct_samples() {
-    let written = strokes(&A_TO_G);
+    let written = strokes(&ALL);
     let none = generate_with(&written, "테스트", 0, Rules::NONE).unwrap();
     let all = generate_with(&written, "테스트", 0, Rules { reuse_final: true, compound_final: true }).unwrap();
     assert!(all.report.derived.is_empty());
@@ -101,19 +101,19 @@ fn rules_never_replace_direct_samples() {
 
 #[test]
 fn skipped_role_is_requested_again() {
-    let skipped = first_of('E');
+    let skipped = first_of('M');
     let written: Vec<Stroke> =
-        strokes(&A_TO_G).into_iter().filter(|s| !(s.syllable == skipped.codepoint() && s.role == Role::T)).collect();
+        strokes(&ALL).into_iter().filter(|s| !(s.syllable == skipped.codepoint() && s.role == Role::T)).collect();
     let out = generate_with(&written, "테스트", 0, Rules::NONE).unwrap();
     assert_eq!(out.report.missing_slot_count, 1);
     let [request] = &out.report.supplement[..] else { panic!("{:?}", out.report.supplement) };
-    assert_eq!((request.syllable, request.group), (skipped, 'E'));
+    assert_eq!((request.syllable, request.group), (skipped, 'M'));
     assert!(matches!(request.slots[..], [Slot::Final { t, .. }] if t == skipped.t));
 }
 
 #[test]
 fn missing_compound_finals_are_synthesized_from_simple_finals() {
-    let written: Vec<Stroke> = strokes(&A_TO_G).into_iter().filter(|s| !is_compound_final(s)).collect();
+    let written: Vec<Stroke> = strokes(&ALL).into_iter().filter(|s| !is_compound_final(s)).collect();
     let rules = Rules { reuse_final: false, compound_final: true };
     let out = generate_with(&written, "테스트", 0, rules).unwrap();
     assert_eq!(out.report.derived.len(), 11 * 3);
@@ -128,8 +128,7 @@ fn compound_without_its_parts_stays_missing() {
         let syl = Syllable::decompose(s.syllable).unwrap();
         s.role == Role::T && T_CHARS[syl.t as usize] == Some('ㅅ') && s.layout.vowel == VowelLayout::Vertical
     };
-    let written: Vec<Stroke> =
-        strokes(&A_TO_G).into_iter().filter(|s| !is_compound_final(s) && !vertical_s(s)).collect();
+    let written: Vec<Stroke> = strokes(&ALL).into_iter().filter(|s| !is_compound_final(s) && !vertical_s(s)).collect();
     let rules = Rules { reuse_final: false, compound_final: true };
     let out = generate_with(&written, "테스트", 0, rules).unwrap();
     // 세로 배치의 ㅅ과 ㅅ이 들어가는 겹받침 ㄳ·ㄽ·ㅄ이 빈다.

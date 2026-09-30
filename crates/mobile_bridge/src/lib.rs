@@ -205,11 +205,11 @@ pub struct SampleGroupInfo {
     /// 진행 표시용 이름(예: `E·보완`).
     pub label: String,
     pub syllables: Vec<u32>,
-    /// 모음 배치별 받침 보완 그룹(E–G).
+    /// 세로 배치 받침 보완 그룹(M).
     pub supplementary: bool,
 }
 
-/// 작성 표본 목록(A–G). 앱은 이 순서대로 작성 화면을 연다.
+/// 작성 표본 목록(A–L 기본, M 보완). 앱은 이 순서대로 작성 화면을 연다.
 #[uniffi::export]
 pub fn sample_groups() -> Vec<SampleGroupInfo> {
     font_core::coverage::sample_groups()
@@ -245,7 +245,7 @@ pub fn ai_reference_group() -> SampleGroupInfo {
     }
 }
 
-/// 시작 전에 알리는 작성량. 예: `모두 119자(기본 76 + 받침 보완 43)`.
+/// 시작 전에 알리는 작성량. 예: `모두 236자(기본 228 + 받침 보완 8)`.
 /// 생성은 규칙을 쓰지 않으므로(`font_core::glyphs::generate`) 받침 보완도 필수라 합계를 먼저 쓴다.
 #[uniffi::export]
 pub fn sample_summary() -> String {

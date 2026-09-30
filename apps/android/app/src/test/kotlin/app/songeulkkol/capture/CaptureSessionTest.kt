@@ -28,11 +28,12 @@ class CaptureSessionTest {
     @Test
     fun standardListFollowsRustSampleGroups() {
         val samples = SampleSpec.standard
-        assertEquals(119, samples.size)
-        assertEquals(119, samples.map { it.sampleId }.toSet().size)
+        assertEquals(236, samples.size)
+        assertEquals(236, samples.map { it.sampleId }.toSet().size)
         assertEquals("가", samples[0].character)
+        // 초성 모음 묶음 6개 × 받침 유무 12칸(A–L) 뒤에 세로 배치 받침 보완(M).
         assertEquals(
-            listOf("A", "B", "C", "D", "E·보완", "F·보완", "G·보완"),
+            listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M·보완"),
             samples.map { it.groupLabel }.distinct(),
         )
     }
@@ -40,9 +41,9 @@ class CaptureSessionTest {
     @Test
     fun experimentListAppendsRustExperimentGroup() {
         val samples = SampleSpec.experiment
-        assertEquals(SampleSpec.standard, samples.take(119))
+        assertEquals(SampleSpec.standard, samples.take(236))
         assertEquals(samples.size, samples.map { it.sampleId }.toSet().size)
-        val extra = samples.drop(119)
+        val extra = samples.drop(236)
         assertTrue(extra.isNotEmpty())
         assertTrue(extra.all { it.groupLabel == experimentGroup().label })
         assertEquals(setOf("ㄱ", "ㄴ", "ㅅ", "ㅎ"), extra.map { it.jamo.getValue(Role.L) }.toSet())

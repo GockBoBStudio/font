@@ -5,8 +5,9 @@
 use font_core::{coverage::sample_groups, jamo::Syllable};
 use ink_contract::{InkSample, Role, Stroke, VowelLayout};
 
-pub const A_TO_D: [char; 4] = ['A', 'B', 'C', 'D'];
-pub const A_TO_G: [char; 7] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+/// 기본 12칸(초성 묶음 6개 × 받침 없음/있음)과 전체(보완 M: 세로 배치 받침 보완). 목록 구성은 `coverage::sample_groups`.
+pub const BASE: [char; 12] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+pub const ALL: [char; 13] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
 
 /// 그룹의 첫 표본.
 pub fn first_of(group: char) -> Syllable {
@@ -48,7 +49,8 @@ pub fn syllable_strokes(
 pub type Rect = (f64, f64, f64, f64);
 
 /// 역할이 차지하는 칸 영역(x0, y0, x1, y1, y 아래). `gen_ink_fixtures.py`의 배치 영역을 단순화했다.
-/// 초성 그룹은 세로와 가로·섞임으로만 나뉘므로 가로·섞임의 초성 영역은 같다.
+/// 초성 영역은 모음 배치(세로 / 그 밖)로만 정한다. 초성 묶음(6그룹)보다 거친 필체라 같은 배치의 모음 묶음끼리는 초성 영역이
+/// 같다. 묶음마다 다른 필체는 `regions_by_initial_group`.
 pub fn regions(s: Syllable, role: Role) -> Vec<Rect> {
     let fin = s.has_final();
     let vowel = s.layout().vowel;
@@ -62,6 +64,25 @@ pub fn regions(s: Syllable, role: Role) -> Vec<Rect> {
         }
         (Role::T, _) => vec![(0.20, 0.68, 0.80, 0.92)],
     }
+}
+
+/// `regions`에서 초성 영역만 초성 묶음(6그룹)마다 옮긴 필체. 세로 묶음과 ㅗㅛ 묶음은 옮기지 않는다.
+pub fn regions_by_initial_group(s: Syllable, role: Role) -> Vec<Rect> {
+    let dx = match font_core::jamo::initial_vowel_group(s.v) {
+        2 => 0.02,
+        3 => 0.04,
+        4 => 0.06,
+        5 => 0.08,
+        _ => 0.0,
+    };
+    let mut r = regions(s, role);
+    if role == Role::L && s.layout().vowel != VowelLayout::Vertical {
+        for rect in &mut r {
+            rect.0 += dx;
+            rect.2 += dx;
+        }
+    }
+    r
 }
 
 /// Z자 샘플: 가운데를 가로지르므로 영역을 키우면 칸 안의 다른 자모와 반드시 만난다.

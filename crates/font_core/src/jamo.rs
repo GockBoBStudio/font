@@ -126,16 +126,66 @@ pub fn vowel_layout(v: u8) -> VowelLayout {
     }
 }
 
-/// 초성 형태 그룹(4그룹 가설): 세로 / 가로·섞임 × 받침 유무.
-/// 음절 배치 6종과 다르다. 가로와 섞임은 초성 형태를 공유한다는 실험 관찰에 근거한다.
+/// 초성 재사용에 쓰는 모음 묶음 6개. 초성의 위치·크기는 뒤따르는 모음에 따라 달라서, 같은 묶음의 모음끼리만 초성 조각을
+/// 제자리(오프셋 0)로 재사용한다. 폰트 205종을 잰 결과(`experiments/composition-level/FINDINGS.md` 「모음 묶음 측정」)로 정했다.
+/// 인덱스는 `V_CHARS` 순서가 아니라 아래 표의 순서다.
+pub const INITIAL_VOWEL_GROUPS: [&str; 6] = ["ㅏㅐㅑㅒㅓㅔㅕㅖㅣ", "ㅗㅛ", "ㅜㅠ", "ㅡ", "ㅘㅙㅚㅢ", "ㅝㅞㅟ"];
+pub const INITIAL_VOWEL_GROUP_COUNT: u8 = INITIAL_VOWEL_GROUPS.len() as u8;
+/// 사용자에게 보이는 묶음 이름. 첫 묶음은 모음이 많아 대표 셋만 쓴다.
+pub const INITIAL_VOWEL_GROUP_NAMES: [&str; 6] = ["ㅏㅓㅣ 등", "ㅗㅛ", "ㅜㅠ", "ㅡ", "ㅘㅙㅚㅢ", "ㅝㅞㅟ"];
+
+/// 중성 인덱스가 속한 초성 모음 묶음(0..6).
+pub fn initial_vowel_group(v: u8) -> u8 {
+    let c = V_CHARS[v as usize];
+    INITIAL_VOWEL_GROUPS.iter().position(|g| g.contains(c)).expect("모든 모음은 한 묶음에 든다") as u8
+}
+
+/// 초성 형태 그룹: 모음 묶음 6개 × 받침 유무. 음절 배치 6종(`vowel_layout`)과 다르다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct InitialGroup {
-    pub vertical: bool,
+    pub vowel_group: u8,
     pub has_final: bool,
 }
 
 impl InitialGroup {
     pub fn of(s: Syllable) -> Self {
-        Self { vertical: vowel_layout(s.v) == VowelLayout::Vertical, has_final: s.has_final() }
+        Self { vowel_group: initial_vowel_group(s.v), has_final: s.has_final() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn group_of(c: char) -> u8 {
+        initial_vowel_group(V_CHARS.iter().position(|&x| x == c).unwrap() as u8)
+    }
+
+    #[test]
+    fn every_vowel_is_in_exactly_one_initial_group() {
+        for c in V_CHARS {
+            let owners = INITIAL_VOWEL_GROUPS.iter().filter(|g| g.contains(c)).count();
+            assert_eq!(owners, 1, "{c}");
+        }
+        let total: usize = INITIAL_VOWEL_GROUPS.iter().map(|g| g.chars().count()).sum();
+        assert_eq!(total, V_COUNT as usize);
+        assert_eq!(INITIAL_VOWEL_GROUP_COUNT as usize, INITIAL_VOWEL_GROUP_NAMES.len());
+    }
+
+    #[test]
+    fn initial_groups_follow_the_measured_vowel_clusters() {
+        // 측정 결과(FINDINGS 「모음 묶음 측정」)의 묶음. ㅡ는 단독, ㅝㅞㅟ는 ㅘ류와 따로.
+        let same = |s: &str| s.chars().map(group_of).collect::<std::collections::BTreeSet<_>>().len() == 1;
+        assert!(same("ㅏㅐㅑㅒㅓㅔㅕㅖㅣ"));
+        assert!(same("ㅗㅛ") && same("ㅜㅠ") && same("ㅘㅙㅚㅢ") && same("ㅝㅞㅟ"));
+        assert_ne!(group_of('ㅗ'), group_of('ㅜ'));
+        assert_ne!(group_of('ㅘ'), group_of('ㅝ'));
+        assert_eq!(INITIAL_VOWEL_GROUPS[group_of('ㅡ') as usize], "ㅡ");
+        // 묶음은 배치보다 잘다: 한 묶음 안의 모음은 모두 같은 배치다.
+        for g in INITIAL_VOWEL_GROUPS {
+            let layouts: std::collections::BTreeSet<_> =
+                g.chars().map(|c| vowel_layout(V_CHARS.iter().position(|&x| x == c).unwrap() as u8)).collect();
+            assert_eq!(layouts.len(), 1, "{g}");
+        }
     }
 }

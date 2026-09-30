@@ -7,6 +7,8 @@ use font_core::{
     ttf::{build_font, validate, FontSpec, GlyphShape, GlyphSpec, TtfError, BASE_VERSION},
 };
 use ink_contract::{Role, Stroke};
+
+mod common;
 use write_fonts::{
     read::{tables::glyf::Glyph, FontRef, TableProvider},
     types::{GlyphId, NameId},
@@ -32,8 +34,9 @@ fn fixture_maps_exactly_the_written_syllables() {
     // 수집한 슬롯만으로 만들 수 있는 미작성 음절은 없다: 초성이 ㄱ뿐이고 중성·종성 조합도 작성한 것뿐이다.
     assert_eq!(out.report.mapped.iter().collect::<String>(), "가각값고과곽국");
     assert!(out.report.written_unmapped.is_empty());
-    assert_eq!(out.report.components.len(), 4 + 6 + 4);
-    assert_eq!(out.report.missing_slot_count, 199 - 14);
+    // 초성 6 + 중성 6 + 종성 4. 가·각·값이 초성 그룹(ㅏ 묶음)의 받침 없음·받침 있음을, 고·과·곽·국이 ㅗㅛ·ㅘ류·ㅜㅠ 묶음을 쓴다.
+    assert_eq!(out.report.components.len(), 6 + 6 + 4);
+    assert_eq!(out.report.missing_slot_count, 351 - 16);
 
     let checked = validate(&out.ttf).unwrap();
     assert_eq!((checked.mapped, checked.composites), (out.report.mapped.clone(), 7));
@@ -54,8 +57,11 @@ fn components_are_keyed_by_role_and_shape() {
     assert_ne!(ga[0], gak[0]);
     // 같은 ㄱ이라도 초성과 종성은 다른 컴포넌트다.
     assert_ne!(gak[0], gak[2]);
-    // 4그룹 가설: 가로(고)·섞임(과) 받침 없는 초성은 한 컴포넌트를 공유한다.
-    assert_eq!(go[0], gwa[0]);
+    // 초성 6그룹: 같은 배치(가로·섞임)라도 ㅗ(고)와 ㅘ(과)는 다른 모음 묶음이라 받침 없는 초성 컴포넌트를 공유하지 않는다.
+    assert_ne!(go[0], gwa[0]);
+    // 같은 묶음의 모음(ㅏ)은 받침 없는 초성을 공유하고, 받침 유무가 같은 음절끼리(각·값)도 받침 있는 초성을 공유한다.
+    let (gap, gak2) = (component_gids(&ttf, '값'), component_gids(&ttf, '각'));
+    assert_eq!(gap[0], gak2[0]);
 }
 
 #[test]
@@ -64,8 +70,8 @@ fn shared_slot_uses_the_most_recent_sample() {
     let source = |slot: &str| {
         out.report.components.iter().find(|(s, _)| s.to_string() == slot).map(|(_, id)| id.as_str()).unwrap()
     };
-    // 고(U+ACE0) 다음에 과(U+ACFC)를 작성했다.
-    assert_eq!(source("초성 ㄱ(가로·섞임·받침 없음)"), "sample-ACFC");
+    // 초성 묶음이 다른 고(U+ACE0)와 과(U+ACFC)는 각자 자기 묶음의 초성이다.
+    assert_eq!(source("초성 ㄱ(ㅘㅙㅚㅢ·받침 없음)"), "sample-ACFC");
     // 각(U+AC01) 다음에 값(U+AC12)을 작성했다.
     assert_eq!(source("중성 ㅏ(받침)"), "sample-AC12");
 }
@@ -224,4 +230,31 @@ fn noisy_input_stays_far_below_glyph_limits() {
         .max();
     assert!(worst.unwrap() <= 6000, "{worst:?}");
     assert!(ttf.len() <= 70_000, "{}B", ttf.len());
+}
+
+/// 초성 컴포넌트는 (초성, 모음 묶음, 받침 유무)마다 하나다. 표본 목록 전체를 써서 11,172자 안의 음절이 어느 컴포넌트를 참조하는지 본다.
+#[test]
+fn initial_component_is_shared_only_within_a_vowel_group() {
+    use font_core::coverage::sample_groups;
+    let groups = sample_groups();
+    let ids: Vec<char> = groups.iter().map(|g| g.id).collect();
+    let strokes = common::sample_strokes(&ids, |s, role, t| {
+        common::regions_by_initial_group(s, role).into_iter().map(|rect| common::z(t, rect)).collect()
+    });
+    let out = generate(&strokes, "테스트", 0).unwrap();
+    let initial = |c: char| component_gids(&out.ttf, c)[0];
+    // 같은 묶음{ㅏㅐㅑㅒㅓㅔㅕㅖㅣ}의 모음은 받침 없는 초성을 공유한다.
+    assert_eq!(initial('가'), initial('거'));
+    assert_eq!(initial('가'), initial('개'));
+    // 다른 묶음(ㅗㅛ | ㅜㅠ | ㅡ)은 서로 다르고 ㅏ 묶음과도 다르다.
+    let others = [initial('고'), initial('구'), initial('그'), initial('가')];
+    for (i, a) in others.iter().enumerate() {
+        for b in &others[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+    // 같은 묶음이어도 받침 유무가 다르면 다른 컴포넌트다.
+    assert_ne!(initial('가'), initial('각'));
+    // ㅗ와 ㅛ는 같은 묶음이라 공유한다.
+    assert_eq!(initial('고'), initial('교'));
 }

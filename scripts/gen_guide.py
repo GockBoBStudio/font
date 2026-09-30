@@ -235,7 +235,7 @@ def write_table(table):
         "use crate::guide::{CellBox, RoleRegions};",
         "",
         "#[rustfmt::skip]",
-        f"pub(crate) const REGIONS: [(char, RoleRegions); {len(table)}] = [",
+        f"pub(crate) static REGIONS: [(char, RoleRegions); {len(table)}] = [",
     ]
     for ch, boxes in table.items():
         t = role(boxes[2]) if len(boxes) == 3 else "&[]"

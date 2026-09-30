@@ -17,7 +17,7 @@ class SongeulkkolApp : Application() {
         CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
     }
 
-    /** 규칙 기반 119자(기기 안에서 조합). AI 결과와 비교용으로 debug 빌드에 남긴다. 폴더는 이전 기본 프로젝트 그대로다. */
+    /** 규칙 기반 236자(기기 안에서 조합). AI 결과와 비교용으로 debug 빌드에 남긴다. 폴더는 이전 기본 프로젝트 그대로다. */
     val project: CaptureProject by lazy {
         CaptureProject(File(filesDir, "projects"), "prototype", "프로토타입", ContextCompat.getMainExecutor(this))
     }

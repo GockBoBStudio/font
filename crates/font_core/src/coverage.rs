@@ -9,7 +9,8 @@ use std::{
 use ink_contract::VowelLayout;
 
 use crate::jamo::{
-    compound_final_parts, vowel_layout, InitialGroup, Syllable, L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
+    compound_final_parts, vowel_layout, InitialGroup, Syllable, INITIAL_VOWEL_GROUPS, INITIAL_VOWEL_GROUP_NAMES,
+    L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
 };
 
 /// 폰트 생성에 필요한 위치별 자모 조건.
@@ -36,8 +37,8 @@ impl fmt::Display for Slot {
         let finals = |has: bool| if has { "받침" } else { "받침 없음" };
         match *self {
             Slot::Initial { l, group } => {
-                let shape = if group.vertical { "세로" } else { "가로·섞임" };
-                write!(f, "초성 {}({shape}·{})", L_CHARS[l as usize], finals(group.has_final))
+                let vowels = INITIAL_VOWEL_GROUP_NAMES[group.vowel_group as usize];
+                write!(f, "초성 {}({vowels}·{})", L_CHARS[l as usize], finals(group.has_final))
             }
             Slot::Medial { v, has_final } => write!(f, "중성 {}({})", V_CHARS[v as usize], finals(has_final)),
             Slot::Final { t, layout } => {
@@ -146,12 +147,12 @@ pub fn derive(direct: &BTreeSet<Slot>, model: FinalModel, rules: Rules) -> BTree
         .collect()
 }
 
-/// 입력 표본 묶음(A–G).
+/// 입력 표본 묶음(A–L 기본, M 받침 보완).
 #[derive(Debug, Clone)]
 pub struct SampleGroup {
     pub id: char,
     pub syllables: Vec<Syllable>,
-    /// 모음 배치별 받침 보완 그룹(E–G). A–D만으로는 받침 슬롯이 비어 전체 음절을 만들 수 없다.
+    /// 세로 배치 받침 보완 그룹(M). 기본 12칸(A–L)만으로는 세로 배치의 일부 종성 슬롯이 비어 전체 음절을 만들 수 없다.
     pub supplementary: bool,
 }
 
@@ -163,49 +164,49 @@ fn v_indices(chars: &str) -> Vec<u8> {
     chars.chars().map(|c| V_CHARS.iter().position(|&x| x == c).unwrap() as u8).collect()
 }
 
-/// 실험용 입력 표본 목록. A–D는 기본(76자), E–G는 배치별 받침 보완(43자).
+/// 규칙 기반 입력 표본 목록(`scripts/build_sample_list.py`가 같은 규칙으로 만든 오라클이 있다). 초성 모음 묶음 6개 ×
+/// 받침 유무 12칸(A–L, 228자)은 칸마다 초성 19종을 한 번씩 받고 모음은 묶음 안에서 순환한다. 받침 있는 칸의 종성은
+/// 칸 번호만큼 밀어 배정하고, 모음은 받침 있는 칸에서 2칸 밀어 시작한다(3이면 안내 글꼴 구역 표가 쥫에서 나뉘지 않는다). 그래도 빠진 (종성, 모음 배치)는 배치별 보완 그룹(M부터, 비면 생략)이 채운다.
 pub fn sample_groups() -> Vec<SampleGroup> {
     let order: Vec<u8> = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㄲㄸㅃㅆㅉ".chars().map(l_index).collect();
+    let syl = |l: u8, v: u8, t: usize| Syllable::new(l, v, t as u8).unwrap();
+
+    let mut groups = Vec::new();
+    for has_final in [false, true] {
+        for (k, members) in INITIAL_VOWEL_GROUPS.iter().enumerate() {
+            let vowels = v_indices(members);
+            let shift = if has_final { 2 } else { 0 };
+            groups.push(SampleGroup {
+                id: (b'A' + groups.len() as u8) as char,
+                syllables: order
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &l)| {
+                        let t = if has_final { (i + 9 * k) % 27 + 1 } else { 0 };
+                        syl(l, vowels[(i + shift) % vowels.len()], t)
+                    })
+                    .collect(),
+                supplementary: false,
+            });
+        }
+    }
+    let base: Vec<Syllable> = groups.iter().flat_map(|g| g.syllables.clone()).collect();
     let vert = v_indices("ㅏㅑㅓㅕㅣㅐㅔㅒㅖ");
     let horiz = v_indices("ㅗㅛㅜㅠㅡ");
     let mix = v_indices("ㅘㅙㅚㅝㅞㅟㅢ");
-    let other: Vec<u8> = horiz.iter().chain(&mix).copied().collect();
-    let syl = |l: u8, v: u8, t: usize| Syllable::new(l, v, t as u8).unwrap();
-
-    let mut groups = vec![
-        SampleGroup {
-            id: 'A',
-            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, vert[i % 9], 0)).collect(),
-            supplementary: false,
-        },
-        SampleGroup {
-            id: 'B',
-            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, other[i % 12], 0)).collect(),
-            supplementary: false,
-        },
-        SampleGroup {
-            id: 'C',
-            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, vert[(i + 3) % 9], i + 1)).collect(),
-            supplementary: false,
-        },
-        SampleGroup {
-            id: 'D',
-            syllables: order.iter().enumerate().map(|(i, &l)| syl(l, other[(i + 5) % 12], i + 9)).collect(),
-            supplementary: false,
-        },
-    ];
-    let base: Vec<Syllable> = groups.iter().flat_map(|g| g.syllables.clone()).collect();
-    for (id, kind, vowels) in
-        [('E', VowelLayout::Vertical, &vert), ('F', VowelLayout::Horizontal, &horiz), ('G', VowelLayout::Mixed, &mix)]
+    for (kind, vowels) in
+        [(VowelLayout::Vertical, &vert), (VowelLayout::Horizontal, &horiz), (VowelLayout::Mixed, &mix)]
     {
         let used: BTreeSet<u8> =
             base.iter().filter(|s| s.has_final() && vowel_layout(s.v) == kind).map(|s| s.t).collect();
-        let missing = (1..T_COUNT).filter(|t| !used.contains(t));
-        let syllables = missing
+        let syllables: Vec<Syllable> = (1..T_COUNT)
+            .filter(|t| !used.contains(t))
             .enumerate()
             .map(|(i, t)| syl(order[(i + 5) % L_COUNT as usize], vowels[i % vowels.len()], t as usize))
             .collect();
-        groups.push(SampleGroup { id, syllables, supplementary: true });
+        if !syllables.is_empty() {
+            groups.push(SampleGroup { id: (b'A' + groups.len() as u8) as char, syllables, supplementary: true });
+        }
     }
     groups
 }
@@ -214,7 +215,7 @@ pub fn sample_groups() -> Vec<SampleGroup> {
 pub const EXPERIMENT_INITIALS: [char; 4] = ['ㄱ', 'ㄴ', 'ㅅ', 'ㅎ'];
 
 /// 손글씨 실험용 추가 음절. 표준 목록은 초성마다 칸(배치 × 받침 유무)당 한 자뿐이라 같은 칸 기준선이 없고,
-/// 가로·섞임 표본의 받침 유무도 달라 초성 4그룹을 비교할 수 없다. `EXPERIMENT_INITIALS` × 모음 {ㅏㅓ, ㅗㅜ, ㅘㅝ}
+/// 가로·섞임 표본의 받침 유무도 달라 (옛 초성 4그룹 시절) 같은 칸을 비교할 수 없었다. `EXPERIMENT_INITIALS` × 모음 {ㅏㅓ, ㅗㅜ, ㅘㅝ}
 /// × 받침 {없음, ㄴ}으로 칸마다 모음 둘을 채우고, 표준 목록에 이미 있는 음절은 뺀다.
 pub fn experiment_samples() -> Vec<Syllable> {
     let standard: BTreeSet<u32> =
@@ -259,15 +260,15 @@ pub fn guide_syllables() -> Vec<Syllable> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SupplementRequest {
     pub syllable: Syllable,
-    /// 표본 목록의 그룹(A–G).
+    /// 표본 목록의 그룹(A–M).
     pub group: char,
-    /// 받침 보완 그룹(E–G)의 표본인지.
+    /// 받침 보완 그룹(M)의 표본인지.
     pub supplementary: bool,
     /// 이 표본이 채우는 빈 슬롯. 사용자에게 보여 줄 이유다.
     pub slots: Vec<Slot>,
 }
 
-/// 빈 슬롯을 표본 목록 순서대로 처음 채우는 음절에 배정한다. A–G가 모든 슬롯을 덮으므로 빈 슬롯은 모두 요청이 된다.
+/// 빈 슬롯을 표본 목록 순서대로 처음 채우는 음절에 배정한다. A–M이 모든 슬롯을 덮으므로 빈 슬롯은 모두 요청이 된다.
 /// 역할을 건너뛴 표본은 그 슬롯이 비어 있으므로 다시 요청된다.
 pub fn supplement_requests(mut left: BTreeSet<Slot>, model: FinalModel) -> Vec<SupplementRequest> {
     let mut out = Vec::new();

@@ -18,8 +18,8 @@ LAYOUT = {'세로': 'vertical', '가로': 'horizontal', '섞임': 'mixed'}
 
 def slot_key(slot):
     if slot[0] == 'L':
-        _, l, vertical, has_final = slot
-        return f'L:{l}:{"vertical" if vertical else "other"}:{int(has_final)}'
+        _, l, group, has_final = slot
+        return f'L:{l}:g{group}:{int(has_final)}'
     if slot[0] == 'V':
         _, v, has_final = slot
         return f'V:{v}:{int(has_final)}'

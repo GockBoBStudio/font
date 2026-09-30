@@ -64,7 +64,11 @@ fn main() {
     println!("리비전 {revision}, 획 {}개 (점수는 제자리 64×64, F1은 1칸 허용)", strokes.len());
 
     let e = analyze(&strokes);
-    table("초성 칸 비교 (4그룹 가설: ㅗ↔ㅘ가 기준선에 가까우면 통합 유지)", &e.initials, &FONT_INITIALS);
+    table(
+        "초성 칸 비교 (배치 3종 기준. 앱 초성 묶음은 6그룹이라 ㅗ↔ㅘ는 이제 다른 묶음이다)",
+        &e.initials,
+        &FONT_INITIALS,
+    );
     table("받침 배치 간 재사용 (reuse_final)", &e.final_reuse, &[]);
     table("겹받침 합성 vs 직접 표본 (compound_final)", &e.compound, &FONT_COMPOUND);
 
