@@ -2,7 +2,7 @@
 //!
 //! 처리 순서: 안내 음절 분해(`jamo`) → 필요 슬롯 계산(`coverage`) → 역할별 획 윤곽(`outline`)
 //! → 슬롯별 컴포넌트·음절 조합(`glyphs`) → TTF(`ttf`). 미작성 음절 평가(`evaluate`)는 같은 글리프를 거친 래스터(`raster`)로 잰다.
-//! 작성 화면의 흐린 안내 글자와 역할 영역은 `guide`, 한 번에 쓴 획의 역할 나누기는 `segment`.
+//! 작성 화면의 흐린 안내 글자와 역할 영역은 `guide`, 한 번에 쓴 획의 역할 나누기는 `segment`, AI 음절 이미지에서 자모 조각 떼기는 `split`.
 
 pub mod ai_font;
 pub mod coverage;
@@ -17,6 +17,7 @@ mod ks_x_1001;
 pub mod outline;
 pub mod raster;
 pub mod segment;
+pub mod split;
 pub mod trace;
 pub mod ttf;
 

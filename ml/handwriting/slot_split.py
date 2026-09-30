@@ -1,5 +1,7 @@
 """AI가 만든 음절 이미지에서 빠진 자모 조각(슬롯)을 떼어 낼 수 있는지 센다(조각 방식 1단계, ML_PLAN 「앱 먼저」).
 
+앱용 떼기는 Rust `font_core::split`이 이 파일의 `role_masks`·`split`을 옮긴 것이다(`scripts/gen_split_fixtures.py`가 이 코드로 기준 데이터를 만든다).
+
     PYTORCH_ENABLE_MPS_FALLBACK=1 uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy<1.24' --with scipy \
         --with torch --with torchvision --with fonttools --with sconf --with tqdm --with h5py --with fire \
         python ml/handwriting/slot_split.py <참고 ttf> [--name howl]

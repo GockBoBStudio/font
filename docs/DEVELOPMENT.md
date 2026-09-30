@@ -6,7 +6,7 @@
 
 ```text
 crates/ink_contract    획·명령 계약(단일 원천). serde 저장 형식 + UniFFI 타입 + JSON Schema 골든
-crates/font_core       jamo(분해·배치) · coverage(슬롯·표본 목록) · segment(자동 분리) · outline(획 윤곽) · glyphs·ttf(조합·TTF)
+crates/font_core       jamo(분해·배치) · coverage(슬롯·표본 목록) · segment(자동 분리) · split(AI 음절 이미지에서 자모 조각 떼기) · outline(획 윤곽) · glyphs·ttf(조합·TTF)
                        ai_font(AI 이미지 → 윤곽·TTF) · dm_input(AI 입력: 참고 렌더링·좌표 변환) · trace · evaluate
 crates/project_store   SQLite 트랜잭션 저장, 리비전·request_id 검사, 원자적 파일 게시
 crates/mobile_bridge   Swift/Kotlin용 UniFFI 바인딩 (staticlib/cdylib)
@@ -35,6 +35,7 @@ cargo test --workspace                          # 계약·골든·저장·TTF �
 python3 scripts/gen_jamo_fixtures.py            # 오라클 변경 시 골든 재생성
 python3 scripts/gen_ink_fixtures.py             # 합성 획 fixture 재생성
 python3 scripts/gen_guide.py                    # 흐린 안내 글꼴·역할 구역 재생성(작성 목록이 바뀌면)
+python3 scripts/gen_role_table.py               # 떼기용 11,172자 역할 구역 표(role_table.bin) 재생성. 몇 분 걸림
 UPDATE_GOLDEN=1 cargo test -p ink_contract      # 계약 변경 시 JSON Schema 골든 갱신 (SCHEMA_VERSION 검토)
 cargo run -p font_core --example gen_fixture_font -- target/fixture.ttf   # 7자 fixture 획 → TTF
 scripts/pull_android_store.sh [출력] [experiment|ai|projects]   # debug 기기의 손글씨 저장소 → target/handwriting/ (JAMO_PIPELINE 「손글씨 실험 절차」)
