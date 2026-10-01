@@ -23,6 +23,7 @@ import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.Stroke
+import app.songeulkkol.capture.CaptureSession
 import app.songeulkkol.capture.CaptureSessionException
 import app.songeulkkol.capture.InkStrokes
 import app.songeulkkol.capture.InputPoint
@@ -35,6 +36,7 @@ import uniffi.ink_contract.Command
 import uniffi.ink_contract.InputSource
 import uniffi.ink_contract.Role
 import uniffi.mobile_bridge.BridgeException
+import uniffi.mobile_bridge.affectedGlyphs
 
 /**
  * 독립 네이티브 작성 화면. 필기 중 입력·잉크 표시·실행 취소를 이 화면이 소유한다.
@@ -70,6 +72,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private lateinit var boundaryBar: BoundaryBarView
     private val editButtons = mutableListOf<Button>()
     private lateinit var generateButton: Button
+    private lateinit var previousButton: Button
+    private lateinit var nextButton: Button
+    /** 화면이 보여 주는 모드. 미리보기에서 글자 고치기를 시작하고 돌아오면 [syncMode]가 바뀐 세션으로 다시 맞춘다(연달아 고쳐 모드는 같아도 세션이 다르면 맞춘다). */
+    private var shownSession: CaptureSession? = null
     /** debug 빌드의 규칙 기반·실험 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
     private var aiButton: Button? = null
     private var progress: AlertDialog? = null
@@ -128,11 +134,15 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         boundaryBar = BoundaryBarView(this, roleColors).apply { onBoundaries = ::setBoundaries }
         val undoButton = button("되돌리기") { undo() }
         val rewriteButton = button("글자 다시 쓰기") { rewrite() }
-        val previousButton = button("이전 글자") { previousSample() }
-        val nextButton = button("다음 글자") { nextSample(force = false) }
+        previousButton = button("이전 글자") { previousSample() }
+        nextButton = button("다음 글자") { nextSample(force = false) }
         editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton)
-        generateButton = button(if (kind == SongeulkkolApp.Kind.AI) "AI로 만들기" else "만들기") {
-            if (kind == SongeulkkolApp.Kind.AI) generateAi() else generate()
+        generateButton = button(generateLabel()) {
+            when {
+                project.isFixing -> finishFix(force = false)
+                kind == SongeulkkolApp.Kind.AI -> generateAi()
+                else -> generate()
+            }
         }
         if (kind != SongeulkkolApp.Kind.AI && acceptsFinger) aiButton = button("AI로 만들기") { generateAi() }
 
@@ -158,8 +168,39 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         )
         saveQueue.onStatus = ::show
         onBackPressedDispatcher.addCallback(this, deferBack)
+        shownSession = session
+        applyMode()
         refresh()
         restore()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isRestored && shownSession !== session) syncMode()
+    }
+
+    private fun generateLabel() = when {
+        project.isFixing -> "고치기 완료"
+        kind == SongeulkkolApp.Kind.AI -> "AI로 만들기"
+        else -> "만들기"
+    }
+
+    /** 고치는 동안은 글자 하나만 쓰므로 표본 이동을 막고 만들기 버튼을 「고치기 완료」로 바꾼다. */
+    private fun applyMode() {
+        val fixing = project.isFixing
+        generateButton.text = generateLabel()
+        previousButton.visibility = if (fixing) View.GONE else View.VISIBLE
+        nextButton.visibility = if (fixing) View.GONE else View.VISIBLE
+        aiButton?.visibility = if (fixing) View.GONE else View.VISIBLE
+    }
+
+    /** 글자 고치기를 시작·끝내고 돌아왔다. 세션이 바뀌었으므로 캔버스를 그 세션의 현재 글자로 다시 그린다. */
+    private fun syncMode() {
+        shownSession = session
+        applyMode()
+        redrawGeneration++
+        refresh()
+        requestRedraw()
     }
 
     override fun onStop() {
@@ -172,6 +213,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     override fun onDestroy() {
         // 세션은 화면보다 오래 산다. 이 화면에서 시작한 획 상태를 끝내야 다시 열었을 때 버튼이 막혀 있지 않다.
         session.endStroke()
+        // 고치던 글자를 마치지 않고 화면을 닫으면 원래 작성 세션으로 돌아간다(회전 같은 재생성은 유지).
+        if (isFinishing && project.isFixing) project.endFix()
         progress?.dismiss()
         saveQueue.onStatus = null
         inkView.removeFinishedStrokesListener(this)
@@ -494,7 +537,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     private fun refresh() {
         val sample = session.currentSample
-        val step = "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
+        val step = if (project.isFixing) "고치기" else "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
         prompt.text = "$step  ${sample.character}"
         canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
         showRoles()
@@ -574,21 +617,100 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         progress = showProgress()
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
-        saveQueue.generateAi(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
+        saveQueue.generateComposed(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
             progress?.dismiss()
             progress = null
-            if (isDestroyed) return@generateAi
+            if (isDestroyed) return@generateComposed
             setInputEnabled(true)
             result
                 .onSuccess { font ->
                     font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
                     (application as SongeulkkolApp).preview = font
-                    startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY))
+                    startActivity(
+                        Intent(this, PreviewActivity::class.java)
+                            .putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY)
+                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, kind.name),
+                    )
                 }
                 .onFailure { showGenerationError(it, ai = true) }
         }
+    }
+
+    /**
+     * 글자 고치기 완료: 다시 쓴 글자의 역할을 확인한 뒤 조합만 다시 해(AI 모델은 돌리지 않는다) 미리보기로 돌아간다.
+     * 확인이 필요하면 [nextSample]처럼 색·막대를 보여 주고 머문다. 한 번 더 누르면 넘어간다.
+     */
+    private fun finishFix(force: Boolean) {
+        try {
+            if (!force) {
+                session.completeSample()?.let { review ->
+                    review.reassign?.let(saveQueue::enqueue)
+                    showRoles()
+                    Toast.makeText(this, "역할을 확인하고 고치기 완료를 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                session.currentSample.roles.firstOrNull { it !in session.currentRoles }?.let {
+                    if (session.currentRoles.isEmpty()) {
+                        Toast.makeText(this, "고칠 글자를 써 주세요.", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    return confirm("${roleNames[it]}으로 나눈 획이 없습니다. 이 역할은 그대로 두고 고칠까요?") { finishFix(force = true) }
+                }
+            }
+        } catch (_: CaptureSessionException.StrokeInProgress) {
+            return
+        }
+        rebuildAfterFix()
+    }
+
+    private fun rebuildAfterFix() {
+        val fixed = session.currentSample
+        isGenerating = true
+        setInputEnabled(false)
+        progress = showProgress()
+        val cookie = System.identityHashCode(this) + 2
+        Trace.beginAsyncSection("rebuildComposed", cookie)
+        saveQueue.rebuildComposed(AI_FONT_FAMILY) { result ->
+            Trace.endAsyncSection("rebuildComposed", cookie)
+            isGenerating = false
+            progress?.dismiss()
+            progress = null
+            if (isDestroyed) return@rebuildComposed
+            setInputEnabled(true)
+            result
+                .onSuccess { font ->
+                    (application as SongeulkkolApp).preview = font
+                    // 바뀐 글자 중 대표만 미리보기에서 따로 보여 준다(고친 글자 + 슬롯을 함께 쓰는 글자).
+                    val affected = affectedGlyphs(fixed.syllable)?.samples.orEmpty()
+                    val changed = fixed.character + affected.joinToString("") { String(Character.toChars(it.toInt())) }
+                    project.endFix()
+                    startActivity(
+                        Intent(this, PreviewActivity::class.java)
+                            .putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY)
+                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, kind.name)
+                            .putExtra(PreviewActivity.EXTRA_CHANGED, changed),
+                    )
+                }
+                .onFailure { showFixError(it) }
+        }
+    }
+
+    /** 고치기 재생성이 실패하면 이전 정상 폰트가 그대로 남는다. 다시 시도하거나 취소한다. */
+    private fun showFixError(error: Throwable) {
+        val message = when (error) {
+            is BridgeException.Superseded -> "만드는 동안 작성 내용이 바뀌었어요. 다시 만들어 주세요."
+            is SaveQueueException.PendingCommands -> "저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요."
+            is BridgeException.Font -> "폰트를 만들지 못했어요. (${error.detail})"
+            is SaveQueueException.StoreUnavailable -> "저장소를 열지 못해 만들 수 없어요."
+            else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName}) 이전 폰트는 그대로예요."
+        }
+        AlertDialog.Builder(this)
+            .setMessage(message)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("다시 만들기") { _, _ -> rebuildAfterFix() }
+            .show()
     }
 
     /** 닫을 수 없는 진행 표시. 1초마다 경과 시간을 고친다. */

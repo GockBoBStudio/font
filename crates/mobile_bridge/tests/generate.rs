@@ -122,3 +122,128 @@ fn full_sample_list_generates_every_syllable() {
     assert_eq!(font_core::ttf::validate(&result.ttf).unwrap().mapped.len(), 11_172);
     println!("전체 생성 {elapsed:?}, TTF {} B", result.ttf.len());
 }
+
+/// 떼기 골든의 실제 DM-Font 출력 이미지를 서버 응답(`DMF1`) 형식으로 만든다.
+fn golden_response() -> Vec<u8> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/split/golden.json");
+    let g: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let cases = g["cases"].as_array().unwrap();
+    let mut out = font_core::ai_font::MAGIC.to_vec();
+    out.extend(128u16.to_le_bytes());
+    for v in [0.0f32, 880.0, 1000.0 / 128.0, 1000.0 / 128.0] {
+        out.extend(v.to_le_bytes());
+    }
+    out.extend((cases.len() as u32).to_le_bytes());
+    for case in cases {
+        let ch = case["ch"].as_str().unwrap().chars().next().unwrap();
+        let hex = case["ink"].as_str().unwrap();
+        let bits: Vec<u8> =
+            (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap()).collect();
+        out.extend((ch as u32).to_le_bytes());
+        out.extend((0..128 * 128).map(|i| if bits[i / 8] >> (i % 8) & 1 == 1 { 0u8 } else { 255 }));
+    }
+    out
+}
+
+/// 조합 폰트: 쓴 음절은 그대로 두고 AI 조각이 빈 슬롯을 채워 매핑이 늘며, 어긋난 리비전은 게시하지 않는다.
+#[test]
+fn composed_font_fills_missing_slots_from_ai_pieces() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    let cmds = ink_contract::fixtures::commands("layouts_6.json");
+    for env in cmds.iter().cloned() {
+        store.apply(env).unwrap();
+    }
+    let revision = cmds.len() as u64;
+    let plain = store.generate("fixture-project".into(), "테스트".into()).unwrap();
+
+    let result =
+        store.build_composed_font("fixture-project".into(), "조합".into(), revision, golden_response()).unwrap();
+    assert_eq!(result.revision, revision);
+    assert!(!result.report.ai_slots.is_empty());
+    assert!(result.report.missing_slot_count < plain.report.missing_slot_count);
+    assert!(result.report.mapped.chars().count() > plain.report.mapped.chars().count());
+    for ch in plain.report.mapped.chars() {
+        assert!(result.report.mapped.contains(ch), "{ch} 쓴 음절이 빠짐");
+    }
+    assert_eq!(result.report.components.len(), plain.report.components.len());
+    let checked = font_core::ttf::validate(&result.ttf).unwrap();
+    assert_eq!(checked.mapped.len(), result.report.mapped.chars().count());
+    assert_eq!(std::fs::read(&result.ttf_path).unwrap(), result.ttf);
+
+    let stale = store.build_composed_font("fixture-project".into(), "조합".into(), revision - 1, golden_response());
+    assert!(matches!(stale, Err(mobile_bridge::BridgeError::Superseded { .. })));
+}
+
+/// 고치기: 같은 음절을 새 표본으로 다시 쓰면 그 슬롯이 새 표본으로 바뀌고, 보관한 AI 응답으로 모델 없이 조합만 다시 한다.
+#[test]
+fn rebuild_after_rewrite_keeps_ai_pieces_and_prefers_latest_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    let cmds = ink_contract::fixtures::commands("layouts_6.json");
+    for env in cmds.iter().cloned() {
+        store.apply(env).unwrap();
+    }
+    let revision = cmds.len() as u64;
+    let before =
+        store.build_composed_font("fixture-project".into(), "조합".into(), revision, golden_response()).unwrap();
+
+    // 첫 확정 획을 새 표본 ID로 다시 커밋한다(이전 표본은 남는다).
+    let Command::CommitStroke { stroke } =
+        &cmds.iter().find(|c| matches!(c.command, Command::CommitStroke { .. })).unwrap().command
+    else {
+        unreachable!()
+    };
+    let old_sample = stroke.sample_id.clone();
+    let fixed = Stroke { stroke_id: "fix-stroke-1".into(), sample_id: "fix-1".into(), ..stroke.clone() };
+    store
+        .apply(CommandEnvelope {
+            schema_version: cmds[0].schema_version,
+            project_id: "fixture-project".into(),
+            revision,
+            request_id: "fix-request-1".into(),
+            command: Command::CommitStroke { stroke: fixed },
+        })
+        .unwrap();
+
+    let after = store.rebuild_composed_font("fixture-project".into(), "조합".into()).unwrap();
+    assert_eq!(after.revision, revision + 1);
+    // 다시 쓴 슬롯의 출처가 새 표본으로 바뀌고, 그 밖의 슬롯과 AI 조각은 그대로다.
+    assert!(after.report.components.iter().any(|c| c.sample_id == "fix-1"));
+    let owned_by =
+        |r: &mobile_bridge::GenerationReport, id: &str| r.components.iter().filter(|c| c.sample_id == id).count();
+    assert!(owned_by(&after.report, &old_sample) < owned_by(&before.report, &old_sample));
+    assert_eq!(after.report.components.len(), before.report.components.len());
+    assert_eq!(after.report.ai_slots.len(), before.report.ai_slots.len());
+    assert_eq!(after.report.mapped, before.report.mapped);
+    assert_eq!(font_core::ttf::validate(&after.ttf).unwrap().mapped.len(), after.report.mapped.chars().count());
+    // 이전 표본의 획은 저장소에 남는다(되돌리기 후보).
+    let kept = store.sample_strokes("fixture-project".into(), old_sample).unwrap();
+    assert!(!kept.is_empty());
+}
+
+/// AI 응답을 보관한 적이 없으면 쓴 획만으로 다시 만든다.
+#[test]
+fn rebuild_without_kept_response_uses_written_strokes_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    for env in ink_contract::fixtures::commands("layouts_6.json") {
+        store.apply(env).unwrap();
+    }
+    let result = store.rebuild_composed_font("fixture-project".into(), "조합".into()).unwrap();
+    assert!(result.report.ai_slots.is_empty());
+    assert_eq!(result.report.mapped, "가각값고과곽국");
+}
+
+#[test]
+fn affected_glyphs_counts_syllables_sharing_a_slot() {
+    let target = font_core::jamo::Syllable::decompose('가' as u32).unwrap();
+    let expected = font_core::coverage::affected(target, font_core::glyphs::MODEL).len() as u32;
+    let info = mobile_bridge::affected_glyphs('가' as u32).unwrap();
+    assert_eq!(info.count, expected);
+    assert!(info.count > 0 && info.samples.len() <= 8 && !info.samples.contains(&('가' as u32)));
+    assert!(mobile_bridge::affected_glyphs('A' as u32).is_none());
+}

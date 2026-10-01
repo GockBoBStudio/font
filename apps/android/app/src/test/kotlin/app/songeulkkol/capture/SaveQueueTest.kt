@@ -245,6 +245,35 @@ class SaveQueueTest {
         assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
     }
 
+    /** 조합 경로: 쓴 음절('각')은 그대로 두고 보고서(슬롯 출처)를 함께 돌려준다. */
+    @Test
+    fun generateAiComposedKeepsWrittenSyllableAndReports() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+
+        val font = await { queue.generateComposed("테스트", { aiResponse('가') }, it) }
+        assertEquals(settledStatus(queue)!!.revision, font.revision)
+        assertTrue(font.report!!.mapped.contains('각'))
+        assertEquals(font.report!!.mapped, font.ai!!.mapped)
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
+    /** 글자 고치기: 보관한 AI 응답으로 모델 없이 조합만 다시 하고, 새 표본으로 쓴 슬롯이 결과 출처가 된다. */
+    @Test
+    fun rebuildComposedReusesKeptResponseAfterFix() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+        val first = await { queue.generateComposed("테스트", { aiResponse('가') }, it) }
+
+        val rebuilt = await { queue.rebuildComposed("테스트", it) }
+        assertEquals(first.revision, rebuilt.revision)
+        assertEquals(first.report!!.aiSlots.size, rebuilt.report!!.aiSlots.size)
+        assertEquals(first.report!!.mapped, rebuilt.report!!.mapped)
+        assertEquals(rebuilt.report!!.mapped, rebuilt.ai!!.mapped)
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

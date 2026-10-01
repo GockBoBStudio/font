@@ -17,6 +17,7 @@ pub mod jamo;
 mod ks_x_1001;
 pub mod outline;
 pub mod raster;
+pub mod redraw;
 pub mod segment;
 pub mod split;
 pub mod trace;

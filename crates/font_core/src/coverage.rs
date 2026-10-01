@@ -86,6 +86,12 @@ pub fn covered(samples: &[Syllable], model: FinalModel) -> BTreeSet<Slot> {
     samples.iter().flat_map(|&s| slots(s, model)).collect()
 }
 
+/// `target`을 다시 쓰면 슬롯 원본이 바뀌어 함께 달라지는 다른 음절(코드 포인트 순). 슬롯을 하나라도 공유하는 음절이다.
+pub fn affected(target: Syllable, model: FinalModel) -> Vec<Syllable> {
+    let mine = slots(target, model);
+    Syllable::all().filter(|&s| s != target && slots(s, model).iter().any(|slot| mine.contains(slot))).collect()
+}
+
 /// 직접 표본이 없는 슬롯을 채우는 규칙 경로(JAMO_PIPELINE §6: 직접 표본 → 검증된 규칙 → 추가 작성).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotPath {

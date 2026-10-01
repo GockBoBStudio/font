@@ -53,6 +53,16 @@ fn slot_of(s: &Stroke, model: FinalModel) -> Option<Slot> {
     slots(Syllable::decompose(s.syllable)?, model).get(index).copied()
 }
 
+/// AI 음절에서 떼어 온 조각. 쓴 획이 없는 슬롯만 채운다(쓴 것이 언제나 우선).
+/// 어떤 후보 조각을 쓸지는 호출 쪽이 정하고(M4), 같은 슬롯에 여러 개를 주면 앞의 것을 쓴다.
+#[derive(Debug, Clone)]
+pub struct AiPiece {
+    pub slot: Slot,
+    pub outline: Outline,
+    /// 조각을 떼어 온 출처(후보 음절 등).
+    pub source: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationReport {
     /// cmap에 매핑한 음절(코드 포인트 순).
@@ -61,6 +71,8 @@ pub struct GenerationReport {
     pub written_unmapped: Vec<(char, Vec<Slot>)>,
     /// 직접 컴포넌트 출처.
     pub components: Vec<(Slot, String)>,
+    /// 쓴 획이 없어 AI 조각으로 채운 슬롯과 조각의 출처.
+    pub ai_slots: Vec<(Slot, String)>,
     /// 규칙으로 채운 슬롯과 그 경로(`Reuse`·`Compound`). 규칙이 꺼져 있으면 비어 있다.
     pub derived: Vec<(Slot, SlotPath)>,
     /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
@@ -97,6 +109,7 @@ pub(crate) struct SlotGlyphs {
     /// 슬롯 → 글리프. 재사용 슬롯은 원래 슬롯의 글리프를 그대로 가리킨다.
     pub index: BTreeMap<Slot, usize>,
     pub components: Vec<(Slot, String)>,
+    pub ai_slots: Vec<(Slot, String)>,
     pub derived: BTreeMap<Slot, SlotPath>,
 }
 
@@ -107,12 +120,24 @@ impl SlotGlyphs {
     }
 }
 
-/// 직접 컴포넌트에 켜진 규칙의 경로를 더한다. 직접 표본이 있는 슬롯은 규칙이 덮지 않는다.
-pub(crate) fn slot_glyphs(strokes: &[Stroke], rules: Rules, em: EmBox) -> SlotGlyphs {
-    let components = components(strokes, MODEL, em);
-    let derived = derive(&components.keys().copied().collect(), MODEL, rules);
-    let mut index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
+/// 직접 컴포넌트(쓴 획 → AI 조각 순)에 켜진 규칙의 경로를 더한다. 쓴 획이 있는 슬롯은 AI 조각이,
+/// 직접 컴포넌트가 있는 슬롯은 규칙이 덮지 않는다.
+pub(crate) fn slot_glyphs(strokes: &[Stroke], ai: &[AiPiece], rules: Rules, em: EmBox) -> SlotGlyphs {
+    let mut components = components(strokes, MODEL, em);
+    let mut ai_pieces: BTreeMap<Slot, &AiPiece> = BTreeMap::new();
+    for piece in ai.iter().filter(|p| !p.outline.is_empty() && !components.contains_key(&p.slot)) {
+        ai_pieces.entry(piece.slot).or_insert(piece);
+    }
+    let mut direct: BTreeSet<Slot> = components.keys().copied().collect();
+    direct.extend(ai_pieces.keys().copied());
+    let derived = derive(&direct, MODEL, rules);
     let report_sources = components.iter().map(|(&slot, c)| (slot, c.sample_id.clone())).collect();
+    let ai_slots = ai_pieces.iter().map(|(&slot, p)| (slot, p.source.clone())).collect();
+    // AI 조각도 컴포넌트로 넣는다. 조각이 없으면 글리프 순서가 이전과 같다.
+    for (&slot, piece) in &ai_pieces {
+        components.insert(slot, Component { outline: piece.outline.clone(), sample_id: piece.source.clone() });
+    }
+    let mut index: BTreeMap<Slot, usize> = components.keys().enumerate().map(|(i, &slot)| (slot, i)).collect();
 
     // 재사용은 원래 슬롯의 글리프를 그대로 참조하고, 합성은 새 단순 글리프가 된다(composite는 단순 글리프만 참조).
     // 합성 재료가 재사용 슬롯일 수 있으므로 재사용을 먼저 넣는다.
@@ -131,7 +156,7 @@ pub(crate) fn slot_glyphs(strokes: &[Stroke], rules: Rules, em: EmBox) -> SlotGl
             index.insert(slot, outlines.len() - 1);
         }
     }
-    SlotGlyphs { outlines, sources, index, components: report_sources, derived }
+    SlotGlyphs { outlines, sources, index, components: report_sources, ai_slots, derived }
 }
 
 /// `generate`에 빈 슬롯을 채울 규칙을 더한다. 직접 표본이 있는 슬롯은 규칙이 덮지 않는다.
@@ -141,8 +166,19 @@ pub fn generate_with(
     revision: u64,
     rules: Rules,
 ) -> Result<Generated, GenerateError> {
+    generate_with_ai(strokes, &[], family, revision, rules)
+}
+
+/// `generate_with`에 AI 조각을 더한다. 쓴 획이 있는 슬롯은 조각이 덮지 않는다.
+pub fn generate_with_ai(
+    strokes: &[Stroke],
+    ai: &[AiPiece],
+    family: &str,
+    revision: u64,
+    rules: Rules,
+) -> Result<Generated, GenerateError> {
     let em = EmBox::DEFAULT;
-    let mut slot_glyphs = slot_glyphs(strokes, rules, em);
+    let mut slot_glyphs = slot_glyphs(strokes, ai, rules, em);
     let index = &slot_glyphs.index;
 
     let mut glyphs: Vec<GlyphSpec> = std::mem::take(&mut slot_glyphs.outlines)
@@ -189,6 +225,7 @@ pub fn generate_with(
             mapped,
             written_unmapped,
             components: slot_glyphs.components,
+            ai_slots: slot_glyphs.ai_slots,
             derived: slot_glyphs.derived.into_iter().collect(),
             missing_slot_count,
             supplement,

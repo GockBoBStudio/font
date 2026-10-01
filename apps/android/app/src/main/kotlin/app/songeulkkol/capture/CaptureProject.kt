@@ -14,7 +14,12 @@ class CaptureProject(
     main: Executor,
     samples: List<SampleSpec> = SampleSpec.standard,
 ) {
-    val session = CaptureSession(samples)
+    private val mainSession = CaptureSession(samples)
+
+    /** 지금 작성 중인 세션. 글자 고치기 중에는 고칠 글자 하나만 든 세션이다([beginFix]). */
+    var session: CaptureSession = mainSession
+        private set
+    val isFixing: Boolean get() = session !== mainSession
     val saveQueue = SaveQueue(rootDir, projectId, projectName, main)
     private var isRestored = false
 
@@ -25,11 +30,27 @@ class CaptureProject(
             completion(
                 result.map { state ->
                     if (!isRestored) {
-                        session.restore(state)
+                        mainSession.restore(state)
                         isRestored = true
                     }
                 },
             )
         }
+    }
+
+    /**
+     * 글자 고치기: `character`를 새 표본 ID로 다시 쓰는 세션으로 바꾼다. 이전에 쓴 표본은 그대로 남고, 슬롯마다 가장 나중에 쓴 표본이
+     * 조합에 쓰인다. 음절이 아니면 `false`. 진행 중이던 고치기가 있으면 그 세션을 버리고 새로 시작한다.
+     */
+    fun beginFix(character: Char, now: Long = System.currentTimeMillis()): Boolean {
+        val base = SampleSpec.of(character, "고치기") ?: return false
+        val id = "fix-%04X-%d".format(character.code, now)
+        session = CaptureSession(listOf(base.copy(sampleId = id)))
+        return true
+    }
+
+    /** 고치기를 마치고 원래 작성 세션으로 돌아간다. */
+    fun endFix() {
+        session = mainSession
     }
 }

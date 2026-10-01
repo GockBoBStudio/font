@@ -256,6 +256,28 @@ pub fn sample_summary() -> String {
     format!("모두 {}자(기본 {base} + 받침 보완 {supplement})", base + supplement)
 }
 
+/// 한 음절을 다시 쓰면 함께 바뀌는 글자. `count`는 전체 수, `samples`는 미리보기로 보여 줄 대표(코드 포인트 순으로 고르게 뽑음).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AffectedGlyphs {
+    pub count: u32,
+    pub samples: Vec<u32>,
+}
+
+/// 고치기가 모델 없이 조합만 다시 하도록 보관하는 AI 응답의 산출물 종류.
+const AI_RESPONSE_KIND: &str = "ai_response";
+
+/// 미리보기에 보여 줄 대표 글자 수의 상한.
+const AFFECTED_SAMPLES: usize = 8;
+
+/// 음절을 다시 쓰면 슬롯 원본이 바뀌어 함께 달라지는 다른 글자. 완성형 음절이 아니면 `None`.
+#[uniffi::export]
+pub fn affected_glyphs(codepoint: u32) -> Option<AffectedGlyphs> {
+    let target = font_core::jamo::Syllable::decompose(codepoint)?;
+    let all = font_core::coverage::affected(target, font_core::glyphs::MODEL);
+    let step = all.len().div_ceil(AFFECTED_SAMPLES).max(1);
+    Some(AffectedGlyphs { count: all.len() as u32, samples: all.iter().step_by(step).map(|s| s.codepoint()).collect() })
+}
+
 /// FFI 관통 확인용 TTF(가 = 사각형).
 #[uniffi::export]
 pub fn build_smoke_font() -> Result<Vec<u8>, BridgeError> {
@@ -317,6 +339,8 @@ pub struct GenerationReport {
     /// 작성했지만 빠진 슬롯 때문에 만들지 못한 음절.
     pub written_unmapped: Vec<MissingSlots>,
     pub components: Vec<ComponentSource>,
+    /// 쓴 획이 없어 AI 조각으로 채운 슬롯(`sample_id`는 조각을 떼어 온 음절).
+    pub ai_slots: Vec<ComponentSource>,
     /// 전체 11,172자에 필요한 슬롯 중 아직 없는 수.
     pub missing_slot_count: u32,
     /// 빈 슬롯을 채우려면 더 쓸 표본(목록 순서). 길이가 추가 작성량이다.
@@ -347,6 +371,11 @@ impl From<font_core::glyphs::GenerationReport> for GenerationReport {
                 .collect(),
             components: r
                 .components
+                .into_iter()
+                .map(|(slot, sample_id)| ComponentSource { slot: slot.to_string(), sample_id })
+                .collect(),
+            ai_slots: r
+                .ai_slots
                 .into_iter()
                 .map(|(slot, sample_id)| ComponentSource { slot: slot.to_string(), sample_id })
                 .collect(),
@@ -486,6 +515,39 @@ impl StoreHandle {
         }
     }
 
+    /// 쓴 획을 우선하고 빠진 슬롯을 AI 글자 이미지에서 뗀 조각으로 채워 조합 폰트를 만들어 게시한다.
+    /// `revision`은 `written_font`가 돌려준 값이며, 그사이 획이 더 커밋됐으면 `Superseded`. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
+    pub fn build_composed_font(
+        &self,
+        project_id: String,
+        family: String,
+        revision: u64,
+        response: Vec<u8>,
+    ) -> Result<GenerationResult, BridgeError> {
+        let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        if snapshot.revision != revision {
+            return Err(BridgeError::Superseded { current: snapshot.revision });
+        }
+        let result = self.compose_and_publish(&project_id, &family, snapshot, Some(&response))?;
+        // 고치기(`rebuild_composed_font`)가 모델을 다시 돌리지 않도록 응답을 보관한다. 읽고 조합·게시까지 통과한 응답만 보관하며,
+        // 보관에 실패해도 이번 생성은 성공이다.
+        let _ = self.lock().publish_file(&project_id, AI_RESPONSE_KIND, revision, &response);
+        Ok(result)
+    }
+
+    /// 보관한 AI 응답과 현재 활성 획으로 조합만 다시 해 게시한다. AI 모델은 돌리지 않는다.
+    /// 보관본이 없으면 쓴 획만으로 만든다. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
+    pub fn rebuild_composed_font(&self, project_id: String, family: String) -> Result<GenerationResult, BridgeError> {
+        let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let kept = match self.lock().artifact_path(&project_id, AI_RESPONSE_KIND)? {
+            Some(path) => std::fs::read(path).ok(),
+            None => None,
+        };
+        self.compose_and_publish(&project_id, &family, snapshot, kept.as_deref())
+    }
+
     /// AI 생성 서버에 보낼 참고 글자 TTF. 현재 리비전의 활성 획으로 만든다. 쓴 음절이 없으면 `NothingToGenerate`.
     pub fn written_font(&self, project_id: String) -> Result<WrittenFont, BridgeError> {
         let snapshot = self.lock().generation_snapshot(&project_id)?;
@@ -519,6 +581,38 @@ impl StoreHandle {
 }
 
 impl StoreHandle {
+    fn compose_and_publish(
+        &self,
+        project_id: &str,
+        family: &str,
+        snapshot: project_store::Snapshot,
+        response: Option<&[u8]>,
+    ) -> Result<GenerationResult, BridgeError> {
+        let pieces = match response {
+            Some(response) => {
+                let images = font_core::ai_font::parse_images(response)?;
+                font_core::ai_font::ai_pieces(&images, &snapshot.strokes)
+            }
+            None => Vec::new(),
+        };
+        let generated = font_core::glyphs::generate_with_ai(
+            &snapshot.strokes,
+            &pieces,
+            family,
+            snapshot.revision,
+            font_core::coverage::Rules::NONE,
+        )?;
+        match self.lock().publish_file(project_id, "ttf", snapshot.revision, &generated.ttf)? {
+            project_store::PublishOutcome::Published(path) => Ok(GenerationResult {
+                ttf_path: path.to_string_lossy().into_owned(),
+                revision: snapshot.revision,
+                report: generated.report.into(),
+                ttf: generated.ttf,
+            }),
+            project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, project_store::ProjectStore> {
         // 이전 호출이 패닉했더라도 SQLite 트랜잭션은 롤백됐으므로 저장소를 계속 쓴다.
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
