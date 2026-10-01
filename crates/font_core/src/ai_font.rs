@@ -12,12 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ink_contract::Stroke;
 
 use crate::{
+    consensus::{agreement, decide, Decision, Thresholds},
     coverage::{slots, Slot},
     glyphs::{components, AiPiece, MODEL},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
     redraw::redraw,
-    split::split,
+    split::{pieces_from_bits, seg_input, split},
     trace::trace,
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
 };
@@ -172,6 +173,183 @@ pub fn ai_pieces(images: &GlyphImages, strokes: &[Stroke]) -> Vec<AiPiece> {
         }
     }
     out
+}
+
+/// 분할 모델로 조각을 떼는 방식의 설정. 값은 사람 라벨로 정한다(`ml/handwriting/pq_slot_decide.py`).
+#[derive(Debug, Clone, Copy)]
+pub struct SegConfig {
+    /// 슬롯마다 분할할 후보 음절 수 상한.
+    pub k: usize,
+    /// 일치도를 잴 때 조각을 굵히는 픽셀 수.
+    pub dilate: usize,
+    pub thresholds: Thresholds,
+}
+
+/// 조각 잉크가 이보다 적으면 후보로 치지 않는다(`ml/handwriting/pq_slot_lib.py`의 `MIN_PX`).
+const MIN_PIECE_PIXELS: usize = 20;
+
+/// 쓴 획이 채우지 않은 슬롯마다 분할할 후보 음절(이미지 순서에서 고르게 `k`개). 슬롯 → (역할 번호, 음절) 목록.
+fn seg_slot_candidates(images: &GlyphImages, strokes: &[Stroke], k: usize) -> BTreeMap<Slot, Vec<(usize, char)>> {
+    let taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let mut all: BTreeMap<Slot, Vec<(usize, char)>> = BTreeMap::new();
+    for (ch, _) in &images.glyphs {
+        let Some(syllable) = Syllable::decompose(*ch as u32) else { continue };
+        for (role, slot) in slots(syllable, MODEL).into_iter().enumerate() {
+            if !taken.contains(&slot) {
+                all.entry(slot).or_default().push((role, *ch));
+            }
+        }
+    }
+    for list in all.values_mut() {
+        if list.len() > k {
+            let n = list.len();
+            *list = (0..k).map(|i| list[i * n / k]).collect();
+        }
+    }
+    all
+}
+
+/// 분할 모델에 돌릴 음절(슬롯마다 후보 `k`개, 슬롯끼리 겹치면 한 번). 입력은 `seg_input`으로 음절마다 따로 만든다(전부 한꺼번에 들지 않게).
+pub fn seg_plan(images: &GlyphImages, strokes: &[Stroke], k: usize) -> Vec<char> {
+    let chars: BTreeSet<char> = seg_slot_candidates(images, strokes, k).into_values().flatten().map(|(_, c)| c).collect();
+    images.glyphs.iter().map(|(c, _)| *c).filter(|c| chars.contains(c)).collect()
+}
+
+/// `seg_plan`의 음절 하나의 분할 모델 입력(`split::seg_input`).
+pub fn seg_request(images: &GlyphImages, ch: char) -> Option<Vec<f32>> {
+    let (_, px) = images.glyphs.iter().find(|(c, _)| *c == ch)?;
+    seg_input(px, images.size, ch)
+}
+
+/// 슬롯을 채우기로 고른 조각: 떼어 온 음절과 역할(그 음절의 슬롯 순서), 조각 마스크.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SegChoice {
+    pub ch: char,
+    pub role: usize,
+    pub piece: Vec<bool>,
+}
+
+pub struct SegResult {
+    pub pieces: Vec<AiPiece>,
+    /// 믿을 수 없어 써 달라고 할 슬롯.
+    pub ask: Vec<Slot>,
+    /// 고른 조각. 고치기에서 같은 조각으로 다시 만들려고 보관한다(`encode_choices`).
+    pub chosen: Vec<SegChoice>,
+}
+
+/// 고른 조각을 슬롯을 채울 윤곽으로 만든다. 쓴 획이 있으면 그 펜 굵기로 다시 그린다.
+fn choice_piece(c: &SegChoice, slot: Slot, images: &GlyphImages, pen: Option<f64>) -> Option<AiPiece> {
+    let ink = match pen {
+        Some(width) => redraw(&c.piece, images.size, images.placement, width),
+        None => c.piece.iter().map(|&on| if on { 0 } else { 255 }).collect(),
+    };
+    glyph_outline(&ink, images.size, images.placement).map(|outline| AiPiece { slot, outline, source: c.ch.to_string() })
+}
+
+/// 보관한 조각(`SegResult::chosen`)으로 다시 만든다. 지금 쓴 획이 채운 슬롯은 건너뛴다. 모델도 일치도 판정도 다시 하지 않으므로
+/// 처음에 믿지 못해 버린 슬롯은 그대로 비어 있다.
+pub fn pieces_from_choices(images: &GlyphImages, strokes: &[Stroke], choices: &[SegChoice]) -> Vec<AiPiece> {
+    let mut taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let pen = pen_width(strokes, EmBox::DEFAULT);
+    let mut out = Vec::new();
+    for c in choices {
+        let Some(slot) = Syllable::decompose(c.ch as u32).and_then(|s| slots(s, MODEL).get(c.role).copied()) else { continue };
+        if taken.contains(&slot) {
+            continue;
+        }
+        if let Some(piece) = choice_piece(c, slot, images, pen) {
+            taken.insert(slot);
+            out.push(piece);
+        }
+    }
+    out
+}
+
+/// `ai_pieces`의 분할 모델 판: 슬롯마다 후보 조각의 일치도가 기준 이상이면 중앙값 후보 조각을 쓰고, 아니면 쓴다고 돌려준다.
+/// `masks`는 `seg_plan`의 음절마다 모델 출력의 역할 마스크(`split::pieces_from_bits` 형식).
+pub fn ai_pieces_seg(
+    images: &GlyphImages,
+    strokes: &[Stroke],
+    masks: &BTreeMap<char, Vec<u8>>,
+    cfg: SegConfig,
+) -> SegResult {
+    let pen = pen_width(strokes, EmBox::DEFAULT);
+    let pixels: BTreeMap<char, &Vec<u8>> = images.glyphs.iter().map(|(c, p)| (*c, p)).collect();
+    let mut res = SegResult { pieces: Vec::new(), ask: Vec::new(), chosen: Vec::new() };
+    for (slot, cands) in seg_slot_candidates(images, strokes, cfg.k) {
+        let mut found: Vec<SegChoice> = Vec::new();
+        for (role, ch) in cands {
+            let (Some(px), Some(bits)) = (pixels.get(&ch), masks.get(&ch)) else { continue };
+            let Some(pieces) = pieces_from_bits(px, images.size, bits) else { continue };
+            let piece = pieces.into_iter().nth(role).filter(|p| p.iter().filter(|&&b| b).count() >= MIN_PIECE_PIXELS);
+            found.extend(piece.map(|piece| SegChoice { ch, role, piece }));
+        }
+        let pieces: Vec<Vec<bool>> = found.iter().map(|c| c.piece.clone()).collect();
+        let a = agreement(&pieces, images.size, cfg.dilate);
+        let Decision::Use(i) = decide(a.as_ref(), cfg.thresholds) else {
+            res.ask.push(slot);
+            continue;
+        };
+        match choice_piece(&found[i], slot, images, pen) {
+            Some(piece) => {
+                res.pieces.push(piece);
+                res.chosen.push(found.swap_remove(i));
+            }
+            None => res.ask.push(slot),
+        }
+    }
+    res
+}
+
+const SEG_MAGIC: &[u8; 4] = b"SEGP";
+
+/// 응답 바이트의 FNV-1a 64. 보관한 조각이 어느 응답의 것인지 가린다.
+pub fn response_hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3))
+}
+
+/// 보관 형식: `SEGP`, 응답 해시(u64), 한 변(u16), 개수(u32), 조각마다 코드 포인트(u32)·역할(u8)·`size²`비트(little 비트 순서). little-endian.
+pub fn encode_choices(response: u64, size: usize, choices: &[SegChoice]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(SEG_MAGIC);
+    out.extend_from_slice(&response.to_le_bytes());
+    out.extend_from_slice(&(size as u16).to_le_bytes());
+    out.extend_from_slice(&(choices.len() as u32).to_le_bytes());
+    for c in choices {
+        out.extend_from_slice(&(c.ch as u32).to_le_bytes());
+        out.push(c.role as u8);
+        let mut bits = vec![0u8; (size * size).div_ceil(8)];
+        for (i, _) in c.piece.iter().enumerate().filter(|(_, &on)| on) {
+            bits[i / 8] |= 1 << (i % 8);
+        }
+        out.extend_from_slice(&bits);
+    }
+    out
+}
+
+/// `encode_choices`의 역. 응답 해시나 한 변이 다르거나 형식이 틀리면 `None`(낡은 보관본).
+pub fn decode_choices(bytes: &[u8], response: u64, size: usize) -> Option<Vec<SegChoice>> {
+    let rest = bytes.strip_prefix(SEG_MAGIC.as_slice())?;
+    let (hash, rest) = rest.split_at_checked(8)?;
+    let (sz, rest) = rest.split_at_checked(2)?;
+    let (count, mut rest) = rest.split_at_checked(4)?;
+    if u64::from_le_bytes(hash.try_into().ok()?) != response || u16::from_le_bytes(sz.try_into().ok()?) as usize != size {
+        return None;
+    }
+    let per = (size * size).div_ceil(8);
+    let count = u32::from_le_bytes(count.try_into().ok()?) as usize;
+    if rest.len() != count * (5 + per) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (head, tail) = rest.split_at(5 + per);
+        rest = tail;
+        let ch = char::from_u32(u32::from_le_bytes(head[..4].try_into().ok()?))?;
+        let piece = (0..size * size).map(|i| head[5 + i / 8] >> (i % 8) & 1 == 1).collect();
+        out.push(SegChoice { ch, role: head[4] as usize, piece });
+    }
+    Some(out)
 }
 
 /// 글자마다 윤곽을 딴다. 글자끼리 독립이라 코어 수만큼 나눠 병렬로 돈다(순서는 입력 순서 그대로).

@@ -13,6 +13,8 @@ import uniffi.mobile_bridge.AppliedCommand
 import uniffi.mobile_bridge.BridgeException
 import uniffi.mobile_bridge.GenerationReport
 import uniffi.mobile_bridge.ResumeState
+import uniffi.mobile_bridge.SegOutput
+import uniffi.mobile_bridge.SegSettings
 import uniffi.mobile_bridge.SavedStroke
 import uniffi.mobile_bridge.StoreHandle
 import uniffi.mobile_bridge.schemaVersion
@@ -219,6 +221,48 @@ class SaveQueue(
     }
 
     /**
+     * [generateComposed]의 분할 모델 판. 응답의 후보 음절을 `segment`(분할 모델)에 돌려 슬롯마다 조각이 서로 닮은지로 AI 조각을 쓸지 정하고,
+     * 믿지 못한 슬롯은 `GeneratedFont.askSlots`로 돌려준다(`segPlan` → 묶음별 `segInputs` → `buildComposedFontSeg`).
+     */
+    fun generateComposedSeg(
+        family: String,
+        request: (ByteArray) -> ByteArray,
+        segment: (response: ByteArray, codepoints: List<UInt>) -> List<SegOutput>,
+        settings: SegSettings,
+        completion: (Result<GeneratedFont>) -> Unit,
+    ) {
+        queue.execute {
+            drain()
+            val store = try {
+                settledStore()
+            } catch (e: SaveQueueException) {
+                main.execute { completion(Result.failure(e)) }
+                return@execute
+            }
+            generation.execute {
+                val started = System.nanoTime()
+                val result = runCatching {
+                    val written = store.writtenFont(projectId)
+                    val requested = System.nanoTime()
+                    val response = request(written.ttf)
+                    val built = System.nanoTime()
+                    val outputs = segment(response, store.segPlan(projectId, response, settings.k))
+                    val r = store.buildComposedFontSeg(projectId, family, written.revision, response, outputs, settings)
+                    val done = System.nanoTime()
+                    GeneratedFont(
+                        r.generation.ttf,
+                        r.generation.revision,
+                        r.generation.report,
+                        ai = AiSummary(r.generation.report.mapped, (done - started) / 1e9, (built - requested) / 1e9, (done - built) / 1e9),
+                        askSlots = r.askSlots,
+                    )
+                }
+                main.execute { completion(result) }
+            }
+        }
+    }
+
+    /**
      * 글자 고치기: 대기 명령을 모두 커밋한 뒤 보관한 AI 응답과 현재 활성 획으로 조합만 다시 한다(`rebuildComposedFont`).
      * 기기 안 모델은 다시 돌리지 않는다. 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
      */
@@ -401,6 +445,8 @@ class GeneratedFont(
     val report: GenerationReport?,
     /** AI 생성 결과. 규칙 기반이면 `null`. */
     val ai: AiSummary? = null,
+    /** 분할 모델 판에서 AI 조각을 믿지 못해 사용자에게 써 달라고 할 슬롯. 그 판이 아니면 비어 있다. */
+    val askSlots: List<String> = emptyList(),
 )
 
 /**

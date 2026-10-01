@@ -121,6 +121,21 @@ pub fn seg_input(pixels: &[u8], size: usize, syllable: char) -> Option<Vec<f32>>
     Some(out)
 }
 
+/// 분할 모델 출력의 역할 마스크(역할 3개를 이어 붙이고 역할마다 `size²`비트를 numpy `packbits(bitorder="little")`로 묶음, 로짓 > 0)에서
+/// 역할 조각을 만든다: 마스크이고 잉크인 픽셀(`ml/handwriting/pq_seg_eval.py`의 `run`과 같다). 잉크 기준은 `seg_input`과 같은 `INK`다.
+pub fn pieces_from_bits(pixels: &[u8], size: usize, bits: &[u8]) -> Option<Vec<Vec<bool>>> {
+    let n = size * size;
+    let per = n.div_ceil(8);
+    if pixels.len() != n || bits.len() != 3 * per {
+        return None;
+    }
+    Some(
+        (0..3)
+            .map(|r| (0..n).map(|i| pixels[i] < INK && bits[r * per + i / 8] >> (i % 8) & 1 == 1).collect())
+            .collect(),
+    )
+}
+
 /// 칸 좌표 구역을 이미지 좌표로 옮긴 역할별 마스크. 잉크가 없으면 `None`.
 fn role_masks(layout: &RoleLayout, ink: &[bool], size: usize) -> Option<Vec<Vec<bool>>> {
     let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);

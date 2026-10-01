@@ -87,9 +87,43 @@ pub fn agreement(pieces: &[Vec<bool>], size: usize, dilate_iterations: usize) ->
     Some(Agreement { per, score, medoid })
 }
 
+/// 슬롯 판정 기준. 값은 사람 라벨(`pq_slot_decide.py`)로 정한다.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Thresholds {
+    /// 슬롯 일치도가 이 값 이상이면 AI 조각을 쓴다.
+    pub slot_score: f64,
+}
+
+/// 슬롯 하나를 어떻게 채울지.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Decision {
+    /// 중앙값 후보(인덱스)의 조각으로 채운다.
+    Use(usize),
+    /// 믿을 수 없으니 사용자에게 써 달라고 한다.
+    AskUser,
+}
+
+/// 일치도로 슬롯을 판정한다. 일치도가 없으면(후보 1개 이하·빈 조각) 믿을 근거가 없으므로 `AskUser`다.
+/// 후보 1개 슬롯을 다른 신호(슬롯 간 일치도)로 구제할지는 호출하는 쪽이 정한다.
+pub fn decide(agreement: Option<&Agreement>, t: Thresholds) -> Decision {
+    match agreement {
+        Some(a) if a.score >= t.slot_score => Decision::Use(a.medoid),
+        _ => Decision::AskUser,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decide_uses_medoid_above_threshold_else_asks() {
+        let a = Agreement { per: vec![0.5, 0.9, 0.7], score: 0.7, medoid: 1 };
+        assert_eq!(decide(Some(&a), Thresholds { slot_score: 0.6 }), Decision::Use(1));
+        assert_eq!(decide(Some(&a), Thresholds { slot_score: 0.7 }), Decision::Use(1));
+        assert_eq!(decide(Some(&a), Thresholds { slot_score: 0.8 }), Decision::AskUser);
+        assert_eq!(decide(None, Thresholds { slot_score: 0.0 }), Decision::AskUser);
+    }
 
     fn square(size: usize, x0: usize, y0: usize, w: usize, h: usize) -> Vec<bool> {
         (0..size * size).map(|i| (x0..x0 + w).contains(&(i % size)) && (y0..y0 + h).contains(&(i / size))).collect()
@@ -106,7 +140,7 @@ mod tests {
     #[test]
     fn single_or_empty_candidate_has_no_agreement() {
         let a = square(64, 10, 10, 20, 30);
-        assert!(agreement(&[a.clone()], 64, 0).is_none());
+        assert!(agreement(std::slice::from_ref(&a), 64, 0).is_none());
         assert!(agreement(&[a, vec![false; 64 * 64]], 64, 0).is_none());
     }
 

@@ -81,6 +81,76 @@ pub fn dm_input(ttf: Vec<u8>) -> Result<Vec<u8>, BridgeError> {
     Ok(font_core::dm_input::prepare(&ttf)?.to_bytes())
 }
 
+/// 분할 모델 입력(채널 우선 f32, [4,size,size])을 little-endian 바이트로 돌려준다(`font_core::split::seg_input`).
+/// `pixels`는 한 변 `size`의 행 우선 회색조(0 검정). 잉크가 없거나 음절이 아니면 `None`.
+#[uniffi::export]
+pub fn seg_input(pixels: Vec<u8>, size: u32, codepoint: u32) -> Option<Vec<u8>> {
+    let size = size as usize;
+    if pixels.len() != size * size {
+        return None;
+    }
+    let ch = char::from_u32(codepoint)?;
+    let input = font_core::split::seg_input(&pixels, size, ch)?;
+    Some(input.iter().flat_map(|v| v.to_le_bytes()).collect())
+}
+
+/// `seg_plan`이 낸 음절 중 `codepoints`의 분할 모델 입력. 한꺼번에 많이 받으면 메모리를 많이 쓰므로 작은 묶음으로 부른다.
+#[uniffi::export]
+pub fn seg_inputs(response: Vec<u8>, codepoints: Vec<u32>) -> Result<Vec<SegRequest>, BridgeError> {
+    let images = font_core::ai_font::parse_images(&response)?;
+    Ok(codepoints
+        .into_iter()
+        .filter_map(|cp| {
+            let input = font_core::ai_font::seg_request(&images, char::from_u32(cp)?)?;
+            Some(SegRequest { codepoint: cp, input: input.iter().flat_map(|v| v.to_le_bytes()).collect() })
+        })
+        .collect())
+}
+
+/// 슬롯 하나의 후보 조각들. 조각은 한 변 `size`의 행 우선 마스크(0이 아니면 잉크)다.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SlotCandidates {
+    pub slot: String,
+    pub size: u32,
+    pub pieces: Vec<Vec<u8>>,
+}
+
+/// 슬롯 판정. `use_ai`가 거짓이면 사용자에게 써 달라고 해야 한다(`medoid`는 `use_ai`일 때만 의미 있다).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SlotVerdict {
+    pub slot: String,
+    /// 슬롯 일치도. 후보가 2개 미만이거나 빈 조각이 있으면 `None`.
+    pub score: Option<f64>,
+    pub medoid: Option<u32>,
+    pub use_ai: bool,
+}
+
+/// 슬롯마다 일치도로 AI 조각을 쓸지 정한다(`font_core::consensus`). `slot_score` 이상이면 쓰고, `dilate`는 굵히는 픽셀 수.
+/// `use_ai`가 거짓인 슬롯의 목록이 「써 주세요」 목록이다.
+#[uniffi::export]
+pub fn judge_slots(slots: Vec<SlotCandidates>, slot_score: f64, dilate: u32) -> Vec<SlotVerdict> {
+    use font_core::consensus::{agreement, decide, Decision, Thresholds};
+    slots
+        .into_iter()
+        .map(|s| {
+            let size = s.size as usize;
+            let pieces: Vec<Vec<bool>> = s.pieces.iter().map(|p| p.iter().map(|&v| v != 0).collect()).collect();
+            let valid = pieces.iter().all(|p| p.len() == size * size);
+            let a = if valid { agreement(&pieces, size, dilate as usize) } else { None };
+            let d = decide(a.as_ref(), Thresholds { slot_score });
+            SlotVerdict {
+                slot: s.slot,
+                score: a.as_ref().map(|a| a.score),
+                medoid: match d {
+                    Decision::Use(i) => Some(i as u32),
+                    Decision::AskUser => None,
+                },
+                use_ai: matches!(d, Decision::Use(_)),
+            }
+        })
+        .collect()
+}
+
 #[uniffi::export]
 pub fn core_version() -> String {
     format!("font_core {} / contract v{}", font_core::ENGINE_VERSION, ink_contract::SCHEMA_VERSION)
@@ -265,6 +335,8 @@ pub struct AffectedGlyphs {
 
 /// 고치기가 모델 없이 조합만 다시 하도록 보관하는 AI 응답의 산출물 종류.
 const AI_RESPONSE_KIND: &str = "ai_response";
+/// 분할 모델 판이 고른 조각(`font_core::ai_font::encode_choices`). 같은 응답의 것일 때만 쓴다.
+const AI_SEG_KIND: &str = "ai_seg";
 
 /// 미리보기에 보여 줄 대표 글자 수의 상한.
 const AFFECTED_SAMPLES: usize = 8;
@@ -345,6 +417,47 @@ pub struct GenerationReport {
     pub missing_slot_count: u32,
     /// 빈 슬롯을 채우려면 더 쓸 표본(목록 순서). 길이가 추가 작성량이다.
     pub supplement: Vec<SupplementRequest>,
+}
+
+/// 분할 모델에 돌릴 음절 하나와 입력(`seg_input`과 같은 형식).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SegRequest {
+    pub codepoint: u32,
+    pub input: Vec<u8>,
+}
+
+/// 분할 모델이 한 음절에 낸 역할 마스크: 초·중·종성 순으로 이어 붙이고 역할마다 `size²`비트를 numpy `packbits(bitorder="little")`로
+/// 묶은 것(로짓 > 0). 로짓(192KiB)을 들고 있지 않고 호스트가 바로 줄여 넘긴다.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SegOutput {
+    pub codepoint: u32,
+    pub mask: Vec<u8>,
+}
+
+/// 분할 모델 판 판정 설정. 값은 `pq_slot_decide.py`가 정한다.
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct SegSettings {
+    /// 슬롯마다 분할할 후보 음절 수 상한.
+    pub k: u32,
+    pub dilate: u32,
+    pub slot_score: f64,
+}
+
+impl From<SegSettings> for font_core::ai_font::SegConfig {
+    fn from(s: SegSettings) -> Self {
+        Self {
+            k: s.k as usize,
+            dilate: s.dilate as usize,
+            thresholds: font_core::consensus::Thresholds { slot_score: s.slot_score },
+        }
+    }
+}
+
+/// 분할 모델 판 조합 결과. `ask_slots`는 AI 조각을 믿지 못해 사용자에게 써 달라고 할 슬롯(`{:?}` 표기)이다.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SegComposeResult {
+    pub generation: GenerationResult,
+    pub ask_slots: Vec<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -536,6 +649,44 @@ impl StoreHandle {
         Ok(result)
     }
 
+    /// 분할 모델에 돌릴 음절(코드 포인트). 쓴 획이 채우지 않은 슬롯마다 후보 음절을 `k`개까지 고른다. `response`는 서버·기기 생성의 `DMF1`.
+    /// 입력은 크므로 한꺼번에 받지 않고 작은 묶음으로 `seg_inputs`를 부른다.
+    pub fn seg_plan(&self, project_id: String, response: Vec<u8>, k: u32) -> Result<Vec<u32>, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let images = font_core::ai_font::parse_images(&response)?;
+        Ok(font_core::ai_font::seg_plan(&images, &snapshot.strokes, k as usize).into_iter().map(|c| c as u32).collect())
+    }
+
+    /// `build_composed_font`의 분할 모델 판: `seg_plan`의 음절을 모델에 돌린 `outputs`로 슬롯마다 조각을 고르고
+    /// 일치도가 낮은 슬롯은 `ask_slots`로 돌려준다. `revision`·순서 규칙·응답 보관은 `build_composed_font`와 같다.
+    /// 고른 조각도 보관해, 고치기(`rebuild_composed_font`)가 같은 판정으로 다시 만든다.
+    pub fn build_composed_font_seg(
+        &self,
+        project_id: String,
+        family: String,
+        revision: u64,
+        response: Vec<u8>,
+        outputs: Vec<SegOutput>,
+        settings: SegSettings,
+    ) -> Result<SegComposeResult, BridgeError> {
+        let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        if snapshot.revision != revision {
+            return Err(BridgeError::Superseded { current: snapshot.revision });
+        }
+        let images = font_core::ai_font::parse_images(&response)?;
+        let masks: std::collections::BTreeMap<char, Vec<u8>> =
+            outputs.into_iter().filter_map(|o| Some((char::from_u32(o.codepoint)?, o.mask))).collect();
+        let res = font_core::ai_font::ai_pieces_seg(&images, &snapshot.strokes, &masks, settings.into());
+        let kept = font_core::ai_font::encode_choices(font_core::ai_font::response_hash(&response), images.size, &res.chosen);
+        drop(images);
+        let generation = self.publish_composed(&project_id, &family, snapshot, &res.pieces)?;
+        // 보관에 실패해도 이번 생성은 성공이다. 응답과 조각 중 하나만 남으면 해시가 안 맞아 고치기는 조각을 쓰지 않는다.
+        let _ = self.lock().publish_file(&project_id, AI_RESPONSE_KIND, revision, &response);
+        let _ = self.lock().publish_file(&project_id, AI_SEG_KIND, revision, &kept);
+        Ok(SegComposeResult { generation, ask_slots: res.ask.iter().map(|s| format!("{s:?}")).collect() })
+    }
+
     /// 보관한 AI 응답과 현재 활성 획으로 조합만 다시 해 게시한다. AI 모델은 돌리지 않는다.
     /// 보관본이 없으면 쓴 획만으로 만든다. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
     pub fn rebuild_composed_font(&self, project_id: String, family: String) -> Result<GenerationResult, BridgeError> {
@@ -545,6 +696,22 @@ impl StoreHandle {
             Some(path) => std::fs::read(path).ok(),
             None => None,
         };
+        // 분할 모델 판으로 만든 응답이면 그때 고른 조각으로 다시 만든다(버린 슬롯이 clean 기준으로 다시 채워지지 않게).
+        if let Some(response) = kept.as_deref() {
+            let seg = match self.lock().artifact_path(&project_id, AI_SEG_KIND)? {
+                Some(path) => std::fs::read(path).ok(),
+                None => None,
+            };
+            let images = font_core::ai_font::parse_images(response)?;
+            let choices = seg.and_then(|b| {
+                font_core::ai_font::decode_choices(&b, font_core::ai_font::response_hash(response), images.size)
+            });
+            if let Some(choices) = choices {
+                let pieces = font_core::ai_font::pieces_from_choices(&images, &snapshot.strokes, &choices);
+                drop(images);
+                return self.publish_composed(&project_id, &family, snapshot, &pieces);
+            }
+        }
         self.compose_and_publish(&project_id, &family, snapshot, kept.as_deref())
     }
 
@@ -595,9 +762,19 @@ impl StoreHandle {
             }
             None => Vec::new(),
         };
+        self.publish_composed(project_id, family, snapshot, &pieces)
+    }
+
+    fn publish_composed(
+        &self,
+        project_id: &str,
+        family: &str,
+        snapshot: project_store::Snapshot,
+        pieces: &[font_core::glyphs::AiPiece],
+    ) -> Result<GenerationResult, BridgeError> {
         let generated = font_core::glyphs::generate_with_ai(
             &snapshot.strokes,
-            &pieces,
+            pieces,
             family,
             snapshot.revision,
             font_core::coverage::Rules::NONE,
