@@ -222,7 +222,7 @@ class SaveQueue(
 
     /**
      * [generateComposed]의 분할 모델 판. 응답의 후보 음절을 `segment`(분할 모델)에 돌려 슬롯마다 조각이 서로 닮은지로 AI 조각을 쓸지 정하고,
-     * 믿지 못한 슬롯은 `GeneratedFont.askSlots`로 돌려준다(`segPlan` → 묶음별 `segInputs` → `buildComposedFontSeg`).
+     * 믿지 못한 슬롯은 `GeneratedFont.askSlots`로 돌려준다(`segPlan` → 묶음별 `SegSession.inputs` → `buildComposedFontSeg`).
      */
     fun generateComposedSeg(
         family: String,

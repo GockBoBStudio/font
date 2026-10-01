@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use font_core::ai_font::{
-    ai_pieces_seg, decode_choices, encode_choices, pieces_from_choices, seg_plan, seg_request, GlyphImages, Placement, SegConfig,
+    ai_pieces_seg, decode_choices, encode_choices, pieces_from_choices, seg_plan, GlyphImages, Placement, SegConfig,
 };
 use font_core::consensus::Thresholds;
 
@@ -33,7 +33,7 @@ fn agreeing_candidates_fill_slots_and_disagreeing_ones_ask() {
     let chars: Vec<char> = "가나다라마바사아자차카타파하".chars().collect();
     let imgs = images(&chars);
     let plan = seg_plan(&imgs, &[], 10);
-    assert!(!plan.is_empty() && seg_request(&imgs, plan[0]).unwrap().len() == 4 * SIZE * SIZE);
+    assert!(!plan.is_empty());
     let same = full_masks(&plan);
     let res = ai_pieces_seg(&imgs, &[], &same, cfg(0.9));
     assert!(!res.pieces.is_empty() && res.pieces.len() == res.chosen.len());

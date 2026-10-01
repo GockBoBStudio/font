@@ -94,17 +94,34 @@ pub fn seg_input(pixels: Vec<u8>, size: u32, codepoint: u32) -> Option<Vec<u8>> 
     Some(input.iter().flat_map(|v| v.to_le_bytes()).collect())
 }
 
-/// `seg_plan`이 낸 음절 중 `codepoints`의 분할 모델 입력. 한꺼번에 많이 받으면 메모리를 많이 쓰므로 작은 묶음으로 부른다.
+/// 응답(`DMF1`)을 한 번만 읽어 두고 분할 모델 입력을 묶음별로 만든다. 묶음마다 응답을 다시 읽으면 수십 MB를 반복해 읽게 된다.
+/// 호스트는 다 쓰면 `close()`/`use {}`로 놓는다(응답 이미지 수십 MB를 들고 있다).
+#[derive(uniffi::Object)]
+pub struct SegSession {
+    images: font_core::ai_font::GlyphImages,
+    index: std::collections::HashMap<char, usize>,
+}
+
 #[uniffi::export]
-pub fn seg_inputs(response: Vec<u8>, codepoints: Vec<u32>) -> Result<Vec<SegRequest>, BridgeError> {
-    let images = font_core::ai_font::parse_images(&response)?;
-    Ok(codepoints
-        .into_iter()
-        .filter_map(|cp| {
-            let input = font_core::ai_font::seg_request(&images, char::from_u32(cp)?)?;
-            Some(SegRequest { codepoint: cp, input: input.iter().flat_map(|v| v.to_le_bytes()).collect() })
-        })
-        .collect())
+impl SegSession {
+    #[uniffi::constructor]
+    pub fn new(response: Vec<u8>) -> Result<Arc<Self>, BridgeError> {
+        let images = font_core::ai_font::parse_images(&response)?;
+        let index = images.glyphs.iter().enumerate().map(|(i, (c, _))| (*c, i)).collect();
+        Ok(Arc::new(Self { images, index }))
+    }
+
+    /// `codepoints`(`StoreHandle::seg_plan`)의 분할 모델 입력. 한꺼번에 많이 받으면 메모리를 많이 쓰므로 작은 묶음으로 부른다.
+    pub fn inputs(&self, codepoints: Vec<u32>) -> Vec<SegRequest> {
+        codepoints
+            .into_iter()
+            .filter_map(|cp| {
+                let (ch, px) = &self.images.glyphs[*self.index.get(&char::from_u32(cp)?)?];
+                let input = font_core::split::seg_input(px, self.images.size, *ch)?;
+                Some(SegRequest { codepoint: cp, input: input.iter().flat_map(|v| v.to_le_bytes()).collect() })
+            })
+            .collect()
+    }
 }
 
 /// 슬롯 하나의 후보 조각들. 조각은 한 변 `size`의 행 우선 마스크(0이 아니면 잉크)다.
@@ -650,7 +667,7 @@ impl StoreHandle {
     }
 
     /// 분할 모델에 돌릴 음절(코드 포인트). 쓴 획이 채우지 않은 슬롯마다 후보 음절을 `k`개까지 고른다. `response`는 서버·기기 생성의 `DMF1`.
-    /// 입력은 크므로 한꺼번에 받지 않고 작은 묶음으로 `seg_inputs`를 부른다.
+    /// 입력은 크므로 한꺼번에 받지 않고 `SegSession::inputs`를 작은 묶음으로 부른다.
     pub fn seg_plan(&self, project_id: String, response: Vec<u8>, k: u32) -> Result<Vec<u32>, BridgeError> {
         let snapshot = self.lock().generation_snapshot(&project_id)?;
         let images = font_core::ai_font::parse_images(&response)?;

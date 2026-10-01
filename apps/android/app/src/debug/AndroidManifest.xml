@@ -5,5 +5,9 @@
         <activity
             android:name=".LiteRtDmActivity"
             android:exported="true" />
+        <!-- 분할 모델(SegModel) 기기 실측 화면. adb shell am start -n app.songeulkkol/.SegBenchActivity -->
+        <activity
+            android:name=".SegBenchActivity"
+            android:exported="true" />
     </application>
 </manifest>

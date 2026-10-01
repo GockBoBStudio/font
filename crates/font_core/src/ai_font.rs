@@ -18,7 +18,7 @@ use crate::{
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
     redraw::redraw,
-    split::{pieces_from_bits, seg_input, split},
+    split::{pieces_from_bits, split},
     trace::trace,
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
 };
@@ -213,12 +213,6 @@ fn seg_slot_candidates(images: &GlyphImages, strokes: &[Stroke], k: usize) -> BT
 pub fn seg_plan(images: &GlyphImages, strokes: &[Stroke], k: usize) -> Vec<char> {
     let chars: BTreeSet<char> = seg_slot_candidates(images, strokes, k).into_values().flatten().map(|(_, c)| c).collect();
     images.glyphs.iter().map(|(c, _)| *c).filter(|c| chars.contains(c)).collect()
-}
-
-/// `seg_plan`의 음절 하나의 분할 모델 입력(`split::seg_input`).
-pub fn seg_request(images: &GlyphImages, ch: char) -> Option<Vec<f32>> {
-    let (_, px) = images.glyphs.iter().find(|(c, _)| *c == ch)?;
-    seg_input(px, images.size, ch)
 }
 
 /// 슬롯을 채우기로 고른 조각: 떼어 온 음절과 역할(그 음절의 슬롯 순서), 조각 마스크.
