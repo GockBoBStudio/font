@@ -355,7 +355,8 @@ def main() -> None:
     with open(run / f"ocr_{args.ocr}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
-        w.writerows({k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in rows)
+        # 점수는 반올림하지 않는다. 확률이 0·1 근처에 몰려 4자리로 자르면 순위가 동점이 돼 AUC를 다시 계산할 수 없다.
+        w.writerows({k: (repr(v) if isinstance(v, float) else v) for k, v in r.items()} for r in rows)
 
     report = [f"대표 조각 {len(rows)}개, 판정 {args.ocr}"]
     if args.labels:
