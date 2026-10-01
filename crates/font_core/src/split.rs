@@ -102,6 +102,25 @@ pub fn split(pixels: &[u8], size: usize, syllable: char) -> Option<Split> {
     Some(Split { size, clean, pieces })
 }
 
+/// 분할 모델(`ml/ondevice/export_seg_litert.py`, 입력 [1,4,size,size])의 입력: 채널 순서 잉크, 초성·중성·종성 구역(받침이
+/// 없으면 종성 구역은 0)을 채널 우선 행 우선 f32로 편다(`ml/handwriting/pq_seg_train.py`와 같다). 잉크가 없거나 구역을
+/// 모르는 음절은 `None`.
+pub fn seg_input(pixels: &[u8], size: usize, syllable: char) -> Option<Vec<f32>> {
+    assert_eq!(pixels.len(), size * size, "이미지 크기");
+    let layout = role_layout(syllable)?;
+    let ink: Vec<bool> = pixels.iter().map(|&p| p < INK).collect();
+    let masks = role_masks(&layout, &ink, size)?;
+    let mut out = Vec::with_capacity(4 * size * size);
+    out.extend(ink.iter().map(|&b| f32::from(u8::from(b))));
+    for r in 0..3 {
+        match masks.get(r) {
+            Some(m) => out.extend(m.iter().map(|&b| f32::from(u8::from(b)))),
+            None => out.resize(out.len() + size * size, 0.0),
+        }
+    }
+    Some(out)
+}
+
 /// 칸 좌표 구역을 이미지 좌표로 옮긴 역할별 마스크. 잉크가 없으면 `None`.
 fn role_masks(layout: &RoleLayout, ink: &[bool], size: usize) -> Option<Vec<Vec<bool>>> {
     let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
@@ -265,5 +284,22 @@ mod tests {
         assert_eq!(s.clean, [true, true]);
         assert!(!s.pieces.iter().any(|p| p[3 * 64 + 3]));
         assert_eq!(split(&vec![255; 64 * 64], 64, '가'), None);
+    }
+
+    #[test]
+    fn seg_input_stacks_ink_and_three_role_planes() {
+        let img = draw(64, &[(0.05, 0.2, 0.4, 0.8), (0.65, 0.05, 0.75, 0.95)]);
+        let n = 64 * 64;
+        let x = seg_input(&img, 64, '가').unwrap(); // 받침 없음
+        assert_eq!(x.len(), 4 * n);
+        assert!(img.iter().zip(&x[..n]).all(|(&p, &v)| (p < INK) == (v == 1.0)));
+        assert!(x.iter().all(|&v| v == 0.0 || v == 1.0));
+        let ones = |x: &[f32], c: usize| x[c * n..(c + 1) * n].iter().filter(|&&v| v == 1.0).count();
+        assert!(ones(&x, 1) > 0 && ones(&x, 2) > 0, "초성·중성 구역");
+        assert_eq!(ones(&x, 3), 0, "받침이 없으면 종성 구역은 0");
+        assert_eq!(ones(&x, 1) + ones(&x, 2), n, "초성·중성 구역이 칸을 나눠 덮는다");
+        let t = seg_input(&img, 64, '각').unwrap();
+        assert!(ones(&t, 3) > 0, "받침이 있으면 종성 구역이 채워진다");
+        assert_eq!(seg_input(&vec![255; n], 64, '가'), None);
     }
 }

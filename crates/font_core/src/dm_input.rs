@@ -359,11 +359,55 @@ fn ink_box(pixels: &[u8], w: usize) -> (usize, usize, usize, usize) {
 
 /// Pillow 9.5 `Image.resize(BILINEAR)`(L 모드): 줄일 때 필터 폭을 늘리는 삼각 필터, 22비트 고정소수점, 가로 먼저.
 fn resize_bilinear(src: &[u8], w: usize, h: usize, out_w: usize, out_h: usize) -> Vec<u8> {
+    resize_pillow(src, w, h, out_w, out_h, Filter::Bilinear)
+}
+
+/// 리사이즈 필터(Pillow 9.5와 같은 정의).
+#[derive(Clone, Copy)]
+pub(crate) enum Filter {
+    Bilinear,
+    /// `Image.resize`의 기본값(a = −0.5).
+    Bicubic,
+}
+
+impl Filter {
+    fn support(self) -> f64 {
+        match self {
+            Filter::Bilinear => 1.0,
+            Filter::Bicubic => 2.0,
+        }
+    }
+
+    fn weight(self, t: f64) -> f64 {
+        match self {
+            Filter::Bilinear => {
+                if t < 1.0 {
+                    1.0 - t
+                } else {
+                    0.0
+                }
+            }
+            Filter::Bicubic => {
+                const A: f64 = -0.5;
+                if t < 1.0 {
+                    ((A + 2.0) * t - (A + 3.0)) * t * t + 1.0
+                } else if t < 2.0 {
+                    (((t - 5.0) * t + 8.0) * t - 4.0) * A
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+}
+
+/// Pillow 9.5 `Image.resize`(L 모드, 줄일 때 필터 폭을 늘림, 22비트 고정소수점, 가로 먼저).
+pub(crate) fn resize_pillow(src: &[u8], w: usize, h: usize, out_w: usize, out_h: usize, filter: Filter) -> Vec<u8> {
     const PRECISION_BITS: u32 = 32 - 8 - 2;
-    fn coeffs(in_size: usize, out_size: usize) -> Vec<(usize, Vec<i64>)> {
+    let coeffs = |in_size: usize, out_size: usize| -> Vec<(usize, Vec<i64>)> {
         let scale = in_size as f64 / out_size as f64;
         let filterscale = scale.max(1.0);
-        let support = filterscale;
+        let support = filter.support() * filterscale;
         (0..out_size)
             .map(|xx| {
                 let center = (xx as f64 + 0.5) * scale;
@@ -372,12 +416,7 @@ fn resize_bilinear(src: &[u8], w: usize, h: usize, out_w: usize, out_h: usize) -
                 let xmax = ((center + support + 0.5) as i64).min(in_size as i64) as usize;
                 let mut k: Vec<f64> = (xmin..xmax)
                     .map(|x| {
-                        let t = ((x as f64 - center + 0.5) * ss).abs();
-                        if t < 1.0 {
-                            1.0 - t
-                        } else {
-                            0.0
-                        }
+                        filter.weight(((x as f64 - center + 0.5) * ss).abs())
                     })
                     .collect();
                 let ww: f64 = k.iter().sum();
@@ -390,7 +429,7 @@ fn resize_bilinear(src: &[u8], w: usize, h: usize, out_w: usize, out_h: usize) -
                 (xmin, kk)
             })
             .collect()
-    }
+    };
     let clip8 = |v: i64| -> u8 {
         if v >= (1i64 << PRECISION_BITS << 8) {
             255

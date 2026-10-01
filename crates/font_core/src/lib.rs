@@ -5,6 +5,7 @@
 //! 작성 화면의 흐린 안내 글자와 역할 영역은 `guide`, 한 번에 쓴 획의 역할 나누기는 `segment`, AI 음절 이미지에서 자모 조각 떼기는 `split`.
 
 pub mod ai_font;
+pub mod consensus;
 pub mod coverage;
 pub mod dm_input;
 pub mod evaluate;
