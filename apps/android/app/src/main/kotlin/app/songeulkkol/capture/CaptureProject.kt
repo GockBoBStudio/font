@@ -42,10 +42,19 @@ class CaptureProject(
      * 글자 고치기: `character`를 새 표본 ID로 다시 쓰는 세션으로 바꾼다. 이전에 쓴 표본은 그대로 남고, 슬롯마다 가장 나중에 쓴 표본이
      * 조합에 쓰인다. 음절이 아니면 `false`. 진행 중이던 고치기가 있으면 그 세션을 버리고 새로 시작한다.
      */
-    fun beginFix(character: Char, now: Long = System.currentTimeMillis()): Boolean {
-        val base = SampleSpec.of(character, "고치기") ?: return false
-        val id = "fix-%04X-%d".format(character.code, now)
-        session = CaptureSession(listOf(base.copy(sampleId = id)))
+    fun beginFix(character: Char, now: Long = System.currentTimeMillis()): Boolean = beginFix(listOf(character), "고치기", now)
+
+    /**
+     * 「써 주세요」: 여러 글자를 차례로 쓰는 고치기 세션. 글자마다 새 표본 ID라 [beginFix]와 같이 슬롯 원본을 새로 쓴 것으로 바꾼다.
+     * 하나라도 음절이 아니거나 목록이 비면 `false`이고 세션은 바뀌지 않는다.
+     */
+    fun beginFix(characters: List<Char>, groupLabel: String, now: Long = System.currentTimeMillis()): Boolean {
+        val specs = characters.distinct().map { c ->
+            val base = SampleSpec.of(c, groupLabel) ?: return false
+            base.copy(sampleId = "fix-%04X-%d".format(c.code, now))
+        }
+        if (specs.isEmpty()) return false
+        session = CaptureSession(specs)
         return true
     }
 

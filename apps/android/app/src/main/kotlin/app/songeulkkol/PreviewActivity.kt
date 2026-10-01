@@ -83,6 +83,7 @@ class PreviewActivity : ComponentActivity() {
             textSize = 16f
             if (report != null && report.supplement.isNotEmpty()) {
                 text = "더 쓸 글자 ${report.supplement.size}자\n" +
+                    (if (font.askSlots.isNotEmpty()) "AI 조각을 믿지 못해 비워 둔 자리 ${font.askSlots.size}개가 들어 있어요.\n" else "") +
                     report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
             }
         }
@@ -93,6 +94,7 @@ class PreviewActivity : ComponentActivity() {
             }
         }
         val fix = fixControls()
+        val write = writeControls()
         val export = Button(this).apply {
             text = "내보내기"
             setOnClickListener { export() }
@@ -101,7 +103,7 @@ class PreviewActivity : ComponentActivity() {
         val space = (16 * resources.displayMetrics.density).toInt()
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, sample, hint, supplement, missing)) {
+            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, sample, hint, write, supplement, missing)) {
                 addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = space })
             }
         }
@@ -131,6 +133,31 @@ class PreviewActivity : ComponentActivity() {
         return LinearLayout(this).apply {
             addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(start)
+        }
+    }
+
+    /**
+     * 「써 주세요」: 더 쓸 글자 목록(`report.supplement`)을 차례로 쓰러 간다. AI 조각을 믿지 못해 비운 슬롯도 이 목록에 들어 있다.
+     * 조합 폰트에서만 보이고 목록이 비면 없다. 건너뛴 글자는 다시 만든 뒤 목록에 그대로 남는다.
+     */
+    private fun writeControls(): Button? {
+        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
+        val chars = font.report?.supplement?.mapNotNull { it.syllable.singleOrNull() }.orEmpty()
+        if (chars.isEmpty()) return null
+        return Button(this).apply {
+            text = "더 쓸 글자 ${chars.size}자 쓰러 가기"
+            setOnClickListener {
+                AlertDialog.Builder(this@PreviewActivity)
+                    .setMessage(
+                        "${chars.joinToString(" ")}\n\n${chars.size}자를 차례로 써요. 건너뛰어도 되고, 쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
+                    )
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("쓰러 가기") { _, _ ->
+                        val app = application as SongeulkkolApp
+                        if (app.project(kind).beginFix(chars, "써 주세요")) finish()
+                    }
+                    .show()
+            }
         }
     }
 

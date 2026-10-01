@@ -168,6 +168,9 @@ class CaptureSession(val samples: List<SampleSpec>) {
     /** 현재 표본의 획 ID(확정 순서). */
     val currentStrokeIds: List<String> get() = current?.strokes?.map { it.id }.orEmpty()
 
+    /** 획을 하나라도 쓴 표본(목록 순서). 여러 글자를 한 번에 쓰는 고치기에서 쓴 글자만 가려낸다. */
+    val writtenSamples: List<SampleSpec> get() = samples.filter { written[it.sampleId]?.strokes?.isNotEmpty() == true }
+
     /** 현재 표본의 역할을 경계 막대로 나타낼 수 있는지([fitsBar]). 아니면(단계 입력으로 복원) 막대로 고칠 수 없다. */
     val rolesFitBar: Boolean get() = fitsBar(currentRoles, currentSample.layout.hasFinal)
 
@@ -292,6 +295,20 @@ class CaptureSession(val samples: List<SampleSpec>) {
         if (changed.isEmpty() && !needsCheck) return null
         sample.reviewed = true
         return Review(reassign(currentSample.sampleId, changed))
+    }
+
+    /**
+     * 현재 표본이 아닌 쓴 표본도 마칠 때처럼 다시 나눠 바뀐 역할을 돌려준다. 여러 글자를 받는 고치기에서
+     * 「이전 글자」로 옮겨 다니며 쓰면 [completeSample]을 거치지 않은 글자가 생기므로, 다시 만들기 전에 한 번 부른다.
+     * 이미 확인을 거친 표본은 건너뛴다.
+     */
+    fun completeOthers(): List<Command.AssignRoles> {
+        if (isStrokeActive) throw CaptureSessionException.StrokeInProgress()
+        return samples.filter { it !== currentSample }.mapNotNull { spec ->
+            val sample = written[spec.sampleId]?.takeIf { it.strokes.isNotEmpty() && !it.reviewed } ?: return@mapNotNull null
+            sample.reviewed = true
+            reassign(spec.sampleId, resegment(sample, spec.syllable, complete = true))
+        }
     }
 
     /** 다음 표본. 비어 있는 역할이 있으면 확인을 요구한다. */

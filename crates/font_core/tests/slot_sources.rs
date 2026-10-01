@@ -51,3 +51,16 @@ fn first_piece_per_slot_wins_and_is_deterministic() {
     assert_eq!(a.report.ai_slots, vec![(slot, "첫째".to_owned())]);
     assert_eq!(a.ttf, b.ttf);
 }
+
+#[test]
+fn slot_without_an_ai_piece_is_listed_for_the_user_to_write() {
+    // 「써 주세요」 화면은 새 목록 없이 보고서의 `supplement`(빈 슬롯을 덮는 더 쓸 글자)를 쓴다.
+    // 분할 모델 판이 믿지 못해 버린 슬롯은 조각이 없는 슬롯과 같으므로 목록에 들어 있고, 조각이 채우면 빠진다.
+    let slot = slots_of('나')[0];
+    let listed = |ai: &[AiPiece]| {
+        let out = generate_with_ai(&fixture_strokes(), ai, "테스트", 0, Rules::NONE).unwrap();
+        out.report.supplement.iter().any(|q| q.slots.contains(&slot))
+    };
+    assert!(listed(&[]));
+    assert!(!listed(&[piece(slot, "나")]));
+}

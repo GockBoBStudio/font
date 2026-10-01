@@ -55,6 +55,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         const val FONT_FAMILY = "손글꼴 프로토타입"
         const val AI_FONT_FAMILY = "손글꼴 AI"
         const val LOG_TAG = "Songeulkkol"
+        /** 고친 뒤 미리보기에서 따로 보여 주는 영향받은 글자 수 상한(브리지 `affected_glyphs`의 대표 수와 같다). */
+        const val MAX_CHANGED_SHOWN = 8
         /**
          * 분할 모델 판 조각 고르기 설정(`docs/PIECE_QUALITY_PLAN.md` 14절, 라벨 250개로 정함): 슬롯마다 후보 10개, 원래 IoU 일치도,
          * 임계값은 불량률 상한 15%에서 고른 값(거의 거르지 않는다), 후보 1개 슬롯도 쓴다.
@@ -191,12 +193,13 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         else -> "만들기"
     }
 
-    /** 고치는 동안은 글자 하나만 쓰므로 표본 이동을 막고 만들기 버튼을 「고치기 완료」로 바꾼다. */
+    /** 고치는 동안은 AI 버튼을 숨기고 만들기 버튼을 「고치기 완료」로 바꾼다. 글자 하나만 쓰면 표본 이동도 막고, 「써 주세요」처럼 여러 글자면 둔다. */
     private fun applyMode() {
         val fixing = project.isFixing
+        val moves = !fixing || session.samples.size > 1
         generateButton.text = generateLabel()
-        previousButton.visibility = if (fixing) View.GONE else View.VISIBLE
-        nextButton.visibility = if (fixing) View.GONE else View.VISIBLE
+        previousButton.visibility = if (moves) View.VISIBLE else View.GONE
+        nextButton.visibility = if (moves) View.VISIBLE else View.GONE
         aiButton?.visibility = if (fixing) View.GONE else View.VISIBLE
     }
 
@@ -543,7 +546,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     private fun refresh() {
         val sample = session.currentSample
-        val step = if (project.isFixing) "고치기" else "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
+        val step = when {
+            project.isFixing && session.samples.size > 1 -> "써 주세요 ${session.sampleIndex + 1}/${session.samples.size}"
+            project.isFixing -> "고치기"
+            else -> "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
+        }
         prompt.text = "$step  ${sample.character}"
         canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
         showRoles()
@@ -663,6 +670,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     Toast.makeText(this, "역할을 확인하고 고치기 완료를 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
                     return
                 }
+                // 「써 주세요」처럼 여러 글자를 받을 때 지금 글자를 안 썼으면 건너뛰는 것이다. 하나도 안 썼으면 다시 만들 이유가 없다.
+                if (session.currentRoles.isEmpty() && session.samples.size > 1) {
+                    if (session.writtenSamples.isEmpty()) {
+                        Toast.makeText(this, "써 주세요 목록에서 한 글자 이상 써 주세요.", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    return confirm("‘${session.currentSample.character}’은 쓰지 않았어요. 건너뛰고 완료할까요?") { finishFix(force = true) }
+                }
                 session.currentSample.roles.firstOrNull { it !in session.currentRoles }?.let {
                     if (session.currentRoles.isEmpty()) {
                         Toast.makeText(this, "고칠 글자를 써 주세요.", Toast.LENGTH_SHORT).show()
@@ -671,6 +686,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     return confirm("${roleNames[it]}으로 나눈 획이 없습니다. 이 역할은 그대로 두고 고칠까요?") { finishFix(force = true) }
                 }
             }
+            // 「이전 글자」로 옮겨 다니며 쓴 글자도 역할을 다시 나눠 저장한 뒤 조합한다(건너뛰기 확인으로 force가 와도 거친다).
+            session.completeOthers().forEach(saveQueue::enqueue)
         } catch (_: CaptureSessionException.StrokeInProgress) {
             return
         }
@@ -678,7 +695,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     private fun rebuildAfterFix() {
-        val fixed = session.currentSample
+        // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
+        val fixed = session.writtenSamples.ifEmpty { listOf(session.currentSample) }
         isGenerating = true
         setInputEnabled(false)
         progress = showProgress()
@@ -695,8 +713,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 .onSuccess { font ->
                     (application as SongeulkkolApp).preview = font
                     // 바뀐 글자 중 대표만 미리보기에서 따로 보여 준다(고친 글자 + 슬롯을 함께 쓰는 글자).
-                    val affected = affectedGlyphs(fixed.syllable)?.samples.orEmpty()
-                    val changed = fixed.character + affected.joinToString("") { String(Character.toChars(it.toInt())) }
+                    val affected = fixed.flatMap { affectedGlyphs(it.syllable)?.samples.orEmpty() }.distinct().take(MAX_CHANGED_SHOWN)
+                    val changed = fixed.joinToString("") { it.character } + affected.joinToString("") { String(Character.toChars(it.toInt())) }
                     project.endFix()
                     startActivity(
                         Intent(this, PreviewActivity::class.java)
