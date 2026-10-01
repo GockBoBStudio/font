@@ -76,9 +76,9 @@ iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 I
 | 취소된 획 | 명령으로 만들지 않고 어댑터가 버림. 기준 fixture 없음 | 취소 획이 저장소에 들어오지 않게 계약 단계에서 차단 | 확정 |
 | 네이티브 원본 저장 | `strokes.native_original`이 `files/`의 원본 파일을 참조. 고아 파일 정리는 모든 참조 테이블을 합쳐 판단 | 공통 획과 플랫폼 고유 원본을 함께 보존(TODO 계약) | 확정 |
 | 저장소 실패 복구 | 명령은 트랜잭션 하나라 공간 부족(`SQLITE_FULL`·`ErrorKind::StorageFull` → `StoreError::StorageFull`, 앱에는 「저장 공간이 부족하다」)이면 부분 상태 없이 되돌려지고, 같은 `request_id`로 다시 적용하면 리비전이 이어진다. 파일 기록이나 그 뒤 DB 참조 갱신이 실패하면 임시·새 파일을 지워 이전 정상본만 남긴다. 고아 파일 정리는 지우지 못한 항목을 건너뛰고, 브리지 `open`은 정리 실패를 무시한다. 마이그레이션은 단계마다 `user_version`과 함께 한 트랜잭션이라 실패하면 이전 버전에 머물고, 앱보다 새 스키마는 건드리지 않고 거부한다. `project_store` 단위 테스트가 페이지 한도·읽기 전용 `files/`·임시 트리거로 각 실패를 주입한다 | TODO "파일 쓰기 실패·저장 공간 부족·고아 파일 정리·스키마 마이그레이션 실패 복구". 저장 큐가 1초마다 다시 시도하므로 실패한 시도의 잔여물이 복구에 필요한 공간을 잡거나 정리 실패가 열기를 영영 막지 않게 함 | 확정. **남는 한계**: 새 스키마 저장소처럼 영구적인 열기 실패는 재시도로 풀리지 않아 저장 대기량 한도에서 입력이 막힌다. 파일 기록 도중의 공간 부족은 실기기에서 확인 |
-| Android 자동 백업 | `allowBackup="false"` | README 정책상 백업 포함 여부를 명시적으로 정해야 하며, 정하기 전에는 손글씨 원본이 기기 밖으로 나가지 않는 쪽을 택함 | 잠정. iOS는 아직 기본값(백업 포함)이라 두 플랫폼이 다름 |
-| 최소 OS | Android `minSdk 29`, iOS 17.0 | 개발 편의 기준의 임시값 | 잠정. 지원 기기 후보 실측 후 확정 |
-| iOS 기기군 | iPad 전용(`TARGETED_DEVICE_FAMILY = 2`) | 1차 타깃이 Apple Pencil 사용자 | 잠정. iPhone 지원은 후속 판단 |
+| Android 자동 백업 | `allowBackup="false"` | README 정책상 백업 포함 여부를 명시적으로 정해야 하며, 정하기 전에는 손글씨 원본이 기기 밖으로 나가지 않는 쪽을 택함 | 확정(2026-10-02). iOS도 손글씨 저장 폴더(`projects`, `experiment`)를 `isExcludedFromBackup`으로 백업에서 뺐다(`SceneDelegate.support`). 사용자 안내 문구는 정식 안내 단계에서 |
+| 최소 OS | Android `minSdk 29`, iOS 17.0 | 개발 편의 기준의 임시값 | 유지(2026-10-02). 실기기 확인이 SM-S937N 한 대뿐이라 낮추거나 올릴 근거가 없다. 여러 기기 점검(TODO 0단계 잔여) 뒤에 다시 본다 |
+| iOS 기기군 | iPad 전용(`TARGETED_DEVICE_FAMILY = 2`) | 1차 타깃이 Apple Pencil 사용자 | 유지(2026-10-02). iPad 전용으로 간다. iPhone 지원은 iPad 흐름이 끝난 뒤 후속 판단 |
 | iOS 시뮬레이터 아키텍처 | arm64만 빌드(x86_64 제외) | Rust 코어를 arm64 시뮬레이터용으로만 빌드. Apple Silicon 개발 환경 전제 | 잠정. Intel Mac·CI 필요 시 타깃 추가 |
 | `androidx.core:core-ktx` | 1.18.0 고정 | 1.19.0은 compileSdk 37을 요구 | 잠정. SDK 37 도입 시 갱신 |
 | Android 빌드 JDK | Android Studio 내장 JBR(21) | 시스템 JDK 26은 AGP 호환 미확인 | 개발 환경 기준 |

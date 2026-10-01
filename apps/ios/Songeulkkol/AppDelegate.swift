@@ -18,8 +18,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
     }()
 
+    /// 손글씨 원본이 기기 밖으로 나가지 않게 폴더를 iCloud·기기 백업에서 뺀다(Android `allowBackup="false"`와 같은 정책, DEVELOPMENT 「골격 단계의 결정」).
     private static func support(_ name: String) -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+        var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        return url
     }
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
