@@ -183,6 +183,8 @@ pub struct SegConfig {
     /// 일치도를 잴 때 조각을 굵히는 픽셀 수.
     pub dilate: usize,
     pub thresholds: Thresholds,
+    /// 후보가 하나뿐인 슬롯(일치도를 못 잼)도 그 조각을 쓴다. 라벨 표본에서 불량률이 낮았다(3.3%, 30개).
+    pub use_single: bool,
 }
 
 /// 조각 잉크가 이보다 적으면 후보로 치지 않는다(`ml/handwriting/pq_slot_lib.py`의 `MIN_PX`).
@@ -280,7 +282,11 @@ pub fn ai_pieces_seg(
         }
         let pieces: Vec<Vec<bool>> = found.iter().map(|c| c.piece.clone()).collect();
         let a = agreement(&pieces, images.size, cfg.dilate);
-        let Decision::Use(i) = decide(a.as_ref(), cfg.thresholds) else {
+        let decision = match (&a, found.len()) {
+            (None, 1) if cfg.use_single => Decision::Use(0),
+            _ => decide(a.as_ref(), cfg.thresholds),
+        };
+        let Decision::Use(i) = decision else {
             res.ask.push(slot);
             continue;
         };

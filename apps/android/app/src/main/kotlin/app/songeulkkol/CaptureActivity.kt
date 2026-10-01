@@ -36,6 +36,7 @@ import uniffi.ink_contract.Command
 import uniffi.ink_contract.InputSource
 import uniffi.ink_contract.Role
 import uniffi.mobile_bridge.BridgeException
+import uniffi.mobile_bridge.SegSettings
 import uniffi.mobile_bridge.affectedGlyphs
 
 /**
@@ -54,6 +55,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         const val FONT_FAMILY = "손글꼴 프로토타입"
         const val AI_FONT_FAMILY = "손글꼴 AI"
         const val LOG_TAG = "Songeulkkol"
+        /**
+         * 분할 모델 판 조각 고르기 설정(`docs/PIECE_QUALITY_PLAN.md` 14절, 라벨 250개로 정함): 슬롯마다 후보 10개, 원래 IoU 일치도,
+         * 임계값은 불량률 상한 15%에서 고른 값(거의 거르지 않는다), 후보 1개 슬롯도 쓴다.
+         */
+        val SEG_SETTINGS = SegSettings(k = 10u, dilate = 0u, slotScore = 0.048, useSingle = true)
         val roleColors = mapOf(Role.L to Color.rgb(0, 122, 255), Role.V to Color.rgb(255, 59, 48), Role.T to Color.rgb(52, 199, 89))
         val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
     }
@@ -617,16 +623,22 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         progress = showProgress()
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
-        saveQueue.generateComposed(AI_FONT_FAMILY, DmFontGenerator(applicationContext)::generate) { result ->
+        saveQueue.generateComposedSeg(
+            AI_FONT_FAMILY,
+            DmFontGenerator(applicationContext)::generate,
+            SegModel(applicationContext, log = { Log.i(LOG_TAG, it) })::run,
+            SEG_SETTINGS,
+        ) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
             progress?.dismiss()
             progress = null
-            if (isDestroyed) return@generateComposed
+            if (isDestroyed) return@generateComposedSeg
             setInputEnabled(true)
             result
                 .onSuccess { font ->
                     font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
+                    if (font.askSlots.isNotEmpty()) Log.i(LOG_TAG, "AI 조각을 믿지 못해 비워 둔 슬롯 ${font.askSlots.size}개: ${font.askSlots}")
                     (application as SongeulkkolApp).preview = font
                     startActivity(
                         Intent(this, PreviewActivity::class.java)

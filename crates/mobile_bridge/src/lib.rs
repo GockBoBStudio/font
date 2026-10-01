@@ -458,6 +458,8 @@ pub struct SegSettings {
     pub k: u32,
     pub dilate: u32,
     pub slot_score: f64,
+    /// 후보가 하나뿐인 슬롯도 그 조각을 쓴다.
+    pub use_single: bool,
 }
 
 impl From<SegSettings> for font_core::ai_font::SegConfig {
@@ -466,6 +468,7 @@ impl From<SegSettings> for font_core::ai_font::SegConfig {
             k: s.k as usize,
             dilate: s.dilate as usize,
             thresholds: font_core::consensus::Thresholds { slot_score: s.slot_score },
+            use_single: s.use_single,
         }
     }
 }

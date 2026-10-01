@@ -20,7 +20,7 @@ fn images(chars: &[char]) -> GlyphImages {
 }
 
 fn cfg(slot_score: f64) -> SegConfig {
-    SegConfig { k: 10, dilate: 0, thresholds: Thresholds { slot_score } }
+    SegConfig { k: 10, dilate: 0, thresholds: Thresholds { slot_score }, use_single: false }
 }
 
 fn full_masks(plan: &[char]) -> BTreeMap<char, Vec<u8>> {
@@ -58,4 +58,15 @@ fn kept_choices_rebuild_the_same_pieces_and_reject_stale_ones() {
     let again = pieces_from_choices(&imgs, &[], &res.chosen);
     assert_eq!(again.iter().map(|p| p.slot).collect::<Vec<_>>(), res.pieces.iter().map(|p| p.slot).collect::<Vec<_>>());
     assert!(again.iter().all(|p| !res.ask.contains(&p.slot)));
+}
+
+#[test]
+fn single_candidate_slots_are_used_only_when_allowed() {
+    // 후보가 하나인 슬롯은 일치도가 없다: 음절 하나만 있으면 모든 슬롯이 후보 1개다.
+    let imgs = images(&['가']);
+    let masks = full_masks(&seg_plan(&imgs, &[], 10));
+    let off = ai_pieces_seg(&imgs, &[], &masks, cfg(0.0));
+    assert!(off.pieces.is_empty() && !off.ask.is_empty());
+    let on = ai_pieces_seg(&imgs, &[], &masks, SegConfig { use_single: true, ..cfg(0.0) });
+    assert!(!on.pieces.is_empty() && on.ask.len() < off.ask.len());
 }
