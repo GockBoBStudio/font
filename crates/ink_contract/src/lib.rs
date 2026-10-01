@@ -3,7 +3,7 @@
 //! Swift(PencilKit)·Kotlin(Ink API)·Rust 코어가 공유하는 단일 원천이다.
 //! `ffi` 기능으로 UniFFI 바인딩 타입을, `schema` 기능으로 JSON Schema를 파생한다.
 //!
-//! 계약 규칙 (TODO.md 「공통 데이터·호출·복구 계약」):
+//! 계약 규칙 (docs/DEVELOPMENT.md 「공통 데이터·호출·복구 계약」):
 //! - 입력 API가 제공하지 않는 속성은 `None`으로 둔다. 0으로 위조하지 않는다.
 //! - 예측(predicted) 샘플은 표시 전용이다. 이 계약에는 예측 샘플을 담는 필드가 없으며,
 //!   어댑터가 획을 확정할 때 걸러낸다.
