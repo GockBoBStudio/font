@@ -261,7 +261,7 @@ pub fn pieces_from_choices(images: &GlyphImages, strokes: &[Stroke], choices: &[
     out
 }
 
-/// `ai_pieces`의 분할 모델 판: 슬롯마다 후보 조각의 일치도가 기준 이상이면 중앙값 후보 조각을 쓰고, 아니면 쓴다고 돌려준다.
+/// (앱은 쓰지 않는 옛 경로, `ai_pieces_plan`이 대체) `ai_pieces`의 분할 모델 판: 슬롯마다 후보 조각의 일치도가 기준 이상이면 중앙값 후보 조각을 쓰고, 아니면 쓴다고 돌려준다.
 /// `masks`는 `seg_plan`의 음절마다 모델 출력의 역할 마스크(`split::pieces_from_bits` 형식).
 pub fn ai_pieces_seg(
     images: &GlyphImages,

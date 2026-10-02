@@ -15,7 +15,7 @@ import org.tensorflow.lite.gpu.GpuDelegate
 import uniffi.mobile_bridge.dmInput
 
 /**
- * 기기 안 AI 생성(공개 DM-Font, ML_PLAN 「기기 안 생성」). 쓴 글자 TTF → 참고가 덮는 KS X 1001 음절 이미지(`DMF1`, 서버 응답과 같은 형식).
+ * 기기 안 AI 생성(공개 DM-Font, ML_PLAN 「기기 안 생성」). 쓴 글자 TTF → 쓴 글자가 못 채운 슬롯을 덮는 최소 음절(`coverage::generation_plan`) 이미지(`DMF1`, 서버 응답과 같은 형식).
  *
  * 1. 입력: Rust가 참고 글자를 공개 코드 방식으로 그리고 좌표 변환을 구한다(`dmInput`, `font_core::dm_input`).
  * 2. 인코더(CPU, 참고 글자마다 한 번): 자리별 특징 → 자모 주소별 평균(동적 메모리) + 영속 메모리.
