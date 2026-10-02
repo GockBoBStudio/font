@@ -439,7 +439,9 @@ final class CaptureSessionTests: XCTestCase {
         let extra = samples.dropFirst(standard)
         XCTAssertFalse(extra.isEmpty)
         XCTAssertTrue(extra.allSatisfy { $0.groupLabel == experimentGroup().label })
-        XCTAssertEqual(Set(extra.compactMap { $0.jamo[.l] }), ["ㄱ", "ㄴ", "ㅅ", "ㅎ"])
+        // 초성 6그룹 비교용 초성 ㄱ·ㅅ과 종성 갈래 비교용 ㄱ(추가 음절 23자).
+        XCTAssertEqual(Set(extra.compactMap { $0.jamo[.l] }), ["ㄱ", "ㅅ"])
+        XCTAssertEqual(extra.count, 23)
     }
 
     func testEveryListedSyllableHasGhost() throws {

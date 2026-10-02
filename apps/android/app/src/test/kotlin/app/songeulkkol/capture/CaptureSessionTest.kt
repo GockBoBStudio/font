@@ -46,7 +46,9 @@ class CaptureSessionTest {
         val extra = samples.drop(236)
         assertTrue(extra.isNotEmpty())
         assertTrue(extra.all { it.groupLabel == experimentGroup().label })
-        assertEquals(setOf("ㄱ", "ㄴ", "ㅅ", "ㅎ"), extra.map { it.jamo.getValue(Role.L) }.toSet())
+        // 초성 6그룹 비교용 초성 ㄱ·ㅅ과 종성 갈래 비교용 ㄱ(추가 음절 23자).
+        assertEquals(setOf("ㄱ", "ㅅ"), extra.map { it.jamo.getValue(Role.L) }.toSet())
+        assertEquals(23, extra.size)
     }
 
     @Test

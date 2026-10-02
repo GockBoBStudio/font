@@ -11,20 +11,9 @@ use font_core::{
     experiment::{analyze, PairScore},
 };
 
-/// 폰트 대리 검증의 F1(experiments/composition-level/FINDINGS.md). 손글씨 값과 나란히 본다.
-const FONT_INITIALS: [(&str, f64); 11] = [
-    ("기준선(민)", 0.873),
-    ("기준선(받침)", 0.947),
-    ("ㅗ↔ㅘ(민)", 0.558),
-    ("ㅗ↔ㅘ(받침)", 0.601),
-    ("ㅏ↔ㅘ(민)", 0.496),
-    ("ㅏ↔ㅘ(받침)", 0.560),
-    ("ㅏ↔ㅗ(민)", 0.367),
-    ("ㅏ↔ㅗ(받침)", 0.399),
-    ("받침유무(ㅏ)", 0.628),
-    ("받침유무(ㅗ)", 0.672),
-    ("받침유무(ㅘ)", 0.704),
-];
+/// 폰트 대리 검증의 F1(1 − 오차, 폰트 205종 중앙값, experiments/composition-level/FINDINGS.md 「모음 묶음 측정」의 6그룹).
+/// 폰트 쪽은 모음 쌍의 평균이라 손글씨 쪽(칸 안 표본 쌍)과 정확히 같은 양은 아니다. 나란히 보는 참고값이다.
+const FONT_INITIALS: [(&str, f64); 3] = [("기준선(민)", 0.948), ("기준선(받침)", 0.932), ("다른묶음(민)", 0.438)];
 const FONT_COMPOUND: [(&str, f64); 3] = [("합성", 0.801), ("겹치기", 0.742), ("뒤바꿈", 0.650)];
 
 fn table(title: &str, scores: &[PairScore], font: &[(&str, f64)]) {
@@ -33,13 +22,13 @@ fn table(title: &str, scores: &[PairScore], font: &[(&str, f64)]) {
         assert!(scores.iter().any(|s| s.kind == *kind), "폰트 대리 값의 종류가 보고서에 없음: {kind}");
     }
     println!("\n{title}");
-    println!("  {:<14} {:>4} {:>5} {:>6} {:>6} {:>6}", "종류", "묶음", "쌍", "F1", "IoU", "폰트F1");
+    println!("  {:<18} {:>4} {:>5} {:>6} {:>6} {:>6}", "종류", "묶음", "쌍", "F1", "IoU", "폰트F1");
     for s in scores {
         let font = font.iter().find(|(k, _)| *k == s.kind).map_or("-".to_owned(), |(_, v)| format!("{v:.3}"));
         if s.pairs == 0 {
-            println!("  {:<14} {:>4} {:>5} {:>6} {:>6} {font:>6}", s.kind, 0, 0, "-", "-");
+            println!("  {:<18} {:>4} {:>5} {:>6} {:>6} {font:>6}", s.kind, 0, 0, "-", "-");
         } else {
-            println!("  {:<14} {:>4} {:>5} {:>6.3} {:>6.3} {font:>6}", s.kind, s.groups, s.pairs, s.f1, s.iou);
+            println!("  {:<18} {:>4} {:>5} {:>6.3} {:>6.3} {font:>6}", s.kind, s.groups, s.pairs, s.f1, s.iou);
         }
     }
 }
@@ -64,12 +53,9 @@ fn main() {
     println!("리비전 {revision}, 획 {}개 (점수는 제자리 64×64, F1은 1칸 허용)", strokes.len());
 
     let e = analyze(&strokes);
-    table(
-        "초성 칸 비교 (배치 3종 기준. 앱 초성 묶음은 6그룹이라 ㅗ↔ㅘ는 이제 다른 묶음이다)",
-        &e.initials,
-        &FONT_INITIALS,
-    );
-    table("받침 배치 간 재사용 (reuse_final)", &e.final_reuse, &[]);
+    table("초성 칸 비교 (모음 묶음 6그룹 × 받침 유무 칸. 기준선은 같은 칸의 다른 표본)", &e.initials, &FONT_INITIALS);
+    table("초성 묶음 쌍별 비교 (어느 묶음끼리 가까운지)", &e.initial_pairs, &[]);
+    table("받침 배치 간 재사용 (reuse_final) + 섞임 배치의 같은 갈래/다른 갈래", &e.final_reuse, &[]);
     table("겹받침 합성 vs 직접 표본 (compound_final)", &e.compound, &FONT_COMPOUND);
 
     println!("\n규칙별 미작성 음절 평가 (자모끼리 겹친 비율)");
