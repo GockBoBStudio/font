@@ -451,29 +451,7 @@ pub struct SegOutput {
     pub mask: Vec<u8>,
 }
 
-/// 분할 모델 판 판정 설정. 값은 `pq_slot_decide.py`가 정한다.
-#[derive(Debug, Clone, Copy, uniffi::Record)]
-pub struct SegSettings {
-    /// 슬롯마다 분할할 후보 음절 수 상한.
-    pub k: u32,
-    pub dilate: u32,
-    pub slot_score: f64,
-    /// 후보가 하나뿐인 슬롯도 그 조각을 쓴다.
-    pub use_single: bool,
-}
-
-impl From<SegSettings> for font_core::ai_font::SegConfig {
-    fn from(s: SegSettings) -> Self {
-        Self {
-            k: s.k as usize,
-            dilate: s.dilate as usize,
-            thresholds: font_core::consensus::Thresholds { slot_score: s.slot_score },
-            use_single: s.use_single,
-        }
-    }
-}
-
-/// 분할 모델 판 조합 결과. `ask_slots`는 AI 조각을 믿지 못해 사용자에게 써 달라고 할 슬롯(`{:?}` 표기)이다.
+/// 분할 모델 판 조합 결과. `ask_slots`는 조각을 떼지 못해 비어 있는 슬롯(`{:?}` 표기)이다.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SegComposeResult {
     pub generation: GenerationResult,
@@ -669,17 +647,17 @@ impl StoreHandle {
         Ok(result)
     }
 
-    /// 분할 모델에 돌릴 음절(코드 포인트). 쓴 획이 채우지 않은 슬롯마다 후보 음절을 `k`개까지 고른다. `response`는 서버·기기 생성의 `DMF1`.
-    /// 입력은 크므로 한꺼번에 받지 않고 `SegSession::inputs`를 작은 묶음으로 부른다.
-    pub fn seg_plan(&self, project_id: String, response: Vec<u8>, k: u32) -> Result<Vec<u32>, BridgeError> {
+    /// 분할 모델에 돌릴 음절(코드 포인트): 쓴 획이 못 채운 슬롯을 한꺼번에 덮는 최소 음절 계획(`coverage::generation_plan`) 중
+    /// 응답에 있는 것. `response`는 기기·서버 생성의 `DMF1`. 입력은 크므로 한꺼번에 받지 않고 `SegSession::inputs`를 작은 묶음으로 부른다.
+    pub fn seg_plan(&self, project_id: String, response: Vec<u8>) -> Result<Vec<u32>, BridgeError> {
         let snapshot = self.lock().generation_snapshot(&project_id)?;
         let images = font_core::ai_font::parse_images(&response)?;
-        Ok(font_core::ai_font::seg_plan(&images, &snapshot.strokes, k as usize).into_iter().map(|c| c as u32).collect())
+        Ok(font_core::ai_font::plan_seg_chars(&images, &snapshot.strokes).into_iter().map(|c| c as u32).collect())
     }
 
-    /// `build_composed_font`의 분할 모델 판: `seg_plan`의 음절을 모델에 돌린 `outputs`로 슬롯마다 조각을 고르고
-    /// 일치도가 낮은 슬롯은 `ask_slots`로 돌려준다. `revision`·순서 규칙·응답 보관은 `build_composed_font`와 같다.
-    /// 고른 조각도 보관해, 고치기(`rebuild_composed_font`)가 같은 판정으로 다시 만든다.
+    /// `build_composed_font`의 분할 모델 판: `seg_plan`의 음절을 모델에 돌린 `outputs`로 슬롯마다 계획이 정한 음절의 조각을
+    /// 그대로 쓴다(일치도 판정 없음, 검수는 사용자가 한다). 조각을 못 뗀 슬롯은 `ask_slots`다. `revision`·순서 규칙·응답 보관은
+    /// `build_composed_font`와 같고, 고른 조각도 보관해 고치기(`rebuild_composed_font`)가 같은 조각으로 다시 만든다.
     pub fn build_composed_font_seg(
         &self,
         project_id: String,
@@ -687,7 +665,6 @@ impl StoreHandle {
         revision: u64,
         response: Vec<u8>,
         outputs: Vec<SegOutput>,
-        settings: SegSettings,
     ) -> Result<SegComposeResult, BridgeError> {
         let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = self.lock().generation_snapshot(&project_id)?;
@@ -697,14 +674,36 @@ impl StoreHandle {
         let images = font_core::ai_font::parse_images(&response)?;
         let masks: std::collections::BTreeMap<char, Vec<u8>> =
             outputs.into_iter().filter_map(|o| Some((char::from_u32(o.codepoint)?, o.mask))).collect();
-        let res = font_core::ai_font::ai_pieces_seg(&images, &snapshot.strokes, &masks, settings.into());
+        let res = font_core::ai_font::ai_pieces_plan(&images, &snapshot.strokes, &masks);
         let kept = font_core::ai_font::encode_choices(font_core::ai_font::response_hash(&response), images.size, &res.chosen);
         drop(images);
-        let generation = self.publish_composed(&project_id, &family, snapshot, &res.pieces)?;
+        let generated = compose(&snapshot, &family, &res.pieces)?;
+        // 조각을 못 뗀 슬롯 중 받침 규칙이 채운 것은 비어 있지 않다.
+        let ask_slots: Vec<String> = res
+            .ask
+            .iter()
+            .filter(|slot| !generated.report.derived.iter().any(|(derived, _)| derived == *slot))
+            .map(|slot| format!("{slot:?}"))
+            .collect();
+        let generation = self.publish_generated(&project_id, revision, generated)?;
         // 보관에 실패해도 이번 생성은 성공이다. 응답과 조각 중 하나만 남으면 해시가 안 맞아 고치기는 조각을 쓰지 않는다.
         let _ = self.lock().publish_file(&project_id, AI_RESPONSE_KIND, revision, &response);
         let _ = self.lock().publish_file(&project_id, AI_SEG_KIND, revision, &kept);
-        Ok(SegComposeResult { generation, ask_slots: res.ask.iter().map(|s| format!("{s:?}")).collect() })
+        Ok(SegComposeResult { generation, ask_slots })
+    }
+
+    /// 사용자에게 보여 줄 검수 글자(코드 포인트 순). 만든 음절 그대로가 아니라 조각을 새로 맞춘 글자다(`coverage::review_plan`).
+    pub fn review_chars(&self, project_id: String) -> Result<Vec<u32>, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        Ok(font_core::ai_font::review_chars(&snapshot.strokes).into_iter().map(|c| c as u32).collect())
+    }
+
+    /// 검수에서 잘못이라고 고른 글자들의 초·중·종성 조각을 만든 글자, 곧 다시 쓸 글자(코드 포인트 순, 중복 없음).
+    /// 고르지 않았으면 비어 있다. 다시 쓴 뒤의 조합은 `rebuild_composed_font`다.
+    pub fn rewrite_chars(&self, project_id: String, touched: Vec<u32>) -> Result<Vec<u32>, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let touched: Vec<char> = touched.into_iter().filter_map(char::from_u32).collect();
+        Ok(font_core::ai_font::rewrite_chars(&snapshot.strokes, &touched).into_iter().map(|c| c as u32).collect())
     }
 
     /// 보관한 AI 응답과 현재 활성 획으로 조합만 다시 해 게시한다. AI 모델은 돌리지 않는다.
@@ -767,6 +766,21 @@ impl StoreHandle {
     }
 }
 
+/// 조합 폰트 생성. 빈 슬롯은 AI 조각 다음으로 받침 재사용·겹받침 합성(`Rules::ALL`)이 채운다.
+fn compose(
+    snapshot: &project_store::Snapshot,
+    family: &str,
+    pieces: &[font_core::glyphs::AiPiece],
+) -> Result<font_core::glyphs::Generated, BridgeError> {
+    Ok(font_core::glyphs::generate_with_ai(
+        &snapshot.strokes,
+        pieces,
+        family,
+        snapshot.revision,
+        font_core::coverage::Rules::ALL,
+    )?)
+}
+
 impl StoreHandle {
     fn compose_and_publish(
         &self,
@@ -792,17 +806,20 @@ impl StoreHandle {
         snapshot: project_store::Snapshot,
         pieces: &[font_core::glyphs::AiPiece],
     ) -> Result<GenerationResult, BridgeError> {
-        let generated = font_core::glyphs::generate_with_ai(
-            &snapshot.strokes,
-            pieces,
-            family,
-            snapshot.revision,
-            font_core::coverage::Rules::NONE,
-        )?;
-        match self.lock().publish_file(project_id, "ttf", snapshot.revision, &generated.ttf)? {
+        let generated = compose(&snapshot, family, pieces)?;
+        self.publish_generated(project_id, snapshot.revision, generated)
+    }
+
+    fn publish_generated(
+        &self,
+        project_id: &str,
+        revision: u64,
+        generated: font_core::glyphs::Generated,
+    ) -> Result<GenerationResult, BridgeError> {
+        match self.lock().publish_file(project_id, "ttf", revision, &generated.ttf)? {
             project_store::PublishOutcome::Published(path) => Ok(GenerationResult {
                 ttf_path: path.to_string_lossy().into_owned(),
-                revision: snapshot.revision,
+                revision,
                 report: generated.report.into(),
                 ttf: generated.ttf,
             }),

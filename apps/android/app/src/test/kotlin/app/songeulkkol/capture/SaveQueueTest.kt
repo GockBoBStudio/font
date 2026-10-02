@@ -306,6 +306,19 @@ class SaveQueueTest {
         assertEquals(null, await<String?> { queue.lastFixCharacters(it) })
     }
 
+    /** 검수: 글자는 쓴 획으로 정해지고, 고른 글자는 그 조각을 만든 글자 목록이 된다. 고르지 않으면 목록이 없다. */
+    @Test
+    fun reviewCharsAndRewriteListFollowTheWrittenStrokes() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+        // 각 하나로는 초·중·종성 자모가 모자라 AI가 만들 글자가 없고, 그래서 검수할 글자도 없다.
+        assertEquals("", await<String> { queue.reviewChars(it) })
+        // 고른 글자의 조각을 쓴 글자가 곧 다시 쓸 글자다. 고르지 않으면 목록이 없다.
+        assertEquals("", await<String> { queue.rewriteChars("", it) })
+        assertEquals("각", await<String> { queue.rewriteChars("각", it) })
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

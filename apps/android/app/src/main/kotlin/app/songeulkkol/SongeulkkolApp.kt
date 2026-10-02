@@ -12,7 +12,7 @@ class SongeulkkolApp : Application() {
     /** 작성 화면이 여는 프로젝트. Intent에 이름으로 넣는다([EXTRA_PROJECT]). */
     enum class Kind { AI, RULE, EXPERIMENT }
 
-    /** 기본 프로젝트: 참고 36자를 쓰고 기기 안 AI(DM-Font, `DmFontGenerator`)로 KS X 1001 2,350자를 만든다(TODO 0단계). */
+    /** 기본 프로젝트: 참고 36자를 쓰고 기기 안 AI(DM-Font, `DmFontGenerator`)로 빠진 슬롯을 덮는 최소 음절(201자)을 만든다. */
     val ai: CaptureProject by lazy {
         CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
     }
@@ -47,6 +47,9 @@ class SongeulkkolApp : Application() {
      * 프로세스가 다시 시작되면 비어 있고, 미리보기는 닫힌다(작성 화면에서 다시 만들면 된다).
      */
     var preview: GeneratedFont? = null
+
+    /** 검수 화면(`ReviewActivity`)이 보여 줄 글자(코드 포인트 순). 프로세스가 다시 시작되면 비고, 검수 화면은 닫힌다. */
+    var reviewChars: String? = null
 
     companion object {
         /** 작성 화면 Intent: 열 프로젝트([Kind] 이름). 없으면 AI 프로젝트. 화면을 다시 만들어도 Intent에 남는다. */

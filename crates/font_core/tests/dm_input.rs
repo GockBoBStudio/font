@@ -32,9 +32,9 @@ fn placement_and_targets_follow_server_rules() {
     let input = dm_input::prepare(&fixture_ttf()).unwrap();
     let refs: String = input.refs.iter().map(|(ch, _)| *ch).collect();
     assert_eq!(refs, "가각값고과곽국");
-    // 참고가 덮는 자모(초성 ㄱ, 중성 ㅏ·ㅗ·ㅘ·ㅜ, 종성 없음·ㄱ·ㅄ)로 만들 수 있는 KS X 1001 음절(참고 포함)
+    // 참고가 덮는 자모(초성 ㄱ, 중성 ㅏ·ㅗ·ㅘ·ㅜ, 종성 없음·ㄱ·ㅄ)만으로 참고가 못 덮은 슬롯을 덮는 최소 음절 계획(참고 글자는 빠진다)
     let targets: String = input.targets.iter().collect();
-    assert_eq!(targets, "가각값고곡과곽구국");
+    assert_eq!(targets, "곲구괎");
     // 위 상자로 서버 `geometry`의 식을 손으로 계산한 값
     let p = input.placement;
     for (got, want) in [(p.x0, 88.169_642), (p.y0, 884.486_607), (p.sx, 6.256_104), (p.sy, 7.633_754)] {
@@ -42,7 +42,7 @@ fn placement_and_targets_follow_server_rules() {
     }
     assert!(input.refs.iter().all(|(_, px)| px.len() == dm_input::IMAGE_SIZE * dm_input::IMAGE_SIZE));
     let bytes = input.to_bytes();
-    assert_eq!(bytes.len(), 4 + 7 * (4 + 128 * 128) + 16 + 4 + 9 * 4);
+    assert_eq!(bytes.len(), 4 + 7 * (4 + 128 * 128) + 16 + 4 + 3 * 4);
 }
 
 #[test]

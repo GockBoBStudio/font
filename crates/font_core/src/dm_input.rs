@@ -15,7 +15,7 @@
 use kurbo::{BezPath, PathEl, Point};
 use write_fonts::read::{tables::glyf::Glyph, FontRef, TableProvider};
 
-use crate::{ai_font::Placement, jamo::Syllable, ks_x_1001::KS_X_1001};
+use crate::{ai_font::Placement, jamo::Syllable};
 
 /// 생성 이미지 한 변. 공개 코드 `FontProcessor(sample_size=128)`.
 pub const IMAGE_SIZE: usize = 128;
@@ -37,7 +37,7 @@ pub struct DmInput {
     /// 참고 글자와 128×128 회색조(0 검정, 행 우선). 코드 포인트 순.
     pub refs: Vec<(char, Vec<u8>)>,
     pub placement: Placement,
-    /// 참고가 덮는 KS X 1001 음절 전부(참고 글자 포함, 코드 포인트 순).
+    /// 만들 음절: 참고가 못 덮는 슬롯을 덮는 최소 계획(`coverage::generation_plan`, 참고 글자는 빠진다).
     pub targets: Vec<char>,
 }
 
@@ -105,15 +105,10 @@ pub fn prepare(ttf: &[u8]) -> Result<DmInput, DmInputError> {
     let k = upm / PPEM;
     let placement = Placement { x0: bx * k, y0: (ascender as f64 - by) * k, sx: ax * k, sy: ay * k };
 
-    let covered: Vec<Syllable> = refs.iter().map(|(ch, _)| Syllable::decompose(*ch as u32).unwrap()).collect();
-    let has = |f: fn(&Syllable) -> u8, v: u8| covered.iter().any(|s| f(s) == v);
-    let targets = KS_X_1001
-        .chars()
-        .filter(|&ch| {
-            let s = Syllable::decompose(ch as u32).unwrap();
-            has(|s| s.l, s.l) && has(|s| s.v, s.v) && has(|s| s.t, s.t)
-        })
-        .collect();
+    // 만들 글자는 쓴 글자가 못 채운 슬롯을 한꺼번에 덮는 최소 음절 계획이다(`coverage::generation_plan`).
+    let written: Vec<Syllable> = refs.iter().map(|(ch, _)| Syllable::decompose(*ch as u32).unwrap()).collect();
+    let taken = crate::coverage::covered(&written, crate::glyphs::MODEL);
+    let targets = crate::coverage::generation_plan(&taken, &written).syllables.iter().map(|s| s.to_char()).collect();
     Ok(DmInput { refs, placement, targets })
 }
 
@@ -470,13 +465,6 @@ pub(crate) fn resize_pillow(src: &[u8], w: usize, h: usize, out_w: usize, out_h:
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ks_table_has_2350_syllables_in_order() {
-        let v: Vec<char> = KS_X_1001.chars().collect();
-        assert_eq!(v.len(), 2350);
-        assert!(v.windows(2).all(|w| w[0] < w[1]));
-    }
 
     #[test]
     fn coverage_fills_square_exactly() {

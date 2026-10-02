@@ -13,7 +13,7 @@ use ink_contract::Stroke;
 
 use crate::{
     consensus::{agreement, decide, Decision, Thresholds},
-    coverage::{slots, Slot},
+    coverage::{covered, generation_plan, plan_sources, review_plan, rewrite_list, slots, CandidatePlan, Slot},
     glyphs::{components, AiPiece, MODEL},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
@@ -299,6 +299,81 @@ pub fn ai_pieces_seg(
         }
     }
     res
+}
+
+/// 쓴 획으로 정한 AI 생성 계획과 쓴 음절. 생성(`dm_input`)·조각 떼기·검수가 같은 계획을 보도록 한 곳에서 만든다.
+fn plan_for(strokes: &[Stroke]) -> (CandidatePlan, Vec<Syllable>) {
+    let mut written: Vec<Syllable> = strokes.iter().filter_map(|s| Syllable::decompose(s.syllable)).collect();
+    written.sort_by_key(|s| s.codepoint());
+    written.dedup_by_key(|s| s.codepoint());
+    // 생성(`dm_input`)은 쓴 글자 TTF만 보므로 쓴 음절의 슬롯을 모두 채워졌다고 센다. 계획이 같아야 만든 이미지에 출처 음절이 있다.
+    (generation_plan(&covered(&written, MODEL), &written), written)
+}
+
+/// 계획 방식으로 분할 모델에 돌릴 음절(AI가 만든 음절 중 계획에 든 것, 계획 순서).
+pub fn plan_seg_chars(images: &GlyphImages, strokes: &[Stroke]) -> Vec<char> {
+    let (plan, _) = plan_for(strokes);
+    let made: BTreeSet<char> = images.glyphs.iter().map(|(c, _)| *c).collect();
+    plan.syllables.iter().map(|s| s.to_char()).filter(|c| made.contains(c)).collect()
+}
+
+/// 계획 방식의 조각 고르기: 쓴 글자가 못 채운 슬롯마다 계획이 정한 음절(출처 하나)에서 떼어 낸 조각을 그대로 쓴다. 일치도 판정은 없고
+/// 사용자 검수가 대신한다. 조각을 못 뗀 슬롯은 `ask`에 담는다. `masks`는 `plan_seg_chars`의 음절마다 모델 출력이다.
+pub fn ai_pieces_plan(images: &GlyphImages, strokes: &[Stroke], masks: &BTreeMap<char, Vec<u8>>) -> SegResult {
+    let (plan, _) = plan_for(strokes);
+    let pen = pen_width(strokes, EmBox::DEFAULT);
+    let pixels: BTreeMap<char, &Vec<u8>> = images.glyphs.iter().map(|(c, p)| (*c, p)).collect();
+    let mut cut: BTreeMap<char, Option<Vec<Vec<bool>>>> = BTreeMap::new();
+    let mut res = SegResult { pieces: Vec::new(), ask: Vec::new(), chosen: Vec::new() };
+    // 쓴 음절이 역할 하나를 건너뛰면 그 슬롯은 쓴 획도 계획도 덮지 않는다. 비어 있다고 알린다.
+    let written: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let sources = plan_sources(&plan);
+    res.ask.extend(
+        crate::coverage::universe(MODEL).into_iter().filter(|s| !written.contains(s) && !sources.contains_key(s)),
+    );
+    for (&slot, &source) in &sources {
+        let ch = source.to_char();
+        let role = slots(source, MODEL).iter().position(|&x| x == slot);
+        let pieces = cut.entry(ch).or_insert_with(|| match (pixels.get(&ch), masks.get(&ch)) {
+            (Some(px), Some(bits)) => pieces_from_bits(px, images.size, bits),
+            _ => None,
+        });
+        let piece = role
+            .and_then(|r| pieces.as_ref()?.get(r).cloned().map(|p| (r, p)))
+            .filter(|(_, p)| p.iter().filter(|&&b| b).count() >= MIN_PIECE_PIXELS);
+        let Some((role, piece)) = piece else {
+            res.ask.push(slot);
+            continue;
+        };
+        let choice = SegChoice { ch, role, piece };
+        match choice_piece(&choice, slot, images, pen) {
+            Some(p) => {
+                res.pieces.push(p);
+                res.chosen.push(choice);
+            }
+            None => res.ask.push(slot),
+        }
+    }
+    res
+}
+
+/// 사용자에게 보여 줄 검수 글자(`coverage::review_plan`).
+pub fn review_chars(strokes: &[Stroke]) -> Vec<char> {
+    let (plan, written) = plan_for(strokes);
+    review_plan(&plan, &written).into_iter().map(|s| s.to_char()).collect()
+}
+
+/// 검수에서 잘못이라고 고른 글자의 슬롯 조각을 만든 음절, 곧 다시 쓸 글자(`coverage::rewrite_list`).
+pub fn rewrite_chars(strokes: &[Stroke], touched: &[char]) -> Vec<char> {
+    let (plan, _) = plan_for(strokes);
+    let by_sample: BTreeMap<&str, Syllable> =
+        strokes.iter().filter_map(|s| Some((s.sample_id.as_str(), Syllable::decompose(s.syllable)?))).collect();
+    let written_from: BTreeMap<Slot, Syllable> = components(strokes, MODEL, EmBox::DEFAULT)
+        .into_iter()
+        .filter_map(|(slot, c)| Some((slot, *by_sample.get(c.sample_id.as_str())?)))
+        .collect();
+    let touched: Vec<Syllable> = touched.iter().filter_map(|&c| Syllable::decompose(c as u32)).collect();
+    rewrite_list(&touched, &plan_sources(&plan), &written_from).into_iter().map(|s| s.to_char()).collect()
 }
 
 const SEG_MAGIC: &[u8; 4] = b"SEGP";

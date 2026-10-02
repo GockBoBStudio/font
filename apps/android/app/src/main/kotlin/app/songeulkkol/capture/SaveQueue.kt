@@ -15,7 +15,6 @@ import uniffi.mobile_bridge.BridgeException
 import uniffi.mobile_bridge.GenerationReport
 import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.SegOutput
-import uniffi.mobile_bridge.SegSettings
 import uniffi.mobile_bridge.SavedStroke
 import uniffi.mobile_bridge.StoreHandle
 import uniffi.mobile_bridge.schemaVersion
@@ -222,14 +221,14 @@ class SaveQueue(
     }
 
     /**
-     * [generateComposed]의 분할 모델 판. 응답의 후보 음절을 `segment`(분할 모델)에 돌려 슬롯마다 조각이 서로 닮은지로 AI 조각을 쓸지 정하고,
-     * 믿지 못한 슬롯은 `GeneratedFont.askSlots`로 돌려준다(`segPlan` → 묶음별 `SegSession.inputs` → `buildComposedFontSeg`).
+     * [generateComposed]의 분할 모델 판. 응답의 계획 음절(쓴 획이 못 채운 슬롯을 한꺼번에 덮는 최소 음절)을 `segment`(분할 모델)에 돌려
+     * 슬롯마다 계획이 정한 음절의 조각을 그대로 쓴다(일치도 판정 없음, 검수는 사용자가 한다). 조각을 못 뗀 슬롯은 `GeneratedFont.askSlots`다
+     * (`segPlan` → 묶음별 `SegSession.inputs` → `buildComposedFontSeg`).
      */
     fun generateComposedSeg(
         family: String,
         request: (ByteArray) -> ByteArray,
         segment: (response: ByteArray, codepoints: List<UInt>) -> List<SegOutput>,
-        settings: SegSettings,
         completion: (Result<GeneratedFont>) -> Unit,
     ) {
         queue.execute {
@@ -247,8 +246,8 @@ class SaveQueue(
                     val requested = System.nanoTime()
                     val response = request(written.ttf)
                     val built = System.nanoTime()
-                    val outputs = segment(response, store.segPlan(projectId, response, settings.k))
-                    val r = store.buildComposedFontSeg(projectId, family, written.revision, response, outputs, settings)
+                    val outputs = segment(response, store.segPlan(projectId, response))
+                    val r = store.buildComposedFontSeg(projectId, family, written.revision, response, outputs)
                     val done = System.nanoTime()
                     GeneratedFont(
                         r.generation.ttf,
@@ -332,6 +331,16 @@ class SaveQueue(
     /** 되돌릴 마지막 고치기의 글자. 고친 적이 없으면 `null`. 저장 대기 명령을 먼저 처리한다. */
     fun lastFixCharacters(completion: (Result<String?>) -> Unit) =
         read({ store -> lastFix(store.activeStrokes(projectId))?.characters }, completion)
+
+    /** 검수 글자(코드 포인트 순). 조각을 새로 맞춘 조합 글자다(`StoreHandle.reviewChars`). 저장 대기 명령을 먼저 처리한다. */
+    fun reviewChars(completion: (Result<String>) -> Unit) =
+        read({ store -> store.reviewChars(projectId).joinToString("") { String(Character.toChars(it.toInt())) } }, completion)
+
+    /** 검수에서 고른 글자 [touched]의 초·중·종성 조각을 만든 글자, 곧 다시 쓸 글자(`StoreHandle.rewriteChars`). */
+    fun rewriteChars(touched: String, completion: (Result<String>) -> Unit) = read({ store ->
+        val cps = touched.codePoints().toArray().map { it.toUInt() }
+        store.rewriteChars(projectId, cps).joinToString("") { String(Character.toChars(it.toInt())) }
+    }, completion)
 
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {

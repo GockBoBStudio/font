@@ -14,7 +14,6 @@ pub mod glyphs;
 pub mod guide;
 mod guide_data;
 pub mod jamo;
-mod ks_x_1001;
 pub mod outline;
 pub mod raster;
 pub mod redraw;

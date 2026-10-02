@@ -32,6 +32,14 @@ class PreviewActivity : ComponentActivity() {
         private const val EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000L
     }
 
+    /**
+     * 기본 AI 흐름(36자 → AI 생성 → 검수 → 폰트)에서는 고치기가 검수 화면의 「수정하기」 한 번이고, 다시 쓴 뒤에는 확인 없이 폰트로 온다.
+     * 그래서 이 흐름의 미리보기에는 「더 쓸 글자」·「이 글자 고치기」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반·실험 프로젝트는 둔다).
+     */
+    private val reviewed
+        get() = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) == SongeulkkolApp.Kind.AI.name &&
+            (application as SongeulkkolApp).reviewChars != null
+
     private lateinit var font: GeneratedFont
     private lateinit var family: String
 
@@ -84,7 +92,7 @@ class PreviewActivity : ComponentActivity() {
         val hint = footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
         val supplement = TextView(this).apply {
             textSize = 16f
-            if (report != null && report.supplement.isNotEmpty()) {
+            if (!reviewed && report != null && report.supplement.isNotEmpty()) {
                 text = "더 쓸 글자 ${report.supplement.size}자\n" +
                     (if (font.askSlots.isNotEmpty()) "AI 조각을 믿지 못해 비워 둔 자리 ${font.askSlots.size}개가 들어 있어요.\n" else "") +
                     report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
@@ -123,6 +131,7 @@ class PreviewActivity : ComponentActivity() {
      * 확인하면 작성 화면이 그 글자를 새 표본으로 쓰게 한다. 만들 수 없는 글자(음절이 아님)는 안내만 한다.
      */
     private fun fixControls(): LinearLayout? {
+        if (reviewed) return null
         val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
         if (font.report == null) return null
         val input = EditText(this).apply {
@@ -145,6 +154,7 @@ class PreviewActivity : ComponentActivity() {
      * 되돌린 글자는 직전 고치기, 처음 쓴 것, AI 조각 순으로 돌아간다. 고친 글자 기록은 저장소에 남아 있어 앱을 다시 열어도 보인다.
      */
     private fun undoControls(): Button? {
+        if (reviewed) return null
         val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
         if (font.report == null) return null
         val queue = (application as SongeulkkolApp).project(kind).saveQueue
@@ -198,6 +208,7 @@ class PreviewActivity : ComponentActivity() {
      * 조합 폰트에서만 보이고 목록이 비면 없다. 건너뛴 글자는 다시 만든 뒤 목록에 그대로 남는다.
      */
     private fun writeControls(): Button? {
+        if (reviewed) return null
         val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
         val chars = font.report?.supplement?.mapNotNull { it.syllable.singleOrNull() }.orEmpty()
         if (chars.isEmpty()) return null

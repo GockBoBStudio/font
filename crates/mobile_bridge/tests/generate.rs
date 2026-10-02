@@ -235,7 +235,8 @@ fn rebuild_without_kept_response_uses_written_strokes_only() {
     }
     let result = store.rebuild_composed_font("fixture-project".into(), "조합".into()).unwrap();
     assert!(result.report.ai_slots.is_empty());
-    assert_eq!(result.report.mapped, "가각값고과곽국");
+    // 쓴 7자에 더해, 받침 재사용·겹받침 합성(`Rules::ALL`)이 채운 자리로 괎·굾이 만들어진다.
+    assert_eq!(result.report.mapped, "가각값고과곽괎국굾");
 }
 
 #[test]
@@ -246,4 +247,21 @@ fn affected_glyphs_counts_syllables_sharing_a_slot() {
     assert_eq!(info.count, expected);
     assert!(info.count > 0 && info.samples.len() <= 8 && !info.samples.contains(&('가' as u32)));
     assert!(mobile_bridge::affected_glyphs('A' as u32).is_none());
+}
+
+/// 검수 글자는 쓴 획만으로 정해지고, 고른 글자는 그 조각을 만든 글자 목록이 된다.
+#[test]
+fn review_chars_and_rewrite_list_follow_the_written_strokes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    for env in ink_contract::fixtures::commands("layouts_6.json") {
+        store.apply(env).unwrap();
+    }
+    let review = store.review_chars("fixture-project".into()).unwrap();
+    assert!(review.windows(2).all(|w| w[0] < w[1]));
+    assert!(!review.is_empty());
+    assert!(store.rewrite_chars("fixture-project".into(), vec![]).unwrap().is_empty());
+    let list = store.rewrite_chars("fixture-project".into(), vec![review[0]]).unwrap();
+    assert!(!list.is_empty() && list.len() <= 3 && list.windows(2).all(|w| w[0] < w[1]));
 }

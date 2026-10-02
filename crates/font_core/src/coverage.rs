@@ -119,7 +119,7 @@ pub fn fallbacks(slot: Slot) -> Vec<SlotPath> {
     out
 }
 
-/// 직접 표본이 없는 슬롯에 쓸 규칙. 실제 손글씨로 검증하기 전이라 기본은 모두 꺼짐이다.
+/// 직접 표본이 없는 슬롯에 쓸 규칙. 기본(`Default`)은 모두 꺼짐이고, 앱의 조합 경로는 `ALL`을 쓴다.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
     /// 종성을 다른 모음 배치의 같은 종성 표본으로 채운다(`SlotPath::Reuse`).
@@ -130,6 +130,7 @@ pub struct Rules {
 
 impl Rules {
     pub const NONE: Self = Self { reuse_final: false, compound_final: false };
+    pub const ALL: Self = Self { reuse_final: true, compound_final: true };
 }
 
 /// 직접 표본이 없는 슬롯을 켜진 규칙의 경로로 채운다. 재사용은 직접 표본만, 합성은 직접·재사용 슬롯을 재료로 쓴다.
@@ -287,15 +288,21 @@ pub fn ai_reference_samples() -> Vec<Syllable> {
     AI_REFERENCES.chars().map(|c| Syllable::decompose(c as u32).unwrap()).collect()
 }
 
-/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 + AI 참고 목록, 중복 제외). 안내 글꼴과 역할 영역 표(`guide`)가
-/// 이 집합을 덮는다.
+/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 + AI 참고 목록 + 그 36자로 정한 AI 생성·검수 글자, 중복 제외). 안내 글꼴과
+/// 역할 영역 표(`guide`)가 이 집합을 덮는다. AI 생성 음절은 검수에서 잘못이라고 고르면 다시 쓸 글자가 되고, 검수 글자는
+/// 출처를 모를 때 자신을 다시 쓴다.
 pub fn guide_syllables() -> Vec<Syllable> {
+    let refs = ai_reference_samples();
+    let plan = generation_plan(&covered(&refs, FinalModel::PerLayout), &refs);
+    let review = review_plan(&plan, &refs);
     let mut seen = BTreeSet::new();
     sample_groups()
         .into_iter()
         .flat_map(|g| g.syllables)
         .chain(experiment_samples())
-        .chain(ai_reference_samples())
+        .chain(refs.iter().copied())
+        .chain(plan.syllables.iter().copied())
+        .chain(review)
         .filter(|s| seen.insert(s.codepoint()))
         .collect()
 }
@@ -349,30 +356,122 @@ pub fn candidate_plan(
     pools: &[Vec<Syllable>],
     model: FinalModel,
 ) -> CandidatePlan {
-    let mut need: BTreeMap<Slot, usize> = missing.iter().map(|&s| (s, per_slot)).collect();
-    let mut plan = CandidatePlan { per_slot: missing.iter().map(|&s| (s, Vec::new())).collect(), ..Default::default() };
+    // 슬롯을 번호로 바꿔 두고 음절마다 슬롯을 한 번만 구한다(뽑을 때마다 11,172자를 다시 분해하거나 지도를 찾지 않게).
+    let order: Vec<Slot> = missing.iter().copied().collect();
+    let index: BTreeMap<Slot, usize> = order.iter().enumerate().map(|(i, &s)| (s, i)).collect();
+    let mut need = vec![per_slot; order.len()];
+    let mut by_slot: Vec<Vec<Syllable>> = vec![Vec::new(); order.len()];
+    let mut plan = CandidatePlan::default();
     let mut chosen = BTreeSet::new();
     for pool in pools {
+        let listed: Vec<(Syllable, Vec<usize>)> =
+            pool.iter().map(|&s| (s, slots(s, model).iter().filter_map(|x| index.get(x).copied()).collect())).collect();
+        let mut taken = vec![false; listed.len()];
+        for (i, (s, _)) in listed.iter().enumerate() {
+            taken[i] = chosen.contains(&s.codepoint());
+        }
         loop {
-            let gain = |s: Syllable| slots(s, model).iter().filter(|x| need.get(x).is_some_and(|&n| n > 0)).count();
-            let mut best: Option<(usize, Syllable)> = None;
-            for &s in pool.iter().filter(|s| !chosen.contains(&s.codepoint())) {
-                let g = gain(s);
+            let mut best: Option<(usize, usize)> = None;
+            for (i, (_, list)) in listed.iter().enumerate().filter(|(i, _)| !taken[*i]) {
+                let g = list.iter().filter(|&&k| need[k] > 0).count();
                 if g > best.map_or(0, |(bg, _)| bg) {
-                    best = Some((g, s));
+                    best = Some((g, i));
                 }
             }
-            let Some((_, s)) = best else { break };
+            let Some((_, i)) = best else { break };
+            taken[i] = true;
+            let (s, list) = &listed[i];
             chosen.insert(s.codepoint());
-            plan.syllables.push(s);
-            for slot in slots(s, model) {
-                if let Some(n) = need.get_mut(&slot).filter(|n| **n > 0) {
-                    *n -= 1;
-                    plan.per_slot.get_mut(&slot).unwrap().push(s);
+            plan.syllables.push(*s);
+            for &k in list {
+                if need[k] > 0 {
+                    need[k] -= 1;
+                    by_slot[k].push(*s);
                 }
             }
         }
     }
-    plan.short = need.into_iter().filter(|&(_, n)| n > 0).map(|(s, _)| s).collect();
+    plan.per_slot = order.iter().copied().zip(by_slot).collect();
+    plan.short = order.iter().zip(&need).filter(|&(_, &n)| n > 0).map(|(&s, _)| s).collect();
     plan
+}
+
+/// AI로 만들 음절 계획. `taken`은 쓴 획이 이미 채운 슬롯, `written`은 쓴 음절(생성 모델의 참고 글자)이다.
+///
+/// 빠진 슬롯마다 후보를 하나씩 정해 음절 하나가 여러 슬롯(초·중·종성)을 한꺼번에 덮게 뽑는다(`candidate_plan`, 후보 1개).
+/// 풀은 역할 구역을 구할 수 있는(`split::role_layout`) 11,172자 전체이고, 초·중·종성이 모두 쓴 음절에 있어야 한다
+/// (생성 모델은 참고 글자가 가진 자모로만 그린다). 동률은 풀 안 순서(코드 포인트)가 앞선 쪽이 먼저다.
+pub fn generation_plan(taken: &BTreeSet<Slot>, written: &[Syllable]) -> CandidatePlan {
+    let has = |f: fn(&Syllable) -> u8, v: u8| written.iter().any(|w| f(w) == v);
+    let pool: Vec<Syllable> = Syllable::all()
+        .filter(|s| crate::split::role_layout(s.to_char()).is_some())
+        .filter(|s| has(|s| s.l, s.l) && has(|s| s.v, s.v) && has(|s| s.t, s.t))
+        .collect();
+    let missing: BTreeSet<Slot> = universe(FinalModel::PerLayout).difference(taken).copied().collect();
+    candidate_plan(&missing, 1, &[pool], FinalModel::PerLayout)
+}
+
+/// 슬롯 → 그 슬롯의 조각을 떼어 올 음절(`generation_plan`이 슬롯마다 하나씩 정한다).
+pub fn plan_sources(plan: &CandidatePlan) -> BTreeMap<Slot, Syllable> {
+    plan.per_slot.iter().filter_map(|(&slot, from)| Some((slot, *from.first()?))).collect()
+}
+
+/// 검수용 글자. 사용자에게 보여 줄 조합 글자는 AI가 만든 음절 그대로가 아니라 조각을 새로 맞춘 것이어야 하므로, 만든 음절·쓴 음절을
+/// 뺀 음절 중에서 고른다. 한 글자 안에서 AI 조각의 출처(만든 음절)가 모두 달라야 하고(같은 음절의 조각이 한 글자에 모이면
+/// 원본처럼 보인다), 모든 AI 슬롯이 어느 검수 글자에든 한 번은 들어가야 한다. 덮는 슬롯이 가장 많은 글자부터 탐욕으로 뽑는다.
+///
+/// 그렇게 덮을 수 없는 슬롯(ㅡ 모음의 받침 없는 칸처럼 그 슬롯을 가진 음절이 만든 음절뿐인 경우)은 출처 음절을 그대로 넣는다.
+/// 결과는 코드 포인트 순이다.
+pub fn review_plan(plan: &CandidatePlan, written: &[Syllable]) -> Vec<Syllable> {
+    let sources = plan_sources(plan);
+    let excluded: BTreeSet<u32> = plan.syllables.iter().chain(written).map(|s| s.codepoint()).collect();
+    // 후보: 출처가 서로 다른 AI 슬롯을 하나 이상 가진 음절. 값은 그 AI 슬롯들.
+    let candidates: Vec<(Syllable, Vec<Slot>)> = Syllable::all()
+        .filter(|s| !excluded.contains(&s.codepoint()))
+        .filter_map(|s| {
+            let ai: Vec<Slot> =
+                slots(s, FinalModel::PerLayout).into_iter().filter(|x| sources.contains_key(x)).collect();
+            let from: BTreeSet<u32> = ai.iter().map(|x| sources[x].codepoint()).collect();
+            (!ai.is_empty() && from.len() == ai.len()).then_some((s, ai))
+        })
+        .collect();
+    let mut left: BTreeSet<Slot> = sources.keys().copied().collect();
+    let mut out: Vec<Syllable> = Vec::new();
+    loop {
+        let mut best: Option<(usize, usize)> = None;
+        for (i, (_, ai)) in candidates.iter().enumerate() {
+            let gain = ai.iter().filter(|x| left.contains(x)).count();
+            if gain > best.map_or(0, |(g, _)| g) {
+                best = Some((gain, i));
+            }
+        }
+        let Some((_, i)) = best else { break };
+        for x in &candidates[i].1 {
+            left.remove(x);
+        }
+        out.push(candidates[i].0);
+    }
+    for slot in left {
+        out.push(sources[&slot]);
+    }
+    out.sort_by_key(|s| s.codepoint());
+    out.dedup_by_key(|s| s.codepoint());
+    out
+}
+
+/// 검수 글자를 다시 쓸 때 쓸 음절: 글자의 슬롯마다 조각을 만든 음절(쓴 슬롯은 `written_from`, AI 슬롯은 `sources`)이다.
+/// 출처를 모르는 슬롯이 하나라도 있으면 그 글자 자신을 더한다. 코드 포인트 순이고 중복이 없다.
+pub fn rewrite_list(
+    touched: &[Syllable],
+    sources: &BTreeMap<Slot, Syllable>,
+    written_from: &BTreeMap<Slot, Syllable>,
+) -> Vec<Syllable> {
+    let mut out: BTreeMap<u32, Syllable> = BTreeMap::new();
+    for &s in touched {
+        for slot in slots(s, FinalModel::PerLayout) {
+            let from = written_from.get(&slot).or_else(|| sources.get(&slot)).copied().unwrap_or(s);
+            out.insert(from.codepoint(), from);
+        }
+    }
+    out.into_values().collect()
 }
