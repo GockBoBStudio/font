@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -15,6 +16,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import app.songeulkkol.capture.GeneratedFont
+import app.songeulkkol.capture.SaveQueue
+import app.songeulkkol.capture.SaveQueueException
 import java.io.File
 import uniffi.mobile_bridge.affectedGlyphs
 
@@ -95,6 +98,7 @@ class PreviewActivity : ComponentActivity() {
         }
         val fix = fixControls()
         val write = writeControls()
+        val undo = undoControls()
         val export = Button(this).apply {
             text = "내보내기"
             setOnClickListener { export() }
@@ -103,7 +107,7 @@ class PreviewActivity : ComponentActivity() {
         val space = (16 * resources.displayMetrics.density).toInt()
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, sample, hint, write, supplement, missing)) {
+            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, undo, sample, hint, write, supplement, missing)) {
                 addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = space })
             }
         }
@@ -134,6 +138,59 @@ class PreviewActivity : ComponentActivity() {
             addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(start)
         }
+    }
+
+    /**
+     * 「마지막 고치기 되돌리기」: 마지막 고치기(「이 글자 고치기」·「써 주세요」 한 번)에서 쓴 획을 끄고 조합만 다시 한다. 고친 적이 없으면 숨겨 둔다.
+     * 되돌린 글자는 직전 고치기, 처음 쓴 것, AI 조각 순으로 돌아간다. 고친 글자 기록은 저장소에 남아 있어 앱을 다시 열어도 보인다.
+     */
+    private fun undoControls(): Button? {
+        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
+        if (font.report == null) return null
+        val queue = (application as SongeulkkolApp).project(kind).saveQueue
+        return Button(this).apply {
+            visibility = View.GONE
+            queue.lastFixCharacters { result ->
+                val chars = result.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@lastFixCharacters
+                if (isDestroyed) return@lastFixCharacters
+                text = "마지막 고치기 되돌리기 (${chars.toList().joinToString(" ")})"
+                visibility = View.VISIBLE
+                setOnClickListener { confirmUndo(queue, chars) }
+            }
+        }
+    }
+
+    private fun confirmUndo(queue: SaveQueue, chars: String) {
+        AlertDialog.Builder(this)
+            .setMessage("‘${chars.toList().joinToString(" ")}’을 고치기 전으로 되돌려요. 쓴 글씨는 지워지지 않고 이전 것이 다시 쓰여요. AI 모델은 다시 돌리지 않아요.")
+            .setNegativeButton("취소", null)
+            .setPositiveButton("되돌리기") { _, _ ->
+                queue.undoLastFix(family) { result ->
+                    if (isDestroyed) return@undoLastFix
+                    result
+                        .onSuccess { showUndone(it.font, it.characters) }
+                        .onFailure { e ->
+                            if (e is SaveQueueException) return@onFailure showUndoError()
+                            // 획은 이미 꺼졌는데 조합만 실패했다. 화면을 옛 결과로 두면 버튼이 어긋나므로 조합을 한 번 더 한다.
+                            queue.rebuildComposed(family) { retry ->
+                                if (isDestroyed) return@rebuildComposed
+                                retry.onSuccess { showUndone(it, chars) }.onFailure { showUndoError() }
+                            }
+                        }
+                }
+            }
+            .show()
+    }
+
+    /** 되돌린 결과로 이 화면을 다시 만든다(`onCreate`가 `preview`를 다시 읽고 버튼도 다시 판단한다). */
+    private fun showUndone(result: GeneratedFont, characters: String) {
+        (application as SongeulkkolApp).preview = result
+        intent.putExtra(EXTRA_CHANGED, characters)
+        recreate()
+    }
+
+    private fun showUndoError() {
+        AlertDialog.Builder(this).setMessage("되돌리지 못했어요. 이 화면을 닫고 작성 화면에서 다시 시도해 주세요.").setPositiveButton("확인", null).show()
     }
 
     /**

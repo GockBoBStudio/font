@@ -274,6 +274,38 @@ class SaveQueueTest {
         assertEquals(rebuilt.report!!.mapped, rebuilt.ai!!.mapped)
     }
 
+    /** 고치기 되돌리기: 마지막 고치기 표본의 획만 끄고 조합을 다시 하며, 이전에 쓴 표본은 그대로 남는다. 고친 적이 없으면 되돌릴 게 없다. */
+    @Test
+    fun undoLastFixTurnsOffOnlyTheLatestFixAndRebuilds() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+        val written = active(queue).map { it.strokeId }
+        assertEquals(null, await<String?> { queue.lastFixCharacters(it) })
+        assertThrows<SaveQueueException.NothingToUndo> { await<UndoneFix> { queue.undoLastFix("테스트", it) } }
+
+        // 같은 글자를 두 번 고친다. 되돌리면 마지막 고치기만 꺼지고 처음 쓴 것과 첫 고치기는 남는다.
+        for (now in listOf(1000, 2000)) {
+            val fix = CaptureSession(listOf(SampleSpec.of('각', "고치기")!!.copy(sampleId = "fix-AC01-$now")))
+            fix.writeGak(queue)
+        }
+        assertEquals(12, active(queue).size)
+        assertEquals("각", await<String?> { queue.lastFixCharacters(it) })
+
+        val undone = await<UndoneFix> { queue.undoLastFix("테스트", it) }
+        assertEquals("각", undone.characters)
+        assertTrue(undone.font.report!!.mapped.contains('각'))
+        val after = active(queue)
+        assertEquals(8, after.size)
+        assertTrue(after.map { it.sampleId }.toSet().none { it == "fix-AC01-2000" })
+        assertTrue(written.all { id -> after.any { it.strokeId == id } })
+
+        // 한 번 더 되돌리면 첫 고치기가 꺼지고 처음 쓴 것만 남는다.
+        await<UndoneFix> { queue.undoLastFix("테스트", it) }
+        assertEquals(written, active(queue).map { it.strokeId })
+        assertEquals(null, await<String?> { queue.lastFixCharacters(it) })
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

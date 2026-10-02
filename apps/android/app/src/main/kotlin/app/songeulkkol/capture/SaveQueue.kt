@@ -9,6 +9,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.CommandEnvelope
+import uniffi.ink_contract.Stroke
 import uniffi.mobile_bridge.AppliedCommand
 import uniffi.mobile_bridge.BridgeException
 import uniffi.mobile_bridge.GenerationReport
@@ -286,6 +287,52 @@ class SaveQueue(
         }
     }
 
+    /**
+     * 마지막 고치기 되돌리기: 마지막 고치기 세션(`fix-<코드포인트>-<시각>` 중 시각이 가장 큰 표본들)에서 쓴 획을 모두 끄고 조합만 다시 한다.
+     * 이전 표본은 활성으로 남아 있으므로 그 글자는 직전 고치기(없으면 처음 쓴 것, 그것도 없으면 AI 조각)로 돌아간다.
+     * 되돌릴 고치기가 없으면 [SaveQueueException.NothingToUndo]. 결과의 `characters`는 되돌린 글자다.
+     * 획을 끈 뒤 조합이 실패하면 [SaveQueueException]이 아닌 예외로 끝난다. 이때 획은 이미 꺼져 있으니 호출한 쪽이 [rebuildComposed]로 다시 만든다.
+     */
+    fun undoLastFix(family: String, completion: (Result<UndoneFix>) -> Unit) {
+        queue.execute {
+            drain()
+            val undo = try {
+                val store = settledStore()
+                lastFix(store.activeStrokes(projectId)) ?: throw SaveQueueException.NothingToUndo()
+            } catch (e: Exception) {
+                main.execute { completion(Result.failure(e)) }
+                return@execute
+            }
+            // 일반 저장 경로로 커밋한다(한 묶음이라 함께 적용되거나 함께 남는다).
+            val pending = PendingBatch(undo.strokeIds.map { Command.UndoStroke(it) }, null)
+            batches.addLast(pending)
+            drain()
+            val store = try {
+                settledStore()
+            } catch (e: SaveQueueException) {
+                // 커밋하지 못한 되돌리기는 실패로 알렸으니 큐에서 뺀다(나중에 조용히 적용돼 한 단계 더 되돌려지지 않게).
+                batches.remove(pending)
+                main.execute { completion(Result.failure(e)) }
+                return@execute
+            }
+            generation.execute {
+                val started = System.nanoTime()
+                val result = runCatching {
+                    val r = store.rebuildComposedFont(projectId, family)
+                    UndoneFix(
+                        GeneratedFont(r.ttf, r.revision, r.report, ai = AiSummary(r.report.mapped, (System.nanoTime() - started) / 1e9)),
+                        undo.characters,
+                    )
+                }
+                main.execute { completion(result) }
+            }
+        }
+    }
+
+    /** 되돌릴 마지막 고치기의 글자. 고친 적이 없으면 `null`. 저장 대기 명령을 먼저 처리한다. */
+    fun lastFixCharacters(completion: (Result<String?>) -> Unit) =
+        read({ store -> lastFix(store.activeStrokes(projectId))?.characters }, completion)
+
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {
         val store = store ?: throw SaveQueueException.StoreUnavailable()
@@ -455,7 +502,33 @@ class GeneratedFont(
  */
 class AiSummary(val mapped: String, val seconds: Double, val requestSeconds: Double = 0.0, val buildSeconds: Double = 0.0)
 
+/** [SaveQueue.undoLastFix]의 결과: 되돌린 뒤 다시 만든 폰트와 되돌린 글자. */
+class UndoneFix(val font: GeneratedFont, val characters: String)
+
+/** 마지막 고치기에서 켜져 있는 획의 ID와 그 글자(고친 순서). */
+class FixStrokes(val strokeIds: List<String>, val characters: String)
+
+private val FIX_SAMPLE = Regex("fix-([0-9A-F]{4})-(\\d+)")
+
+/**
+ * 활성 획 중 마지막 고치기를 찾는다. 고치기 표본은 `fix-<코드포인트 16진 4자리>-<시작 시각>`이고, 한 세션(「써 주세요」 포함)의
+ * 표본은 같은 시각을 쓰므로 시각이 가장 큰 표본들이 마지막 고치기다. 고친 적이 없으면 `null`.
+ */
+fun lastFix(active: List<Stroke>): FixStrokes? {
+    val fixes = active.mapNotNull { stroke ->
+        val m = FIX_SAMPLE.matchEntire(stroke.sampleId) ?: return@mapNotNull null
+        Triple(m.groupValues[2].toLong(), m.groupValues[1].toInt(16), stroke)
+    }
+    val latest = fixes.maxOfOrNull { it.first } ?: return null
+    val last = fixes.filter { it.first == latest }
+    val characters = last.map { it.second }.distinct().joinToString("") { String(Character.toChars(it)) }
+    return FixStrokes(last.map { it.third.strokeId }, characters)
+}
+
 sealed class SaveQueueException : Exception() {
+    /** 되돌릴 고치기가 없다. */
+    class NothingToUndo : SaveQueueException()
+
     class StoreUnavailable : SaveQueueException()
 
     /** 아직 커밋되지 않은 명령이 있어 저장소 내용이 화면 상태와 다르다. */
