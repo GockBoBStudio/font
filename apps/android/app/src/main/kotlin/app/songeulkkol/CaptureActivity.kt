@@ -3,7 +3,6 @@ package app.songeulkkol
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Trace
 import android.util.Log
@@ -73,8 +72,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         const val THUMB_DELAY_MS = 120L
         const val THUMB_RETRY_MS = 1000L
         const val THUMB_RETRIES = 5
-        const val FONT_FAMILY = "손글꼴 프로토타입"
-        /** 글씨체 이름을 못 찾을 때(디버그 도구 등)만 쓴다. */
+        /** 글씨체 이름을 못 찾을 때만 쓴다. */
         const val AI_FONT_FAMILY = "손글꼴 AI"
         const val LOG_TAG = "Songeulkkol"
         /** 고친 뒤 미리보기에서 따로 보여 주는 영향받은 글자 수 상한(브리지 `affected_glyphs`의 대표 수와 같다). */
@@ -93,9 +91,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val AI_STEPS = listOf("쓰신 글자 읽기", "글자 모양 만들기", "조각 맞추기", "검수할 글자 고르기")
     }
 
-    /** 열 프로젝트: 글씨체 ID, debug 비교용은 [SongeulkkolApp.RULE]. */
+    /** 열 프로젝트: 글씨체 ID. */
     private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
-    private val isAiProject get() = (application as SongeulkkolApp).isAi(key)
     private val project get() = (application as SongeulkkolApp).project(key)
     private val session get() = project.session
     private val saveQueue get() = project.saveQueue
@@ -122,8 +119,6 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private lateinit var nextButton: Button
     /** 화면이 보여 주는 모드. 미리보기에서 글자 고치기를 시작하고 돌아오면 [syncMode]가 바뀐 세션으로 다시 맞춘다(연달아 고쳐 모드는 같아도 세션이 다르면 맞춘다). */
     private var shownSession: CaptureSession? = null
-    /** debug 빌드의 규칙 기반 236자 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
-    private var aiButton: Button? = null
     private var overlay: GeneratingOverlay? = null
 
     /** 새 획의 브러시 폭. 칸이 커진 만큼 함께 키워야 칸 대비 굵기가 같다(AI 입력·폰트 굵기 유지). */
@@ -191,19 +186,12 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         scalePlus = squareButton("+", if (tablet) 36 else 40, 18f) { stepScale(1) }
         scaleLabel = label("", 14f, Theme.INK).apply { minWidth = dp(52); gravity = Gravity.CENTER }
         editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton, scaleMinus, scalePlus)
-        generateButton = primaryButton(generateLabel()) {
-            when {
-                project.isFixing -> finishFix(force = false)
-                isAiProject -> confirmGenerateAi()
-                else -> generate()
-            }
-        }
-        if (!isAiProject && acceptsFinger) aiButton = outlineButton("AI로 만들기") { confirmGenerateAi() }
+        generateButton = primaryButton(generateLabel()) { if (project.isFixing) finishFix(force = false) else confirmGenerateAi() }
 
         val (titleBox, title, sub) = titleBlock(titleText(), "")
         titleView = title
         // 제목을 누르면 이름을 바꾼다(고치는 동안은 제목이 「다시 쓰기」라 바꾸지 않는다).
-        titleBox.setOnClickListener { if (!project.isFixing && isAiProject) renameFont() }
+        titleBox.setOnClickListener { if (!project.isFixing) renameFont() }
         subView = sub!!
         val scaleControls = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -214,10 +202,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
         val toolbar = Toolbar(this)
         if (tablet) {
-            toolbar.row(72, listOf(back, titleBox), listOfNotNull(undoButton, rewriteButton, aiButton, generateButton), divider = true)
+            toolbar.row(72, listOf(back, titleBox), listOf(undoButton, rewriteButton, generateButton), divider = true)
         } else {
             toolbar.row(60, listOf(back, titleBox), listOf(generateButton))
-            toolbar.row(56, listOf(undoButton, rewriteButton), listOfNotNull(aiButton, scaleControls), divider = true)
+            toolbar.row(56, listOf(undoButton, rewriteButton), listOf(scaleControls), divider = true)
         }
 
         fixInfo = label("", if (tablet) 14f else 12f, Theme.INK).apply { visibility = View.GONE }
@@ -291,7 +279,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         root = FrameLayout(this).apply { addView(content, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
         // 「AI로 만들기」를 누르면 바로 광고를 보여 줄 수 있게 미리 불러 둔다.
-        if (isAiProject || aiButton != null) (application as SongeulkkolApp).ads.preload()
+        (application as SongeulkkolApp).ads.preload()
         saveQueue.onStatus = ::show
         onBackPressedDispatcher.addCallback(this, deferBack)
         onBackPressedDispatcher.addCallback(this, blockBack)
@@ -339,18 +327,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
     }
 
-    private fun titleText() = if (project.isFixing) "다시 쓰기" else fontName ?: "프로토타입"
+    private fun titleText() = if (project.isFixing) "다시 쓰기" else fontName ?: "새 글씨체"
 
     /** 생성 중(오버레이)에는 뒤로 가기를 막는다. */
     private val blockBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {}
     }
 
-    private fun generateLabel() = when {
-        project.isFixing -> "고치기 완료"
-        isAiProject -> "AI로 만들기"
-        else -> "만들기"
-    }
+    private fun generateLabel() = if (project.isFixing) "고치기 완료" else "AI로 만들기"
 
     /** 고치는 동안은 AI 버튼을 숨기고 만들기 버튼을 「고치기 완료」로 바꾼다. 글자 하나만 쓰면 표본 이동도 막고, 「써 주세요」처럼 여러 글자면 둔다. */
     private fun applyMode() {
@@ -360,7 +344,6 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         titleView.text = titleText()
         previousButton.visibility = if (moves) View.VISIBLE else View.GONE
         nextButton.visibility = if (moves) View.VISIBLE else View.GONE
-        aiButton?.visibility = if (fixing) View.GONE else View.VISIBLE
     }
 
     /** 글자 고치기를 시작·끝내고 돌아왔다. 세션이 바뀌었으므로 캔버스를 그 세션의 현재 글자로 다시 그린다. */
@@ -382,7 +365,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 홈 카드의 진행 막대용. 홈이 다시 보이기(onResume) 전에 갱신해야 해서 onStop이 아니라 onPause에서 한다. 고치는 중에는 세지 않는다. */
     override fun onPause() {
         super.onPause()
-        if (isAiProject && !project.isFixing) {
+        if (!project.isFixing) {
             val written = session.writtenSamples.size
             (application as SongeulkkolApp).library.update(key) { it.copy(written = written) }
         }
@@ -842,39 +825,10 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         editButtons.forEach { it.enabledLook(enabled) }
         boundaryBar.isEnabled = enabled
         generateButton.enabledLook(enabled && !isGenerating)
-        aiButton?.enabledLook(enabled && !isGenerating)
         if (::scaleLabel.isInitialized) updateScale()
     }
 
     // 생성
-
-    /**
-     * 대기 중인 획을 모두 저장한 뒤 그 리비전으로 폰트를 만들어 미리보기로 넘어간다.
-     * 생성 동안 입력을 막는다. 생성 중 획이 커밋되면 결과가 버려지기(`Superseded`) 때문이다.
-     */
-    private fun generate() {
-        isGenerating = true
-        setInputEnabled(false)
-        // 생성 소요 시간 계측(Perfetto). 글자 내용은 남기지 않는다.
-        val cookie = System.identityHashCode(this)
-        Trace.beginAsyncSection("generate", cookie)
-        saveQueue.generate(FONT_FAMILY) { result ->
-            Trace.endAsyncSection("generate", cookie)
-            isGenerating = false
-            if (isDestroyed) return@generate
-            setInputEnabled(true)
-            result
-                .onSuccess { font ->
-                    (application as SongeulkkolApp).preview = font
-                    startActivity(
-                        Intent(this, PreviewActivity::class.java)
-                            .putExtra(PreviewActivity.EXTRA_FAMILY, FONT_FAMILY)
-                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
-                    )
-                }
-                .onFailure(::showGenerationError)
-        }
-    }
 
     /**
      * 보상을 받은 뒤 생성이 실패하면 다시 만들 때 광고를 또 보게 하지 않는다(성공하면 소진). 화면을 떠나면 사라진다.
@@ -922,7 +876,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     /**
      * AI 생성(TODO 0단계): 쓴 음절을 TTF로 만들어 기기 안 모델([DmFontGenerator])로 글자 이미지를 만들고, 폰트로 바꿔 미리보기로 넘어간다.
-     * 입력을 막는 이유는 [generate]와 같다. 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 단계와 경과 시간을 전체 화면으로 보여 준다.
+     * 입력을 막는 이유: 생성 중 획이 커밋되면 결과가 버려진다(`Superseded`). 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 단계와 경과 시간을 전체 화면으로 보여 준다.
      * `showAd`이면 생성과 나란히 보상형 광고를 보여 준다. 결과는 보상을 받은 뒤에만 쓰고([GenerationGate]), 보상 없이 닫으면 생성을 멈춘다.
      */
     private fun generateAi(showAd: Boolean) {
@@ -1023,13 +977,12 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             }
             .onFailure {
                 hideGenerating()
-                showGenerationError(it, ai = true)
+                showGenerationError(it)
             }
     }
 
     /** 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다. */
     private fun rememberBuilt(font: app.songeulkkol.capture.GeneratedFont) {
-        if (!isAiProject) return
         val mapped = font.report?.mapped ?: font.ai?.mapped ?: return
         (application as SongeulkkolApp).library.saveTtf(key, font.data, mapped.codePointCount(0, mapped.length))
     }
@@ -1132,10 +1085,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         blockBack.isEnabled = false
     }
 
-    private fun showGenerationError(error: Throwable, ai: Boolean = false) {
+    private fun showGenerationError(error: Throwable) {
         val (message, retry) = when (error) {
-            is BridgeException.NothingToGenerate ->
-                (if (ai) "아직 쓴 글자가 없어요. 참고 글자를 먼저 써 주세요." else "아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요.") to false
+            is BridgeException.NothingToGenerate -> "아직 쓴 글자가 없어요. 참고 글자를 먼저 써 주세요." to false
             is BridgeException.Superseded -> "만드는 동안 작성 내용이 바뀌었어요. 다시 만들어 주세요." to true
             // 생성 전에 대기열을 비우므로, 남아 있다면 저장이 실패하고 있다는 뜻이다.
             is SaveQueueException.PendingCommands -> "저장하지 못한 획이 있어 만들 수 없어요. 위 저장 상태를 확인해 주세요." to true
@@ -1148,7 +1100,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
         }
         if (retry) {
-            showTopDialog(message, negative = "취소", positive = "다시 만들기") { if (ai) startAiWithAd() else generate() }
+            showTopDialog(message, negative = "취소", positive = "다시 만들기") { startAiWithAd() }
         } else {
             showTopDialog(message)
         }

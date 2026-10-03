@@ -1,11 +1,9 @@
 package app.songeulkkol
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -17,7 +15,6 @@ import androidx.core.content.FileProvider
 import app.songeulkkol.capture.SampleSpec
 import app.songeulkkol.ui.SwipeCard
 import app.songeulkkol.ui.Theme
-import app.songeulkkol.ui.batang
 import app.songeulkkol.ui.dodum
 import app.songeulkkol.ui.dp
 import app.songeulkkol.ui.isTablet
@@ -29,24 +26,16 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Executors
-import uniffi.mobile_bridge.buildSmokeFont
-import uniffi.mobile_bridge.coreVersion
 
 /**
  * 홈: 내 글씨체 목록. 카드마다 그 글씨체로 이름과 예시 문장을 보여 준다(만든 폰트가 있을 때).
  * 새 글씨체는 점선 카드로 시작하고, 카드를 왼쪽으로 밀면 삭제한다. 내비게이션은 호스트가 소유한다.
  */
 class MainActivity : ComponentActivity() {
-    // 코어 호출은 메인 스레드에서 하지 않는다. 생성 작업용 큐(debug 스모크).
-    private val generation = Executors.newSingleThreadExecutor()
-    private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val app get() = application as SongeulkkolApp
 
     private lateinit var header: TextView
     private lateinit var list: LinearLayout
-    private lateinit var debugStatus: TextView
-    private lateinit var debugPreview: TextView
     private var opening = false
     private val homeDir get() = File(cacheDir, "home")
 
@@ -56,19 +45,12 @@ class MainActivity : ComponentActivity() {
         val pad = dp(if (tablet) 40 else 16)
         header = label("", 16f, Theme.SUB)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        debugStatus = label("", 14f, Theme.SUB)
-        debugPreview = TextView(this).apply {
-            text = "가"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 96f)
-            gravity = Gravity.CENTER
-        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, dp(if (tablet) 40 else 24), pad, dp(32))
             addView(label("손글꼴", if (tablet) 34f else 28f, serif = true, bold = true))
             addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(if (tablet) 24 else 16) })
             addView(list, LinearLayout.LayoutParams(-1, -2))
-            if (debuggable) addView(debugControls(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(32) })
         }
         setContentView(
             ScrollView(this).apply {
@@ -77,7 +59,6 @@ class MainActivity : ComponentActivity() {
                 addView(content)
             },
         )
-        if (debuggable) debugStatus.text = coreVersion()
     }
 
     override fun onResume() {
@@ -218,43 +199,5 @@ class MainActivity : ComponentActivity() {
             app.deleteFont(f.id)
             render()
         }.setOnCancelListener { render() }
-    }
-
-    /** debug 전용: Rust TTF 스모크, 규칙 기반 236자 비교, 안내 문구. */
-    private fun debugControls(): View {
-        fun button(text: String, action: () -> Unit) = outlineButton(text) { action() }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label("debug", 13f, Theme.FAINT))
-            addView(debugStatus)
-            addView(button("스모크: Rust TTF로 ‘가’ 렌더링") { runSmoke() })
-            addView(button("규칙 기반 236자 열기") {
-                startActivity(Intent(this@MainActivity, CaptureActivity::class.java).putExtra(SongeulkkolApp.EXTRA_PROJECT, SongeulkkolApp.RULE))
-            })
-            addView(debugPreview)
-        }
-    }
-
-    private fun runSmoke() {
-        generation.execute {
-            val result = runCatching {
-                val file = File(cacheDir, "smoke.ttf")
-                file.writeBytes(buildSmokeFont())
-                Typeface.createFromFile(file)
-            }
-            runOnUiThread {
-                result
-                    .onSuccess {
-                        debugPreview.typeface = it
-                        debugStatus.text = "${coreVersion()}\n스모크 성공: 사각형이 보이면 FFI→TTF 경로 정상"
-                    }
-                    .onFailure { debugStatus.text = "스모크 실패: ${it.javaClass.simpleName}" }
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        generation.shutdown()
-        super.onDestroy()
     }
 }

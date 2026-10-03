@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -21,8 +20,6 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import app.songeulkkol.capture.GeneratedFont
-import app.songeulkkol.capture.SaveQueue
-import app.songeulkkol.capture.SaveQueueException
 import app.songeulkkol.ui.Ruled
 import app.songeulkkol.ui.Theme
 import app.songeulkkol.ui.Toolbar
@@ -61,13 +58,6 @@ class PreviewActivity : ComponentActivity() {
 
     private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
 
-    /**
-     * 기본 AI 흐름(AI 생성 → 검수 → 폰트)에서는 고치기가 「글자 다시 쓰기」·검수의 「다시 쓰기」 한 번이고, 다시 쓴 뒤에는 확인 없이 폰트로 온다.
-     * 그래서 이 흐름에는 「더 쓸 글자」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반 236자 프로젝트는 둔다).
-     */
-    private val reviewed
-        get() = key != SongeulkkolApp.RULE && (application as SongeulkkolApp).reviewChars != null
-
     private lateinit var font: GeneratedFont
     private lateinit var family: String
     private var sizeIndex = 1
@@ -93,7 +83,7 @@ class PreviewActivity : ComponentActivity() {
         val name = (application as SongeulkkolApp).library[key]?.name ?: "미리보기"
 
         userFace = loadTypeface()
-        val sampleText = if (report != null && !reviewed && ai == null) report.mapped else if (report != null || ai != null) AI_SAMPLE else ""
+        val sampleText = if (report != null || ai != null) AI_SAMPLE else ""
         val sample = TextView(this).apply {
             text = sampleText
             setTextColor(Theme.INK)
@@ -106,7 +96,6 @@ class PreviewActivity : ComponentActivity() {
             intent.getStringExtra(EXTRA_CHANGED)?.takeIf { it.isNotEmpty() }?.let { text = "다시 만든 글자\n$it" }
         }
         val tryIt = EditText(this).apply {
-            setText(if (reviewed || ai != null) "" else "")
             hint = "여기에 써 보세요"
             setHintTextColor(Theme.FAINT)
             setTextColor(Theme.INK)
@@ -200,22 +189,6 @@ class PreviewActivity : ComponentActivity() {
             add(tryIt, space)
             add(label("만들지 못한 글자는 시스템 글꼴로 보여요.", 14f, Theme.SUB), dp(10))
             add(footerSummary, dp(10))
-            // 규칙 기반 236자(비교용)에서만 보이는 보조 동작.
-            add(undoControls(), dp(20))
-            add(writeControls(), dp(10))
-            add(
-                TextView(context).apply {
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                    setTextColor(Theme.INK)
-                    typeface = dodum()
-                    if (!reviewed && report != null && report.supplement.isNotEmpty()) {
-                        text = "더 쓸 글자 ${report.supplement.size}자\n" +
-                            (if (font.askSlots.isNotEmpty()) "AI 조각을 믿지 못해 비워 둔 자리 ${font.askSlots.size}개가 들어 있어요.\n" else "") +
-                            report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
-                    }
-                }.takeIf { it.text.isNotEmpty() },
-                dp(20),
-            )
             add(
                 TextView(context).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -379,82 +352,6 @@ class PreviewActivity : ComponentActivity() {
         }
         refresh()
         input.requestFocus()
-    }
-
-    /**
-     * 「마지막 고치기 되돌리기」: 마지막 고치기(「이 글자 고치기」·「써 주세요」 한 번)에서 쓴 획을 끄고 조합만 다시 한다. 고친 적이 없으면 숨겨 둔다.
-     * 되돌린 글자는 직전 고치기, 처음 쓴 것, AI 조각 순으로 돌아간다. 고친 글자 기록은 저장소에 남아 있어 앱을 다시 열어도 보인다.
-     */
-    private fun undoControls(): Button? {
-        if (reviewed) return null
-        if (font.report == null) return null
-        val queue = (application as SongeulkkolApp).project(key).saveQueue
-        return outlineButton("") {}.apply {
-            visibility = View.GONE
-            queue.lastFixCharacters { result ->
-                val chars = result.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@lastFixCharacters
-                if (isDestroyed) return@lastFixCharacters
-                text = "마지막 고치기 되돌리기 (${chars.toList().joinToString(" ")})"
-                visibility = View.VISIBLE
-                setOnClickListener { confirmUndo(queue, chars) }
-            }
-        }
-    }
-
-    private fun confirmUndo(queue: SaveQueue, chars: String) {
-        showTopDialog(
-            "‘${chars.toList().joinToString(" ")}’을 고치기 전으로 되돌려요. 쓴 글씨는 지워지지 않고 이전 것이 다시 쓰여요. AI 모델은 다시 돌리지 않아요.",
-            negative = "취소",
-            positive = "되돌리기",
-        ) {
-                queue.undoLastFix(family) { result ->
-                    if (isDestroyed) return@undoLastFix
-                    result
-                        .onSuccess { showUndone(it.font, it.characters) }
-                        .onFailure { e ->
-                            if (e is SaveQueueException) return@onFailure showUndoError()
-                            // 획은 이미 꺼졌는데 조합만 실패했다. 화면을 옛 결과로 두면 버튼이 어긋나므로 조합을 한 번 더 한다.
-                            queue.rebuildComposed(family) { retry ->
-                                if (isDestroyed) return@rebuildComposed
-                                retry.onSuccess { showUndone(it, chars) }.onFailure { showUndoError() }
-                            }
-                        }
-            }
-        }
-    }
-
-    /** 되돌린 결과로 이 화면을 다시 만든다(`onCreate`가 `preview`를 다시 읽고 버튼도 다시 판단한다). */
-    private fun showUndone(result: GeneratedFont, characters: String) {
-        (application as SongeulkkolApp).preview = result
-        intent.putExtra(EXTRA_CHANGED, characters)
-        recreate()
-    }
-
-    private fun showUndoError() {
-        showTopDialog("되돌리지 못했어요. 이 화면을 닫고 작성 화면에서 다시 시도해 주세요.")
-    }
-
-    /**
-     * 「써 주세요」: 더 쓸 글자 목록(`report.supplement`)을 차례로 쓰러 간다. AI 조각을 믿지 못해 비운 슬롯도 이 목록에 들어 있다.
-     * 조합 폰트에서만 보이고 목록이 비면 없다. 건너뛴 글자는 다시 만든 뒤 목록에 그대로 남는다.
-     */
-    private fun writeControls(): Button? {
-        if (reviewed) return null
-        val chars = font.report?.supplement?.mapNotNull { it.syllable.singleOrNull() }.orEmpty()
-        if (chars.isEmpty()) return null
-        return outlineButton("") {}.apply {
-            text = "더 쓸 글자 ${chars.size}자 쓰러 가기"
-            setOnClickListener {
-                showTopDialog(
-                    "${chars.joinToString(" ")}\n\n${chars.size}자를 차례로 써요. 건너뛰어도 되고, 쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
-                    negative = "취소",
-                    positive = "쓰러 가기",
-                ) {
-                    val app = application as SongeulkkolApp
-                    if (app.project(key).beginFix(chars, "써 주세요")) openCapture()
-                }
-            }
-        }
     }
 
     /** 이미 열린 미리보기에 새 결과가 오면(나눠 만들기의 다음 단계) 화면을 다시 만들어 `SongeulkkolApp.preview`를 다시 읽는다. */
