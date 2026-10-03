@@ -1,6 +1,5 @@
 package app.songeulkkol
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
@@ -14,17 +13,18 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.ink.brush.Brush
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.Stroke
 import app.songeulkkol.capture.CaptureSession
 import app.songeulkkol.capture.CaptureSessionException
+import app.songeulkkol.capture.InkBitmaps
 import app.songeulkkol.capture.InkStrokes
 import app.songeulkkol.capture.InputPoint
 import app.songeulkkol.capture.PendingStrokes
@@ -32,6 +32,20 @@ import app.songeulkkol.capture.RoleGuide
 import app.songeulkkol.capture.SaveQueue
 import app.songeulkkol.capture.SaveQueueException
 import app.songeulkkol.capture.StrokeConverter
+import app.songeulkkol.ui.GeneratingOverlay
+import app.songeulkkol.ui.PaperStrip
+import app.songeulkkol.ui.Theme
+import app.songeulkkol.ui.Toolbar
+import app.songeulkkol.ui.dp
+import app.songeulkkol.ui.enabledLook
+import app.songeulkkol.ui.isTablet
+import app.songeulkkol.ui.label
+import app.songeulkkol.ui.outlineButton
+import app.songeulkkol.ui.roundRect
+import app.songeulkkol.ui.primaryButton
+import app.songeulkkol.ui.showTopDialog
+import app.songeulkkol.ui.squareButton
+import app.songeulkkol.ui.titleBlock
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.InputSource
 import uniffi.ink_contract.Role
@@ -52,6 +66,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private companion object {
         const val TOOL_WIDTH_DP = 6f
         const val FONT_FAMILY = "손글꼴 프로토타입"
+        /** 글씨체 이름을 못 찾을 때(디버그 도구 등)만 쓴다. */
         const val AI_FONT_FAMILY = "손글꼴 AI"
         const val LOG_TAG = "Songeulkkol"
         /** 고친 뒤 미리보기에서 따로 보여 주는 영향받은 글자 수 상한(브리지 `affected_glyphs`의 대표 수와 같다). */
@@ -60,21 +75,38 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
          * 분할 모델 판 조각 고르기 설정(`docs/PIECE_QUALITY_PLAN.md` 14절, 라벨 250개로 정함): 슬롯마다 후보 10개, 원래 IoU 일치도,
          * 임계값은 불량률 상한 15%에서 고른 값(거의 거르지 않는다), 후보 1개 슬롯도 쓴다.
          */
-        val roleColors = mapOf(Role.L to Color.rgb(0, 122, 255), Role.V to Color.rgb(255, 59, 48), Role.T to Color.rgb(52, 199, 89))
+        val roleColors = mapOf(Role.L to Theme.ROLE_L, Role.V to Theme.ROLE_V, Role.T to Theme.ROLE_T)
         val roleNames = mapOf(Role.L to "초성", Role.V to "중성", Role.T to "종성")
+        /** 칸 확대 배율 단계(1.0 = 16mm). */
+        val CELL_SCALES = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        const val DEFAULT_SCALE_INDEX = 1
+        const val PREFS = "ui"
+        const val PREF_SCALE = "cellScaleIndex"
+        val AI_STEPS = listOf("쓰신 글자 읽기", "글자 모양 만들기", "조각 맞추기", "검수할 글자 고르기")
     }
 
-    private val kind by lazy {
-        intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: SongeulkkolApp.Kind.AI
-    }
-    private val project get() = (application as SongeulkkolApp).project(kind)
+    /** 열 프로젝트: 글씨체 ID, debug 비교용은 [SongeulkkolApp.RULE]. */
+    private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
+    private val isAiProject get() = (application as SongeulkkolApp).isAi(key)
+    private val project get() = (application as SongeulkkolApp).project(key)
     private val session get() = project.session
     private val saveQueue get() = project.saveQueue
 
     private lateinit var canvasView: CaptureCanvasView
     private lateinit var inkView: InProgressStrokesView
-    private lateinit var prompt: TextView
-    private lateinit var saveStatus: TextView
+    private lateinit var titleView: TextView
+    private lateinit var subView: TextView
+    private lateinit var fixInfo: TextView
+    private lateinit var emptyHint: TextView
+    private lateinit var strip: PaperStrip
+    private lateinit var root: FrameLayout
+    private lateinit var scaleLabel: TextView
+    private lateinit var scaleMinus: Button
+    private lateinit var scalePlus: Button
+    private var scaleIndex = DEFAULT_SCALE_INDEX
+    /** 저장 상태 문구와 문제 여부. 부제에 붙인다. */
+    private var saveNote = "자동 저장됨"
+    private var saveProblem = false
     private lateinit var boundaryBar: BoundaryBarView
     private val editButtons = mutableListOf<Button>()
     private lateinit var generateButton: Button
@@ -84,11 +116,18 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private var shownSession: CaptureSession? = null
     /** debug 빌드의 규칙 기반 236자 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
     private var aiButton: Button? = null
-    private var progress: AlertDialog? = null
+    private var overlay: GeneratingOverlay? = null
 
-    private val toolWidthPx by lazy { TOOL_WIDTH_DP * resources.displayMetrics.density }
-    /** 역할별 브러시. 불변이라 펜 다운·복원마다 새로 만들지 않는다. */
-    private val brushes by lazy { roleColors.mapValues { (_, color) -> InkStrokes.brush(color, toolWidthPx) } }
+    /** 새 획의 브러시 폭. 칸이 커진 만큼 함께 키워야 칸 대비 굵기가 같다(AI 입력·폰트 굵기 유지). */
+    private val toolWidthPx get() = TOOL_WIDTH_DP * resources.displayMetrics.density * canvasView.effectiveScale
+    private var brushCache: Pair<Float, Map<Role, Brush>>? = null
+    /** 역할별 브러시. 같은 폭이면 펜 다운마다 새로 만들지 않는다. */
+    private val brushes: Map<Role, Brush>
+        get() {
+            val width = toolWidthPx
+            brushCache?.takeIf { it.first == width }?.let { return it.second }
+            return roleColors.mapValues { (_, color) -> InkStrokes.brush(color, width) }.also { brushCache = width to it }
+        }
 
     /** 디버그 빌드만 손가락·마우스 입력을 받는다(에뮬레이터 확인용). 측정용 release 빌드는 펜만 받는다. */
     private val acceptsFinger by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
@@ -112,72 +151,150 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "작성"
+        val tablet = isTablet
+        scaleIndex = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_SCALE, DEFAULT_SCALE_INDEX).coerceIn(CELL_SCALES.indices)
 
-        prompt = TextView(this).apply {
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        canvasView = CaptureCanvasView(this).apply {
+            scale = CELL_SCALES[scaleIndex]
+            onCellChanged = ::cellChanged
         }
-        saveStatus = TextView(this).apply {
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.GRAY)
-        }
-        canvasView = CaptureCanvasView(this).apply { onCellChanged = ::cellChanged }
         inkView = InProgressStrokesView(this).apply {
             addFinishedStrokesListener(this@CaptureActivity)
             setOnTouchListener(::onTouch)
         }
-
-        fun button(label: String, action: () -> Unit) = Button(this).apply {
-            text = label
-            setOnClickListener { action() }
-        }
-        fun row(vararg buttons: Button) = LinearLayout(this).apply {
-            for (b in buttons) addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
         boundaryBar = BoundaryBarView(this, roleColors).apply { onBoundaries = ::setBoundaries }
-        val undoButton = button("되돌리기") { undo() }
-        val rewriteButton = button("글자 다시 쓰기") { rewrite() }
-        previousButton = button("이전 글자") { previousSample() }
-        nextButton = button("다음 글자") { nextSample(force = false) }
-        editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton)
-        generateButton = button(generateLabel()) {
+
+        // 누를 수 있는 요소는 모두 위쪽(도구줄·원고지 줄)에 둔다. 아래쪽은 쓰는 손바닥이 닿는다.
+        val back = squareButton("‹") { onBackPressedDispatcher.onBackPressed() }
+        val undoButton = outlineButton("되돌리기") { undo() }
+        val rewriteButton = outlineButton(if (tablet) "글자 지우기" else "지우기") { rewrite() }
+        previousButton = outlineButton("‹\n이전", 74, 15f) { previousSample() }.apply { layoutParams = LinearLayout.LayoutParams(dp(if (tablet) 72 else 48), dp(74)); setPadding(0, 0, 0, 0) }
+        nextButton = outlineButton("›\n다음", 74, 15f) { nextSample(force = false) }.apply { layoutParams = LinearLayout.LayoutParams(dp(if (tablet) 72 else 48), dp(74)); setPadding(0, 0, 0, 0) }
+        scaleMinus = squareButton("−", if (tablet) 36 else 40, 18f) { stepScale(-1) }
+        scalePlus = squareButton("+", if (tablet) 36 else 40, 18f) { stepScale(1) }
+        scaleLabel = label("", 14f, Theme.INK).apply { minWidth = dp(52); gravity = Gravity.CENTER }
+        editButtons += listOf(undoButton, rewriteButton, previousButton, nextButton, scaleMinus, scalePlus)
+        generateButton = primaryButton(generateLabel()) {
             when {
                 project.isFixing -> finishFix(force = false)
-                kind == SongeulkkolApp.Kind.AI -> generateAi()
+                isAiProject -> confirmGenerateAi()
                 else -> generate()
             }
         }
-        if (kind != SongeulkkolApp.Kind.AI && acceptsFinger) aiButton = button("AI로 만들기") { generateAi() }
+        if (!isAiProject && acceptsFinger) aiButton = outlineButton("AI로 만들기") { confirmGenerateAi() }
 
-        setContentView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                padForSystemBars(extra = 16)
-                addView(prompt)
-                addView(saveStatus)
-                // 캔버스는 칸보다 넓다. 칸 밖으로 나간 획도 자르지 않고 기록한다.
+        val (titleBox, title, sub) = titleBlock(titleText(), "")
+        titleView = title
+        subView = sub!!
+        val scaleControls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(if (tablet) "칸 크기" else "칸", if (tablet) 13f else 12f, Theme.SUB).apply { setPadding(0, 0, dp(6), 0) })
+            addView(scaleMinus)
+            addView(scaleLabel)
+            addView(scalePlus)
+        }
+        val toolbar = Toolbar(this)
+        if (tablet) {
+            toolbar.row(72, listOf(back, titleBox), listOfNotNull(undoButton, rewriteButton, aiButton, generateButton), divider = true)
+        } else {
+            toolbar.row(60, listOf(back, titleBox), listOf(generateButton))
+            toolbar.row(56, listOf(undoButton, rewriteButton), listOfNotNull(aiButton, scaleControls), divider = true)
+        }
+
+        fixInfo = label("", if (tablet) 14f else 12f, Theme.INK).apply { visibility = View.GONE }
+        emptyHint = label("쓰면 획이 여기에 나타나요", 14f, Theme.FAINT).apply {
+            gravity = Gravity.CENTER
+            background = roundRect(Color.TRANSPARENT, 6f, Theme.OUTLINE)
+        }
+        fun legend(color: Int, name: String) = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(View(context).apply { background = roundRect(color, 3f) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(6) })
+            addView(label(name, 13f, Theme.SUB))
+        }
+        val barHeight = dp(44)
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(if (tablet) 24 else 12), dp(16), dp(if (tablet) 24 else 12), 0)
+            addView(fixInfo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            if (tablet) {
                 addView(
-                    FrameLayout(this@CaptureActivity).apply {
-                        addView(canvasView)
-                        addView(inkView)
+                    LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(label("획 나누기 · 손잡이를 끌어 고치세요", 13f, Theme.SUB), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(legend(Theme.ROLE_L, "초성"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+                        addView(legend(Theme.ROLE_V, "중성"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+                        addView(legend(Theme.ROLE_T, "종성"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+                        addView(View(context).apply { setBackgroundColor(Theme.LINE) }, LinearLayout.LayoutParams(1, dp(20)).apply { marginStart = dp(16); marginEnd = dp(16) })
+                        // 같은 컨트롤을 두 곳에 둘 수 없다: 폰은 도구줄 둘째 줄, 태블릿은 이 줄.
+                        addView(scaleControls)
                     },
-                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+                    LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) },
                 )
-                addView(boundaryBar)
-                addView(row(undoButton, rewriteButton))
-                addView(row(previousButton, nextButton, generateButton))
-                aiButton?.let { addView(row(it)) }
-            },
-        )
+            }
+            addView(
+                FrameLayout(context).apply {
+                    addView(boundaryBar, FrameLayout.LayoutParams(-1, barHeight))
+                    addView(emptyHint, FrameLayout.LayoutParams(-1, barHeight))
+                },
+                LinearLayout.LayoutParams(-1, barHeight),
+            )
+        }
+        strip = PaperStrip(this)
+        val stripRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(if (tablet) 16 else 12), dp(if (tablet) 24 else 16), dp(if (tablet) 16 else 12), 0)
+            val w = dp(if (tablet) 72 else 48)
+            addView(previousButton, LinearLayout.LayoutParams(w, dp(74)).apply { marginEnd = dp(8) })
+            addView(strip, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(nextButton, LinearLayout.LayoutParams(w, dp(74)).apply { marginStart = dp(8) })
+        }
+        val guide = label("아래 칸에 펜으로 쓰세요 · 가운데 빨간 칸의 글자가 지금 쓸 글자예요", if (tablet) 13f else 12f, Theme.SUB).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Theme.BG)
+            padForSystemBars()
+            addView(toolbar, LinearLayout.LayoutParams(-1, -2))
+            addView(info, LinearLayout.LayoutParams(-1, -2))
+            addView(stripRow, LinearLayout.LayoutParams(-1, -2))
+            addView(guide, LinearLayout.LayoutParams(-1, -2))
+            // 캔버스는 칸보다 넓다. 칸 밖으로 나간 획도 자르지 않고 기록한다.
+            addView(
+                FrameLayout(this@CaptureActivity).apply {
+                    addView(canvasView)
+                    addView(inkView)
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+            )
+        }
+        root = FrameLayout(this).apply { addView(content, FrameLayout.LayoutParams(-1, -1)) }
+        setContentView(root)
         saveQueue.onStatus = ::show
         onBackPressedDispatcher.addCallback(this, deferBack)
+        onBackPressedDispatcher.addCallback(this, blockBack)
         shownSession = session
         applyMode()
         refresh()
+        updateScale()
         restore()
+    }
+
+    /** 칸 크기를 한 단계 바꾼다. 칸이 바뀌면 [cellChanged]가 저장된 획을 새 칸에 맞춰 다시 그린다(입력은 그동안 막힌다). */
+    private fun stepScale(delta: Int) {
+        val next = (scaleIndex + delta).coerceIn(CELL_SCALES.indices)
+        if (next == scaleIndex) return
+        scaleIndex = next
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(PREF_SCALE, next).apply()
+        canvasView.scale = CELL_SCALES[next]
+        updateScale()
+    }
+
+    private fun updateScale() {
+        scaleLabel.text = "${(CaptureCanvasView.CELL_MM * CELL_SCALES[scaleIndex]).toInt()}mm"
+        scaleMinus.alpha = if (scaleIndex > 0) 1f else 0.4f
+        scalePlus.alpha = if (scaleIndex < CELL_SCALES.lastIndex) 1f else 0.4f
     }
 
     override fun onStart() {
@@ -185,9 +302,19 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         if (isRestored && shownSession !== session) syncMode()
     }
 
+    /** 만드는 폰트의 내부 이름. 글씨체마다 달라야 같은 기기에 여러 개를 설치해도 겹치지 않는다. */
+    private val fontFamily: String get() = (application as SongeulkkolApp).library[key]?.name ?: AI_FONT_FAMILY
+
+    private fun titleText() = if (project.isFixing) "다시 쓰기" else (application as SongeulkkolApp).library[key]?.name ?: "프로토타입"
+
+    /** 생성 중(오버레이)에는 뒤로 가기를 막는다. */
+    private val blockBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {}
+    }
+
     private fun generateLabel() = when {
         project.isFixing -> "고치기 완료"
-        kind == SongeulkkolApp.Kind.AI -> "AI로 만들기"
+        isAiProject -> "AI로 만들기"
         else -> "만들기"
     }
 
@@ -196,6 +323,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val fixing = project.isFixing
         val moves = !fixing || session.samples.size > 1
         generateButton.text = generateLabel()
+        titleView.text = titleText()
         previousButton.visibility = if (moves) View.VISIBLE else View.GONE
         nextButton.visibility = if (moves) View.VISIBLE else View.GONE
         aiButton?.visibility = if (fixing) View.GONE else View.VISIBLE
@@ -217,12 +345,21 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         saveQueue.flush()
     }
 
+    /** 홈 카드의 진행 막대용. 홈이 다시 보이기(onResume) 전에 갱신해야 해서 onStop이 아니라 onPause에서 한다. 고치는 중에는 세지 않는다. */
+    override fun onPause() {
+        super.onPause()
+        if (isAiProject && !project.isFixing) {
+            val written = session.writtenSamples.size
+            (application as SongeulkkolApp).library.update(key) { it.copy(written = written) }
+        }
+    }
+
     override fun onDestroy() {
         // 세션은 화면보다 오래 산다. 이 화면에서 시작한 획 상태를 끝내야 다시 열었을 때 버튼이 막혀 있지 않다.
         session.endStroke()
         // 고치던 글자를 마치지 않고 화면을 닫으면 원래 작성 세션으로 돌아간다(회전 같은 재생성은 유지).
         if (isFinishing && project.isFixing) project.endFix()
-        progress?.dismiss()
+        hideGenerating()
         saveQueue.onStatus = null
         inkView.removeFinishedStrokesListener(this)
         super.onDestroy()
@@ -262,11 +399,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         project.restoreIfNeeded { result ->
             if (isDestroyed) return@restoreIfNeeded
             if (result.isFailure) {
-                AlertDialog.Builder(this)
-                    .setMessage("저장소를 열지 못했습니다.")
-                    .setPositiveButton("다시 시도") { _, _ -> restore() }
-                    .setCancelable(false)
-                    .show()
+                showTopDialog("저장소를 열지 못했습니다.", positive = "다시 시도") { restore() }.setCancelable(false)
                 return@restoreIfNeeded
             }
             isRestored = true
@@ -487,7 +620,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         } catch (e: CaptureSessionException.RoleEmpty) {
             confirm("${roleNames[e.role]}으로 나눈 획이 없습니다. 다음 글자로 넘어갈까요?") { nextSample(force = true) }
         } catch (_: CaptureSessionException.NoMoreSamples) {
-            prompt.text = "표본을 모두 작성했습니다"
+            subView.text = "글자를 모두 작성했어요"
         } catch (_: CaptureSessionException.StrokeInProgress) {
         }
     }
@@ -516,9 +649,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         if (session.currentStrokeIds.isEmpty()) return setInputEnabled(true)
         setInputEnabled(false)
         val cell = canvasView.cellRect
-        val brushes = brushes
         saveQueue.loadSample(sample.sampleId, transform = { saved ->
-            saved.mapNotNull { InkStrokes.restore(it, cell, brushes.getValue(it.stroke.role)) }
+            // 저장 당시 칸 크기의 좌표로 다시 그린 뒤 변환으로 현재 칸에 맞춘다. 굵기도 저장된 폭이어야 변환 뒤 칸 대비 굵기가 같다.
+            saved.mapNotNull {
+                InkStrokes.restore(it, cell, InkStrokes.brush(roleColors.getValue(it.stroke.role), InkBitmaps.brushSize(it.stroke)))
+            }
         }) { result ->
             if (isDestroyed || generation != redrawGeneration) return@loadSample
             result
@@ -529,7 +664,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 }
                 .onFailure {
                     // 저장되지 않은 획이 있거나 저장소를 읽지 못했다. 빈 캔버스에 입력을 받지 않고 잠시 후 다시 그린다.
-                    prompt.text = "저장을 기다리는 중…"
+                    setSaveNote("저장을 기다리는 중…", problem = true)
                     canvasView.postDelayed({
                         if (!isDestroyed && generation == redrawGeneration) {
                             refresh()
@@ -544,17 +679,36 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     private fun refresh() {
         val sample = session.currentSample
-        val step = when {
-            project.isFixing && session.samples.size > 1 -> "써 주세요 ${session.sampleIndex + 1}/${session.samples.size}"
-            project.isFixing -> "고치기"
-            else -> "${session.sampleIndex + 1}/${session.samples.size}" + sample.groupLabel?.let { " ($it)" }.orEmpty()
+        val samples = session.samples
+        val writtenIds = session.writtenSamples.map { it.sampleId }.toSet()
+        strip.show(samples.map { it.character }, samples.indices.filter { samples[it].sampleId in writtenIds }.toSet(), session.sampleIndex, animate = isRestored)
+        updateSub()
+        // 고치는 중에는 이 글자를 다시 쓰면 함께 바뀌는 글자 수를 알려 준다(AI는 다시 돌리지 않는다).
+        if (project.isFixing) {
+            val count = affectedGlyphs(sample.syllable)?.count
+            fixInfo.text = "‘${sample.character}’을 다시 쓰면 함께 바뀌는 글자" + (count?.let { " ${it}자" }.orEmpty()) + " · AI는 다시 돌리지 않고 조합만 해요"
+            fixInfo.visibility = View.VISIBLE
+        } else {
+            fixInfo.visibility = View.GONE
         }
-        prompt.text = "$step  ${sample.character}"
         canvasView.ghost = sample.character.takeIf { RoleGuide.hasGhost(sample) }
         showRoles()
         if (!session.rolesFitBar) {
             Toast.makeText(this, "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** 부제: 지금 글자 위치와 저장 상태. */
+    private fun updateSub() {
+        val n = session.samples.size
+        subView.text = "${session.sampleIndex + 1} / ${n}자 · $saveNote"
+        subView.setTextColor(if (saveProblem) Color.RED else Theme.SUB)
+    }
+
+    private fun setSaveNote(note: String, problem: Boolean) {
+        saveNote = note
+        saveProblem = problem
+        updateSub()
     }
 
     /** 확정 획과 경계 막대를 세션의 현재 역할로 칠한다. */
@@ -563,15 +717,15 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val colors = session.currentStrokeIds.zip(roles) { id, role -> id to roleColors.getValue(role) }.toMap()
         canvasView.recolor(colors::get)
         boundaryBar.show(roles, session.currentSample.layout.hasFinal, session.needsCheck)
+        emptyHint.visibility = if (roles.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun show(status: SaveQueue.Status) {
-        var text = "저장 r${status.revision}"
-        if (status.pending > 0) text += " · 대기 ${status.pending}"
-        if (status.backlogged) text += " · 저장이 밀려 잠시 쓸 수 없어요"
-        status.lastError?.let { text += " · $it" }
-        saveStatus.text = text
-        saveStatus.setTextColor(if (status.lastError == null && !status.backlogged) Color.GRAY else Color.RED)
+        var text = "자동 저장됨"
+        if (status.pending > 0) text = "저장 중 (${status.pending})"
+        if (status.backlogged) text = "저장이 밀려 잠시 쓸 수 없어요"
+        status.lastError?.let { text = "저장 실패: $it" }
+        setSaveNote(text, problem = status.lastError != null || status.backlogged)
         if (saveBacklogged != status.backlogged) {
             saveBacklogged = status.backlogged
             setInputEnabled(inputEnabled)
@@ -586,10 +740,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     /** 펜이 닿아 있거나 복원 중이면 편집 버튼·경계 막대와 함께 만들기도 막는다(펜 접촉 중 생성 유예). */
     private fun setEditingEnabled(enabled: Boolean) {
-        editButtons.forEach { it.isEnabled = enabled }
+        editButtons.forEach { it.enabledLook(enabled) }
         boundaryBar.isEnabled = enabled
-        generateButton.isEnabled = enabled && !isGenerating
-        aiButton?.isEnabled = enabled && !isGenerating
+        generateButton.enabledLook(enabled && !isGenerating)
+        aiButton?.enabledLook(enabled && !isGenerating)
+        if (::scaleLabel.isInitialized) updateScale()
     }
 
     // 생성
@@ -612,53 +767,86 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             result
                 .onSuccess { font ->
                     (application as SongeulkkolApp).preview = font
-                    startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_FAMILY, FONT_FAMILY))
+                    startActivity(
+                        Intent(this, PreviewActivity::class.java)
+                            .putExtra(PreviewActivity.EXTRA_FAMILY, FONT_FAMILY)
+                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
+                    )
                 }
                 .onFailure(::showGenerationError)
         }
     }
 
+    /** AI 만들기 확인(시안 1d). 쓴 글자가 없으면 만들 수 없으니 먼저 알린다. */
+    private fun confirmGenerateAi() {
+        val written = session.writtenSamples.size
+        if (written == 0) {
+            showTopDialog("아직 쓴 글자가 없어요. 참고 글자를 먼저 써 주세요.")
+            return
+        }
+        showTopDialog(
+            "쓰신 ${written}자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요. 만드는 동안 화면을 켜 두세요.",
+            title = "AI로 나머지 글자 만들기",
+            negative = "나중에",
+            positive = "만들기",
+        ) { generateAi() }
+    }
+
     /**
      * AI 생성(TODO 0단계): 쓴 음절을 TTF로 만들어 기기 안 모델([DmFontGenerator])로 글자 이미지를 만들고, 폰트로 바꿔 미리보기로 넘어간다.
-     * 입력을 막는 이유는 [generate]와 같다. 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 경과 시간을 보여 준다.
+     * 입력을 막는 이유는 [generate]와 같다. 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 단계와 경과 시간을 전체 화면으로 보여 준다.
      */
     private fun generateAi() {
         isGenerating = true
         setInputEnabled(false)
-        progress = showProgress()
+        val screen = showGenerating("AI가 글자를 만들고 있어요", AI_STEPS)
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
+        val dm = DmFontGenerator(applicationContext)
+        val seg = SegModel(applicationContext, log = { Log.i(LOG_TAG, it) })
+        // 모델 호출 직전이 실제 단계 경계다(생성 스레드에서 오므로 화면 갱신은 메인으로 넘긴다).
         saveQueue.generateComposedSeg(
-            AI_FONT_FAMILY,
-            DmFontGenerator(applicationContext)::generate,
-            SegModel(applicationContext, log = { Log.i(LOG_TAG, it) })::run,
+            fontFamily,
+            { input -> runOnUiThread { screen.setStage(1) }; dm.generate(input) },
+            { response, codepoints -> runOnUiThread { screen.setStage(2) }; seg.run(response, codepoints) },
         ) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
-            progress?.dismiss()
-            progress = null
             if (isDestroyed) return@generateComposedSeg
             setInputEnabled(true)
             result
                 .onSuccess { font ->
+                    screen.setStage(3)
                     font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
                     if (font.askSlots.isNotEmpty()) Log.i(LOG_TAG, "조각을 떼지 못한 슬롯 ${font.askSlots.size}개: ${font.askSlots}")
                     (application as SongeulkkolApp).preview = font
+                    rememberBuilt(font)
                     // 조각을 새로 맞춘 검수 글자를 보여 준다. 글자를 못 구하면 바로 미리보기로 간다.
                     saveQueue.reviewChars { chars ->
                         if (isDestroyed) return@reviewChars
                         val app = application as SongeulkkolApp
-                        val screen = chars.getOrNull()?.takeIf { it.isNotEmpty() }
-                        app.reviewChars = screen
+                        val review = chars.getOrNull()?.takeIf { it.isNotEmpty() }
+                        app.reviewChars = review
                         startActivity(
-                            Intent(this, if (screen != null) ReviewActivity::class.java else PreviewActivity::class.java)
-                                .putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY)
-                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, kind.name),
+                            Intent(this, if (review != null) ReviewActivity::class.java else PreviewActivity::class.java)
+                                .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
+                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
                         )
+                        hideGenerating()
                     }
                 }
-                .onFailure { showGenerationError(it, ai = true) }
+                .onFailure {
+                    hideGenerating()
+                    showGenerationError(it, ai = true)
+                }
         }
+    }
+
+    /** 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다. */
+    private fun rememberBuilt(font: app.songeulkkol.capture.GeneratedFont) {
+        if (!isAiProject) return
+        val mapped = font.report?.mapped ?: font.ai?.mapped ?: return
+        (application as SongeulkkolApp).library.saveTtf(key, font.data, mapped.codePointCount(0, mapped.length))
     }
 
     /**
@@ -703,27 +891,27 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val fixed = session.writtenSamples.ifEmpty { listOf(session.currentSample) }
         isGenerating = true
         setInputEnabled(false)
-        progress = showProgress()
+        showGenerating("글자를 다시 맞추고 있어요", listOf("조각 다시 맞추기"))
         val cookie = System.identityHashCode(this) + 2
         Trace.beginAsyncSection("rebuildComposed", cookie)
-        saveQueue.rebuildComposed(AI_FONT_FAMILY) { result ->
+        saveQueue.rebuildComposed(fontFamily) { result ->
             Trace.endAsyncSection("rebuildComposed", cookie)
             isGenerating = false
-            progress?.dismiss()
-            progress = null
+            hideGenerating()
             if (isDestroyed) return@rebuildComposed
             setInputEnabled(true)
             result
                 .onSuccess { font ->
                     (application as SongeulkkolApp).preview = font
+                    rememberBuilt(font)
                     // 바뀐 글자 중 대표만 미리보기에서 따로 보여 준다(고친 글자 + 슬롯을 함께 쓰는 글자).
                     val affected = fixed.flatMap { affectedGlyphs(it.syllable)?.samples.orEmpty() }.distinct().take(MAX_CHANGED_SHOWN)
                     val changed = fixed.joinToString("") { it.character } + affected.joinToString("") { String(Character.toChars(it.toInt())) }
                     project.endFix()
                     startActivity(
                         Intent(this, PreviewActivity::class.java)
-                            .putExtra(PreviewActivity.EXTRA_FAMILY, AI_FONT_FAMILY)
-                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, kind.name)
+                            .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
+                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, key)
                             .putExtra(PreviewActivity.EXTRA_CHANGED, changed),
                     )
                 }
@@ -740,35 +928,23 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             is SaveQueueException.StoreUnavailable -> "저장소를 열지 못해 만들 수 없어요."
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName}) 이전 폰트는 그대로예요."
         }
-        AlertDialog.Builder(this)
-            .setMessage(message)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("다시 만들기") { _, _ -> rebuildAfterFix() }
-            .show()
+        showTopDialog(message, negative = "취소", positive = "다시 만들기") { rebuildAfterFix() }
     }
 
-    /** 닫을 수 없는 진행 표시. 1초마다 경과 시간을 고친다. */
-    private fun showProgress(): AlertDialog {
-        val started = System.currentTimeMillis()
-        val text = TextView(this).apply { textSize = 16f }
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(pad, pad, pad, pad)
-            addView(ProgressBar(this@CaptureActivity))
-            addView(text)
-        }
-        val dialog = AlertDialog.Builder(this).setView(content).setCancelable(false).show()
-        val tick = object : Runnable {
-            override fun run() {
-                if (!dialog.isShowing) return
-                text.text = "AI가 글자를 만드는 중… ${(System.currentTimeMillis() - started) / 1000}초"
-                text.postDelayed(this, 1000)
-            }
-        }
-        tick.run()
-        return dialog
+    /** 생성 중 전체 화면을 올린다. 끝나면 [hideGenerating]. 그동안 뒤로 가기는 막는다. */
+    private fun showGenerating(heading: String, steps: List<String>): GeneratingOverlay {
+        hideGenerating()
+        val screen = GeneratingOverlay(this, titleText(), heading, steps).apply { padForSystemBars() }
+        overlay = screen
+        blockBack.isEnabled = true
+        root.addView(screen, FrameLayout.LayoutParams(-1, -1))
+        return screen
+    }
+
+    private fun hideGenerating() {
+        overlay?.let(root::removeView)
+        overlay = null
+        blockBack.isEnabled = false
     }
 
     private fun showGenerationError(error: Throwable, ai: Boolean = false) {
@@ -786,20 +962,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             is OutOfMemoryError -> "메모리가 부족해 AI 글자를 만들지 못했어요. 다른 앱을 닫고 다시 시도해 주세요." to true
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
         }
-        val dialog = AlertDialog.Builder(this).setMessage(message)
         if (retry) {
-            dialog.setNegativeButton("취소", null).setPositiveButton("다시 만들기") { _, _ -> if (ai) generateAi() else generate() }
+            showTopDialog(message, negative = "취소", positive = "다시 만들기") { if (ai) generateAi() else generate() }
         } else {
-            dialog.setPositiveButton("확인", null)
+            showTopDialog(message)
         }
-        dialog.show()
     }
 
     private fun confirm(message: String, onConfirm: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setMessage(message)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("넘어가기") { _, _ -> onConfirm() }
-            .show()
+        showTopDialog(message, negative = "취소", positive = "넘어가기", onPositive = onConfirm)
     }
 }

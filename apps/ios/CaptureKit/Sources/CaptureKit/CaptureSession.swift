@@ -172,6 +172,9 @@ public final class CaptureSession {
     }
 
     public var currentSample: SampleSpec { samples[sampleIndex] }
+
+    /// 획이 하나라도 있는 표본(목록 순서). 홈의 진행 막대와 원고지 줄이 쓴 글자를 가린다. Android `writtenSamples`와 같다.
+    public var writtenSamples: [SampleSpec] { samples.filter { written[$0.sampleId]?.strokes.isEmpty == false } }
     private var current: SampleStrokes? { written[currentSample.sampleId] }
 
     /// 현재 표본의 획 역할(확정 순서). 경계 막대와 획 색칠에 쓴다.

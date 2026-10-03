@@ -41,4 +41,33 @@ class StrokeConverterTest {
         val s = StrokeConverter.convert(points(1 to 1, 2 to 2, pressure = null), context, "id", 0u)
         assertTrue("필압 미지원을 0으로 위조하지 않음", s.samples.all { it.pressure == null })
     }
+
+    /**
+     * 칸 확대(칸 크기 ±)가 생성 결과 굵기를 바꾸지 않는다는 근거: 같은 글씨를 칸 변·브러시 폭을 함께 키워 쓰면 저장되는 칸 기준
+     * 굵기(`nominalWidth`)와 칸 좌표 점이 배율과 무관하게 같다. 화면 좌표만 다르고 AI 입력·윤곽은 칸 좌표로 만든다.
+     */
+    @Test
+    fun cellScaleDoesNotChangeStoredWidthOrCellPoints() {
+        fun converted(scale: Double): uniffi.ink_contract.Stroke {
+            val rect = CellRect(100.0, 200.0, 400.0 * scale, 400.0 * scale)
+            val ctx = CaptureSession(SampleSpec.prototype).beginStroke(rect, 6.0 * scale)
+            // 칸 안 같은 상대 위치(0.25, 0.25)→(0.75, 0.75)를 화면 좌표로 쓴다.
+            val pts = points(
+                (rect.left + 0.25 * rect.width) to (rect.top + 0.25 * rect.height),
+                (rect.left + 0.75 * rect.width) to (rect.top + 0.75 * rect.height),
+            )
+            return StrokeConverter.convert(pts, ctx, "id", 0u)
+        }
+        val base = converted(1.0)
+        for (scale in listOf(1.5, 2.0)) {
+            val s = converted(scale)
+            assertEquals(base.tool.nominalWidth, s.tool.nominalWidth, 1e-12)
+            for (i in base.samples.indices) {
+                val a = affineApply(base.canvasToCell, base.samples[i].x, base.samples[i].y)
+                val b = affineApply(s.canvasToCell, s.samples[i].x, s.samples[i].y)
+                assertEquals(a.x, b.x, 1e-9)
+                assertEquals(a.y, b.y, 1e-9)
+            }
+        }
+    }
 }

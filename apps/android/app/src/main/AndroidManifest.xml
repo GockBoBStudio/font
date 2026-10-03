@@ -27,6 +27,11 @@
             android:exported="false"
             android:screenOrientation="locked" />
         <activity
+            android:name=".NewFontActivity"
+            android:exported="false"
+            android:screenOrientation="locked"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ReviewActivity"
             android:exported="false"
             android:screenOrientation="locked" />

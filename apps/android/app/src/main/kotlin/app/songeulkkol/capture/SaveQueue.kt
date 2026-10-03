@@ -372,8 +372,7 @@ class SaveQueue(
         queue.submit {}.get()
     }
 
-    /** 저장소를 닫고 스레드를 멈춘다. 같은 저장소를 다시 여는 테스트에서만 쓴다(앱에서는 프로세스와 함께 산다). */
-    @VisibleForTesting
+    /** 저장소를 닫고 스레드를 멈춘다. 글씨체를 지울 때와 같은 저장소를 다시 여는 테스트에서 쓴다. 닫은 뒤에는 이 큐를 쓰지 않는다. */
     fun close() {
         queue.submit {
             retry?.cancel(false)

@@ -9,10 +9,7 @@ import java.io.File
 
 /** 저장 큐·세션은 화면이 아니라 프로젝트 단위로 산다. 작성 화면을 다시 열어도 저장소를 다시 열지 않는다. */
 class SongeulkkolApp : Application() {
-    /** 작성 화면이 여는 프로젝트. Intent에 이름으로 넣는다([EXTRA_PROJECT]). */
-    enum class Kind { AI, RULE }
-
-    /** 기본 프로젝트: 참고 36자를 쓰고 기기 안 AI(DM-Font, `DmFontGenerator`)로 빠진 슬롯을 덮는 최소 음절(201자)을 만든다. */
+    /** 예전 단일 프로젝트(첫 글씨체로 목록에 오른다, [FontLibrary.migrate]). 폴더는 `filesDir/ai` 그대로다. debug 도구도 이 프로젝트를 쓴다. */
     val ai: CaptureProject by lazy {
         CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
     }
@@ -22,9 +19,31 @@ class SongeulkkolApp : Application() {
         CaptureProject(File(filesDir, "projects"), "prototype", "프로토타입", ContextCompat.getMainExecutor(this))
     }
 
-    fun project(kind: Kind): CaptureProject = when (kind) {
-        Kind.AI -> ai
-        Kind.RULE -> project
+    /** 홈에 보이는 글씨체 목록. */
+    val library: FontLibrary by lazy { FontLibrary(this) }
+
+    private val opened = HashMap<String, CaptureProject>()
+
+    /**
+     * 화면이 여는 프로젝트. `key`는 글씨체 ID이거나 debug 비교용 [RULE]이다. 글씨체마다 저장소가 따로라서 한 번 연 프로젝트는
+     * 닫기 전까지 들고 있는다(작성 화면을 다시 열어도 저장소를 다시 열지 않는다).
+     */
+    fun project(key: String): CaptureProject = when (key) {
+        RULE -> project
+        FontLibrary.LEGACY_ID -> ai
+        else -> opened.getOrPut(key) {
+            val entry = checkNotNull(library[key]) { "없는 글씨체: $key" }
+            CaptureProject(File(filesDir, entry.dir), entry.projectId, entry.name, ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
+        }
+    }
+
+    /** 규칙 기반 비교 프로젝트가 아닌 기본 AI 흐름인지. */
+    fun isAi(key: String) = key != RULE
+
+    /** 글씨체를 지운다. 저장소를 먼저 닫아야 배타 잠금이 풀린다. */
+    fun deleteFont(id: String) {
+        (if (id == FontLibrary.LEGACY_ID) ai else opened.remove(id))?.saveQueue?.close()
+        library.delete(id)
     }
 
     /**
@@ -37,7 +56,9 @@ class SongeulkkolApp : Application() {
     var reviewChars: String? = null
 
     companion object {
-        /** 작성 화면 Intent: 열 프로젝트([Kind] 이름). 없으면 AI 프로젝트. 화면을 다시 만들어도 Intent에 남는다. */
+        /** 화면 Intent: 열 프로젝트(글씨체 ID 또는 [RULE]). 화면을 다시 만들어도 Intent에 남는다. */
         const val EXTRA_PROJECT = "project"
+        /** debug 전용 규칙 기반 236자 프로젝트의 키. */
+        const val RULE = "rule"
     }
 }

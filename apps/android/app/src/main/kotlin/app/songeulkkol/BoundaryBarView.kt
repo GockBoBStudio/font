@@ -28,7 +28,7 @@ class BoundaryBarView(context: Context, private val roleColors: Map<Role, Int>) 
         textSize = 14 * density
         color = Color.WHITE
     }
-    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = app.songeulkkol.ui.Theme.INK }
     private val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2 * density

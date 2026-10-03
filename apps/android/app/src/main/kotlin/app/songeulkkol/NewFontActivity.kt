@@ -1,0 +1,128 @@
+package app.songeulkkol
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import app.songeulkkol.capture.SampleSpec
+import app.songeulkkol.ui.Theme
+import app.songeulkkol.ui.Toolbar
+import app.songeulkkol.ui.batang
+import app.songeulkkol.ui.dp
+import app.songeulkkol.ui.enabledLook
+import app.songeulkkol.ui.label
+import app.songeulkkol.ui.outlineButton
+import app.songeulkkol.ui.primaryButton
+import app.songeulkkol.ui.roundRect
+
+/**
+ * 새 글씨체 이름 입력(시안 1b). 원고지 칸에 이름이 채워지고, 시작 버튼은 도구줄에 있어 키보드에 가리지 않는다.
+ * 입력은 보이지 않는 EditText가 받고 칸은 보여 주기만 한다. 이름은 나중에 바꿀 수 있어야 하지만 바꾸기 화면은 아직 없다.
+ */
+class NewFontActivity : ComponentActivity() {
+    private lateinit var input: EditText
+    private lateinit var cellsRow: LinearLayout
+    private lateinit var counter: TextView
+    private lateinit var start: android.widget.Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val max = FontLibrary.MAX_NAME
+        input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(android.text.InputFilter.LengthFilter(max))
+            // 칸이 입력을 보여 주므로 이 뷰는 화면에 보이지 않게 둔다(키보드·IME 조합은 그대로 받는다).
+            alpha = 0f
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) = refresh()
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
+            setOnEditorActionListener { _, _, _ -> begin(); true }
+        }
+        val back = outlineButton("닫기") { finish() }
+        start = primaryButton("시작하기") { begin() }
+        val toolbar = Toolbar(this)
+        toolbar.row(72, listOf(back, label("새 글씨체", 18f, serif = true, bold = true)), listOf(start), divider = true)
+
+        cellsRow = LinearLayout(this).apply { background = roundRect(Color.TRANSPARENT, 0f, Theme.GRID, 2f) }
+        counter = label("", 14f, Theme.SUB)
+        val total = SampleSpec.aiReferences.size
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(if (resources.configuration.smallestScreenWidthDp >= 600) 64 else 24), dp(56), dp(24), 0)
+            addView(label("1 / 2 · 이름 정하기", 15f, Theme.SUB))
+            addView(label("글씨체 이름을\n먼저 적어 주세요", 34f, serif = true, bold = true).apply { setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+            addView(cellsRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(32) })
+            addView(counter, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+            addView(
+                label("다음 화면에서 펜으로 ${total}자를 써요. 나머지 글자는 AI가 만들어요.", 16f, Theme.INK).apply {
+                    background = roundRect(Theme.SURFACE, 16f, Theme.LINE)
+                    setPadding(dp(24), dp(22), dp(24), dp(22))
+                    setLineSpacing(0f, 1.3f)
+                },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(32); marginEnd = dp(24) },
+            )
+            addView(input, LinearLayout.LayoutParams(1, 1))
+        }
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Theme.BG)
+                padForSystemBars()
+                addView(toolbar, LinearLayout.LayoutParams(-1, -2))
+                addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            },
+        )
+        content.setOnClickListener { focusInput() }
+        cellsRow.setOnClickListener { focusInput() }
+        refresh()
+        input.post { focusInput() }
+    }
+
+    private fun focusInput() {
+        input.requestFocus()
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(input, 0)
+    }
+
+    private fun refresh() {
+        val max = FontLibrary.MAX_NAME
+        val typed = input.text.toString()
+        val chars = typed.codePoints().toArray().map { String(Character.toChars(it)) }
+        // 칸이 화면 폭을 넘지 않게 줄인다(긴 이름도 커서가 보이게).
+        val count = maxOf(7, chars.size + 1)
+        val available = resources.displayMetrics.widthPixels - dp(if (resources.configuration.smallestScreenWidthDp >= 600) 64 else 24) - dp(24) - dp(8)
+        val cell = minOf(dp(60), available / count)
+        cellsRow.removeAllViews()
+        // 이름 칸은 최대 7칸까지만 보이고, 더 길면 칸을 늘린다(마지막 빈칸에 커서).
+        for (i in 0 until count) {
+            val box = TextView(this).apply {
+                gravity = Gravity.CENTER
+                typeface = batang(true)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 34f)
+                setTextColor(Theme.INK)
+                text = chars.getOrNull(i) ?: ""
+                background = if (i == chars.size) roundRect(Theme.SELECTED_BG, 0f, Theme.ACCENT, 2f) else roundRect(Color.TRANSPARENT, 0f, Theme.GRID_SOFT, 1f)
+            }
+            cellsRow.addView(box, LinearLayout.LayoutParams(cell, cell))
+        }
+        counter.text = "${chars.size} / ${max}자 · 나중에 바꿀 수 있어요"
+        start.enabledLook(typed.isNotBlank())
+    }
+
+    private fun begin() {
+        val name = input.text.toString().trim()
+        if (name.isEmpty()) return
+        val entry = (application as SongeulkkolApp).library.add(name)
+        startActivity(Intent(this, CaptureActivity::class.java).putExtra(SongeulkkolApp.EXTRA_PROJECT, entry.id))
+        finish()
+    }
+}

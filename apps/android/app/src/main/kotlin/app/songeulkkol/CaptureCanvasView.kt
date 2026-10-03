@@ -25,7 +25,7 @@ class CaptureCanvasView(context: Context) : View(context) {
     private val border = Paint().apply {
         style = Paint.Style.STROKE
         strokeWidth = resources.displayMetrics.density
-        color = Color.LTGRAY
+        color = app.songeulkkol.ui.Theme.GRID
     }
 
     /**
@@ -64,10 +64,30 @@ class CaptureCanvasView(context: Context) : View(context) {
     /** 칸 크기가 바뀌면 저장된 획을 새 칸에 맞춰 다시 그려야 한다. */
     var onCellChanged: (() -> Unit)? = null
 
+    /**
+     * 칸 확대 배율(기본 1.0 = 16mm). 확대해서 쓰고 저장은 칸 기준 좌표로 하므로(`canvasToCell`) 원래 크기로 줄여 읽는 것과 같다.
+     * 획 굵기도 칸에 비례해 키워야 칸 대비 굵기가 같아 AI 입력·폰트 굵기가 변하지 않는다. 화면이 좁아 칸이 잘리면 [effectiveScale]이 더 작다.
+     */
+    var scale = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            layoutCell()
+        }
+
+    /** 실제로 적용된 배율(화면 80% 상한을 반영). 브러시 폭에 곱한다. 배치 전에는 1. */
+    val effectiveScale: Float get() = if (cellRect.isEmpty) 1f else (cellRect.width / cellPx).toFloat()
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val side = min(min(w * 0.8f, h * 0.8f), cellPx).toDouble()
-        cellRect = CellRect((w - side) / 2, (h - side) / 2, side, side)
+        layoutCell()
+    }
+
+    private fun layoutCell() {
+        if (width <= 0 || height <= 0) return
+        val side = min(min(width * 0.8f, height * 0.8f), cellPx * scale).toDouble()
+        cellRect = CellRect((width - side) / 2, (height - side) / 2, side, side)
+        invalidate()
         onCellChanged?.invoke()
     }
 
@@ -112,7 +132,7 @@ class CaptureCanvasView(context: Context) : View(context) {
         for (e in strokes) canvas.withMatrix(e.transform) { renderer.draw(this, e.stroke, e.transform) }
     }
 
-    private companion object {
+    companion object {
         const val CELL_MM = 16f
         const val MM_PER_INCH = 25.4f
 

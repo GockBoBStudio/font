@@ -24,6 +24,13 @@ targets:
         buildPhase: resources
       - path: ../android/app/src/main/assets/guide/OFL.txt
         buildPhase: resources
+      - path: ../android/app/src/main/assets/guide/OFL-GowunBatang.txt
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/guide/OFL-GowunDodum.txt
+        buildPhase: resources
+      # UI 글꼴(Gowun Batang·Dodum, OFL). Android `res/font`의 KS X 1001 부분 글꼴을 함께 쓴다.
+      - path: ../android/app/src/main/res/font
+        buildPhase: resources
     dependencies:
       - package: CaptureKit
       - sdk: PencilKit.framework
@@ -34,6 +41,10 @@ targets:
         UILaunchScreen: {}
         # 밝은 화면만 쓴다(다크 모드 미지원).
         UIUserInterfaceStyle: Light
+        UIAppFonts:
+          - gowunbatang_bold.ttf
+          - gowunbatang_regular.ttf
+          - gowundodum_regular.ttf
         UIApplicationSupportsMultipleScenes: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

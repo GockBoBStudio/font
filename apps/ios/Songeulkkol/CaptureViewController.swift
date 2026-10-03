@@ -12,13 +12,16 @@ import UIKit
 /// 표본에 들어갈 때 저장된 획을 다시 그린다. 복원이 끝날 때까지 입력을 막아 획 목록이 어긋나지 않게 한다.
 final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private static let toolWidth: CGFloat = 6
-    private static let roleColors: [Role: UIColor] = [.l: .systemBlue, .v: .systemRed, .t: .systemGreen]
+    private static let roleColors: [Role: UIColor] = [.l: Theme.roleL, .v: Theme.roleV, .t: Theme.roleT]
+    /// 칸 확대 배율 단계(1.0 = 16mm). Android와 같다.
+    private static let cellScales: [CGFloat] = [0.75, 1, 1.25, 1.5, 2]
+    private static let scaleKey = "cellScaleIndex"
     private static let roleNames: [Role: String] = [.l: "초성", .v: "중성", .t: "종성"]
-    private static let fontFamily = "손글꼴 프로토타입"
     /// 생성 소요 시간 계측(Instruments). 글자 내용은 남기지 않는다.
     private static let signposter = OSSignposter(subsystem: "app.songeulkkol", category: "generation")
 
     private let project: CaptureProject
+    private let fontId: String
     private var session: CaptureSession { project.session }
     private var saveQueue: SaveQueue { project.saveQueue }
 
@@ -31,15 +34,21 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     /// 다시 쓰기·다음 글자·복원처럼 사용자가 직접 시킨(그리고 정착 상태를 확인한) 동작에서만 바뀐다.
     private let confirmedOverlay = UIImageView()
     private let cellView = GuideCellView()
-    private let prompt = UILabel()
-    private let saveStatus = UILabel()
+    private let titleLabel = Theme.label("", size: 17, bold: true, serif: true)
+    private let subLabel = Theme.label("", size: 13, color: Theme.sub)
+    private let strip = PaperStripView()
+    private let emptyHint = Theme.label("쓰면 획이 여기에 나타나요", size: 14, color: Theme.faint)
+    private let scaleLabel = Theme.label("", size: 14)
+    private var scaleIndex = 1
+    private var cellWidth: NSLayoutConstraint!
+    /// 저장 상태 문구와 문제 여부. 부제에 붙인다.
+    private var saveNote = "자동 저장됨"
+    private var saveProblem = false
     /// 다시 나눈 결과 확인 요청 같은 짧은 안내. 다음 획·글자에서 지운다.
     private let notice = UILabel()
     private lazy var boundaryBar = BoundaryBarView(roleColors: Self.roleColors)
     private var editButtons: [UIButton] = []
-    private lazy var generateItem = UIBarButtonItem(
-        title: "만들기", primaryAction: UIAction { [weak self] _ in self?.generate() }
-    )
+    private lazy var generateButton = Theme.primaryButton("만들기") { [weak self] in self?.generate() }
     private var isGenerating = false
     /// 복원·다시 그리기·생성이 정한 입력 허용 여부. 저장 밀림과 합쳐 적용한다.
     private var inputRequested = false
@@ -75,8 +84,18 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     override var undoManager: UndoManager? { disabledUndoManager }
 
-    init(project: CaptureProject) {
+    /// 칸이 커진 만큼 획 굵기도 키워야 칸 대비 굵기가 같다(생성 결과 굵기 유지). 배치 전에는 기본값.
+    /// 만드는 폰트의 내부 이름. 글씨체마다 달라야 같은 기기에 여러 개를 설치해도 겹치지 않는다.
+    private var fontFamily: String { FontLibrary.shared.entry(fontId)?.name ?? "손글꼴" }
+
+    private var toolWidth: CGFloat {
+        let side = cellView.bounds.width
+        return Self.toolWidth * (side > 0 ? side / GuideCellView.side : 1)
+    }
+
+    init(project: CaptureProject, fontId: String) {
         self.project = project
+        self.fontId = fontId
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -87,11 +106,9 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "작성"
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Theme.bg
 
         saveQueue.onStatus = { [weak self] in self?.show($0) }
-        navigationItem.rightBarButtonItem = generateItem
 
         #if DEBUG
             // 시뮬레이터 확인용. 측정용 release 빌드는 펜만 받는다(Android debug 빌드의 손가락 허용과 같다).
@@ -120,81 +137,124 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             self.applyInputState()
         }
 
-        prompt.font = .systemFont(ofSize: 28, weight: .semibold)
-        prompt.textAlignment = .center
-        saveStatus.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        saveStatus.textColor = .secondaryLabel
-        saveStatus.textAlignment = .center
-        notice.font = .systemFont(ofSize: 15)
-        notice.textColor = .systemOrange
+        notice.font = Theme.dodum(15)
+        notice.textColor = Theme.accent
         notice.textAlignment = .center
         notice.numberOfLines = 0
+        scaleIndex = min(Self.cellScales.count - 1, max(0, UserDefaults.standard.object(forKey: Self.scaleKey) as? Int ?? 1))
         boundaryBar.onBoundaries = { [weak self] in self?.setBoundaries(first: $0, second: $1) }
 
-        func button(_ title: String, _ action: @escaping () -> Void) -> UIButton {
-            let b = UIButton(configuration: .bordered(), primaryAction: UIAction(title: title) { _ in action() })
+        func edit(_ b: UIButton) -> UIButton {
             editButtons.append(b)
             return b
         }
-        let buttons = UIStackView(arrangedSubviews: [
-            button("되돌리기") { [weak self] in self?.undo() },
-            button("글자 다시 쓰기") { [weak self] in self?.rewrite() },
-            button("이전 글자") { [weak self] in self?.previousSample() },
-            button("다음 글자") { [weak self] in self?.nextSample(force: false) },
+        let back = Theme.squareButton("‹") { [weak self] in self?.navigationController?.popViewController(animated: true) }
+        let titleBox = UIStackView(arrangedSubviews: [titleLabel, subLabel])
+        titleBox.axis = .vertical
+        titleBox.spacing = 2
+        let undoButton = edit(Theme.outlineButton("되돌리기") { [weak self] in self?.undo() })
+        let rewriteButton = edit(Theme.outlineButton("글자 지우기") { [weak self] in self?.rewrite() })
+        let toolbar = Theme.toolbar(left: [back, titleBox], right: [undoButton, rewriteButton, generateButton])
+
+        let previous = edit(Theme.outlineButton("‹\n이전", size: 15, height: 74) { [weak self] in self?.previousSample() })
+        let next = edit(Theme.outlineButton("›\n다음", size: 15, height: 74) { [weak self] in self?.nextSample(force: false) })
+        for b in [previous, next] {
+            b.contentEdgeInsets = .zero
+            b.widthAnchor.constraint(equalToConstant: 72).isActive = true
+        }
+        let scaleMinus = edit(Theme.squareButton("−", side: 36, size: 18) { [weak self] in self?.stepScale(-1) })
+        let scalePlus = edit(Theme.squareButton("+", side: 36, size: 18) { [weak self] in self?.stepScale(1) })
+        scaleLabel.textAlignment = .center
+        scaleLabel.widthAnchor.constraint(equalToConstant: 52).isActive = true
+
+        func legend(_ color: UIColor, _ name: String) -> UIView {
+            let dot = UIView()
+            dot.backgroundColor = color
+            dot.layer.cornerRadius = 3
+            dot.widthAnchor.constraint(equalToConstant: 10).isActive = true
+            dot.heightAnchor.constraint(equalToConstant: 10).isActive = true
+            let row = UIStackView(arrangedSubviews: [dot, Theme.label(name, size: 13, color: Theme.sub)])
+            row.spacing = 6
+            row.alignment = .center
+            return row
+        }
+        let separator = UIView()
+        separator.backgroundColor = Theme.line
+        separator.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        separator.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        let infoRow = UIStackView(arrangedSubviews: [
+            Theme.label("획 나누기 · 손잡이를 끌어 고치세요", size: 13, color: Theme.sub), UIView(),
+            legend(Theme.roleL, "초성"), legend(Theme.roleV, "중성"), legend(Theme.roleT, "종성"), separator,
+            Theme.label("칸 크기", size: 13, color: Theme.sub), scaleMinus, scaleLabel, scalePlus,
         ])
-        buttons.spacing = 12
-        buttons.distribution = .fillEqually
+        infoRow.spacing = 16
+        infoRow.alignment = .center
+
+        let barWrap = UIView()
+        for v in [boundaryBar, emptyHint] as [UIView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            barWrap.addSubview(v)
+            NSLayoutConstraint.activate([
+                v.topAnchor.constraint(equalTo: barWrap.topAnchor), v.bottomAnchor.constraint(equalTo: barWrap.bottomAnchor),
+                v.leadingAnchor.constraint(equalTo: barWrap.leadingAnchor), v.trailingAnchor.constraint(equalTo: barWrap.trailingAnchor),
+            ])
+        }
+        emptyHint.textAlignment = .center
+        emptyHint.layer.borderWidth = 1
+        emptyHint.layer.borderColor = Theme.outline.cgColor
+        emptyHint.layer.cornerRadius = 6
+        barWrap.heightAnchor.constraint(equalToConstant: 44).isActive = true
+
+        let stripRow = UIStackView(arrangedSubviews: [previous, strip, next])
+        stripRow.spacing = 12
+        stripRow.alignment = .center
+        let guideText = Theme.label("아래 칸에 펜으로 쓰세요 · 가운데 빨간 칸의 글자가 지금 쓸 글자예요", size: 13, color: Theme.sub)
+        guideText.textAlignment = .center
 
         confirmedOverlay.isUserInteractionEnabled = false
         // 이미지는 `canvas.bounds` 그대로 렌더링하고 뷰도 같은 프레임(아래 제약)으로 두므로 1:1로 맞는다.
         confirmedOverlay.contentMode = .scaleToFill
 
-        for v in [prompt, saveStatus, notice, cellView, canvas, confirmedOverlay, boundaryBar, buttons] as [UIView] {
+        // 누를 수 있는 요소는 모두 위쪽(도구줄·원고지 줄)에 둔다. 아래쪽은 쓰는 손바닥이 닿는다.
+        let top = UIStackView(arrangedSubviews: [notice, infoRow, barWrap, stripRow, guideText])
+        top.axis = .vertical
+        top.spacing = 12
+        top.setCustomSpacing(24, after: barWrap)
+        for v in [toolbar, top, cellView, canvas, confirmedOverlay] as [UIView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(v)
         }
         let guide = view.safeAreaLayoutGuide
-        let preferredCellWidth = cellView.widthAnchor.constraint(equalToConstant: GuideCellView.side)
-        preferredCellWidth.priority = .defaultHigh
+        cellWidth = cellView.widthAnchor.constraint(equalToConstant: GuideCellView.side)
+        cellWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            preferredCellWidth,
-            prompt.topAnchor.constraint(equalTo: guide.topAnchor, constant: 16),
-            prompt.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            prompt.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            saveStatus.topAnchor.constraint(equalTo: prompt.bottomAnchor, constant: 4),
-            saveStatus.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            saveStatus.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            notice.topAnchor.constraint(equalTo: saveStatus.bottomAnchor, constant: 4),
-            notice.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
-            notice.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
+            cellWidth,
+            toolbar.topAnchor.constraint(equalTo: guide.topAnchor),
+            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            top.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 16),
+            top.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
+            top.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
 
             cellView.centerXAnchor.constraint(equalTo: canvas.centerXAnchor),
             cellView.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
             cellView.widthAnchor.constraint(equalTo: cellView.heightAnchor),
-            cellView.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, multiplier: 0.8),
-            cellView.heightAnchor.constraint(lessThanOrEqualTo: guide.heightAnchor, multiplier: 0.6),
+            cellView.widthAnchor.constraint(lessThanOrEqualTo: canvas.widthAnchor, multiplier: 0.8),
+            cellView.heightAnchor.constraint(lessThanOrEqualTo: canvas.heightAnchor, multiplier: 0.8),
 
-            // 캔버스는 화면 전체. 칸 밖으로 나간 획도 자르지 않고 기록한다.
-            canvas.topAnchor.constraint(equalTo: notice.bottomAnchor, constant: 8),
+            // 캔버스는 남은 화면 전체. 칸 밖으로 나간 획도 자르지 않고 기록한다.
+            canvas.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 8),
             canvas.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            canvas.bottomAnchor.constraint(equalTo: boundaryBar.topAnchor, constant: -8),
+            canvas.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             // 확정 획 색 레이어는 캔버스와 정확히 같은 자리. 이미지도 `canvas.bounds`로 렌더링해 1:1로 맞춘다.
             confirmedOverlay.topAnchor.constraint(equalTo: canvas.topAnchor),
             confirmedOverlay.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             confirmedOverlay.trailingAnchor.constraint(equalTo: canvas.trailingAnchor),
             confirmedOverlay.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
-
-            // 경계 막대는 캔버스 밖 자기 줄에 둔다. 캔버스와 겹치면 막대를 끄는 손가락이 획으로 들어간다.
-            boundaryBar.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
-            boundaryBar.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
-            boundaryBar.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -12),
-
-            buttons.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
-            buttons.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
-            buttons.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -16),
         ])
+        applyScale()
         refresh()
         restore()
     }
@@ -213,6 +273,13 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             refresh()
             requestRedraw()
         }
+    }
+
+    /// 홈 카드의 진행 막대용. 홈이 다시 그려지기(viewWillAppear) 전에 갱신해야 해서 viewDidDisappear가 아니라 여기서 한다.
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        let written = session.writtenSamples.count
+        FontLibrary.shared.update(fontId) { $0.written = written }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -241,7 +308,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     // MARK: PKCanvasViewDelegate
 
     func canvasViewDidBeginUsingTool(_: PKCanvasView) {
-        session.beginStroke(cellRect: cellRect, toolWidth: Self.toolWidth)
+        session.beginStroke(cellRect: cellRect, toolWidth: toolWidth)
         setEditingEnabled(false)
     }
 
@@ -259,7 +326,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         // 앱이 직접 지우거나 다시 칠한 경우 `drawn`을 먼저 맞추므로 개수가 같다.
         guard strokes.count > drawn.count else { return }
         for pk in strokes[drawn.count...] {
-            let result = session.contextForCommittedStroke(pk, cellRect: cellRect, toolWidth: Self.toolWidth)
+            let result = session.contextForCommittedStroke(pk, cellRect: cellRect, toolWidth: toolWidth)
             let committed = session.commit(context: result.context) { id, order in
                 StrokeConverter.convert(pk, context: result.context, strokeId: id, order: order)
             }
@@ -313,7 +380,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 self?.nextSample(force: true)
             }
         } catch CaptureSessionError.noMoreSamples {
-            prompt.text = "표본을 모두 작성했습니다"
+            subLabel.text = "글자를 모두 작성했어요"
         } catch {}
     }
 
@@ -365,7 +432,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 setInputEnabled(true)
             case .failure:
                 // 저장되지 않은 획이 있거나 저장소를 읽지 못했다. 빈 캔버스에 입력을 받지 않고 잠시 후 다시 그린다.
-                prompt.text = "저장을 기다리는 중…"
+                setSaveNote("저장을 기다리는 중…", problem: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                     guard let self, session.currentSample.sampleId == sample.sampleId else { return }
                     refresh()
@@ -379,11 +446,45 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     private func refresh() {
         let sample = session.currentSample
-        let step = "\(session.sampleIndex + 1)/\(session.samples.count)" + (sample.groupLabel.map { " (\($0))" } ?? "")
-        prompt.text = "\(step)  \(sample.character)"
+        let samples = session.samples
+        let writtenIds = Set(session.writtenSamples.map(\.sampleId))
+        let written = Set(samples.indices.filter { writtenIds.contains(samples[$0].sampleId) })
+        strip.show(chars: samples.map(\.character), written: written, index: session.sampleIndex, animate: isViewLoaded && view.window != nil)
+        titleLabel.text = FontLibrary.shared.entry(fontId)?.name ?? "작성"
+        updateSub()
         cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
         notice.text = session.rolesFitBar ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
         showRoles()
+    }
+
+    /// 부제: 지금 글자 위치와 저장 상태.
+    private func updateSub() {
+        subLabel.text = "\(session.sampleIndex + 1) / \(session.samples.count)자 · \(saveNote)"
+        subLabel.textColor = saveProblem ? .systemRed : Theme.sub
+    }
+
+    private func setSaveNote(_ note: String, problem: Bool) {
+        saveNote = note
+        saveProblem = problem
+        updateSub()
+    }
+
+    /// 칸 크기를 한 단계 바꾼다. 칸이 바뀌면 저장된 획을 새 칸에 맞춰 다시 그린다(그동안 입력은 막힌다).
+    private func stepScale(_ delta: Int) {
+        let next = min(Self.cellScales.count - 1, max(0, scaleIndex + delta))
+        guard next != scaleIndex else { return }
+        scaleIndex = next
+        UserDefaults.standard.set(next, forKey: Self.scaleKey)
+        applyScale()
+        view.layoutIfNeeded()
+        // 새 칸 굵기로 다음 획이 그려지도록 도구를 다시 정하고, 저장된 획을 새 칸에 맞춰 다시 그린다.
+        toolRole = nil
+        requestRedraw()
+    }
+
+    private func applyScale() {
+        cellWidth.constant = GuideCellView.side * Self.cellScales[scaleIndex]
+        scaleLabel.text = "\(Int(16 * Self.cellScales[scaleIndex]))mm"
     }
 
     /// 획이 더해지거나 지워졌다. 이전 안내를 지우고 다시 칠한다.
@@ -414,9 +515,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         if toolRole != session.provisionalRole {
             toolRole = session.provisionalRole
             // monoline은 필압에 반응하지 않아 pen을 쓴다(필압 테스트 화면 피드백용, Android pressurePen과 대응).
-            canvas.tool = PKInkingTool(.pen, color: Self.roleColors[session.provisionalRole] ?? .label, width: Self.toolWidth)
+            canvas.tool = PKInkingTool(.pen, color: Self.roleColors[session.provisionalRole] ?? .label, width: toolWidth)
         }
         boundaryBar.show(roles: roles, hasFinal: session.currentSample.layout.hasFinal, uncertain: session.needsCheck)
+        emptyHint.isHidden = !roles.isEmpty
     }
 
     /// `drawn`에 기록된 지금 역할 색으로 확정 획을 다시 그려 `confirmedOverlay`에 얹는다. `canvas.drawing`은
@@ -437,12 +539,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     }
 
     private func show(_ status: SaveQueue.Status) {
-        var text = "저장 r\(status.revision)"
-        if status.pending > 0 { text += " · 대기 \(status.pending)" }
-        if status.backlogged { text += " · 저장이 밀려 잠시 쓸 수 없어요" }
-        if let error = status.lastError { text += " · \(error)" }
-        saveStatus.text = text
-        saveStatus.textColor = status.lastError == nil && !status.backlogged ? .secondaryLabel : .systemRed
+        var text = "자동 저장됨"
+        if status.pending > 0 { text = "저장 중 (\(status.pending))" }
+        if status.backlogged { text = "저장이 밀려 잠시 쓸 수 없어요" }
+        if let error = status.lastError { text = "저장 실패: \(error)" }
+        setSaveNote(text, problem: status.lastError != nil || status.backlogged)
         if saveBacklogged != status.backlogged {
             saveBacklogged = status.backlogged
             applyInputState()
@@ -476,9 +577,9 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     /// 펜이 닿아 있거나 복원 중이면 편집 버튼·경계 막대와 함께 만들기도 막는다(펜 접촉 중 생성 유예).
     private func setEditingEnabled(_ enabled: Bool) {
-        editButtons.forEach { $0.isEnabled = enabled }
+        editButtons.forEach { Theme.setEnabled($0, enabled) }
         boundaryBar.isEnabled = enabled
-        generateItem.isEnabled = enabled && !isGenerating
+        Theme.setEnabled(generateButton, enabled && !isGenerating)
     }
 
     // MARK: 생성
@@ -490,15 +591,17 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         isGenerating = true
         setInputEnabled(false)
         let interval = Self.signposter.beginInterval("generate")
-        saveQueue.generate(family: Self.fontFamily) { [weak self] result in
+        saveQueue.generate(family: fontFamily) { [weak self] result in
             Self.signposter.endInterval("generate", interval)
             guard let self else { return }
             isGenerating = false
             setInputEnabled(true)
             switch result {
             case let .success(font):
+                // 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다.
+                FontLibrary.shared.saveTTF(fontId, data: font.data, glyphs: font.report.mapped.count)
                 navigationController?.pushViewController(
-                    PreviewViewController(font: font, family: Self.fontFamily), animated: true
+                    PreviewViewController(font: font, family: fontFamily, fontId: fontId), animated: true
                 )
             case let .failure(error):
                 showGenerationError(error)

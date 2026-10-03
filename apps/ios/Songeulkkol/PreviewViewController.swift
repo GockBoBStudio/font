@@ -1,16 +1,29 @@
 import CaptureKit
 import UIKit
 
-/// 생성한 폰트 미리보기와 내보내기. 폰트는 앱 안에서만 쓰고 시스템에 등록하지 않는다(5단계 범위).
+/// 완성 화면: 만든 폰트로 예시 문장을 보고, 직접 써 보고, 내보낸다(Android `PreviewActivity`와 같은 구성).
+/// 이미 저장돼 있으니 저장 버튼은 없다. 동작은 모두 위쪽 도구줄에 있다. 폰트는 앱 안에서만 쓰고 시스템에 등록하지 않는다.
 final class PreviewViewController: UIViewController {
+    /// 예시 글자 크기(작게·보통·크게, pt).
+    private static let sizes: [CGFloat] = [32, 46, 62]
+    static let sample = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
+
     private let font: GeneratedFont
     private let family: String
+    private let fontId: String
     /// 공유용 임시 복사본. 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않는다.
     private var exportURL: URL?
+    private var sizeIndex = 1
+    private let sampleView = UITextView()
+    private let tryView = UITextView()
+    private var userFont: UIFont?
+    private var toggles: [UILabel] = []
+    private var exportButton: UIButton?
 
-    init(font: GeneratedFont, family: String) {
+    init(font: GeneratedFont, family: String, fontId: String) {
         self.font = font
         self.family = family
+        self.fontId = fontId
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -19,77 +32,110 @@ final class PreviewViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "미리보기"
-        view.backgroundColor = .systemBackground
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: "내보내기", primaryAction: UIAction { [weak self] _ in self?.export() }
-        )
-
+        view.backgroundColor = Theme.bg
         let report = font.report
-        let summary = Self.footnote("r\(font.revision) · 조합 \(report.mapped.count)자 · 비어 있는 자모 자리 \(report.missingSlotCount)개")
 
-        let sample = UITextView()
-        sample.text = report.mapped
-        // 여러 줄을 입력해도 화면 밖으로 커지지 않게 높이를 고정하고 안에서 스크롤한다(커서가 보이게 유지됨).
-        sample.isScrollEnabled = true
-        sample.layer.borderColor = UIColor.separator.cgColor
-        sample.layer.borderWidth = 1
-        sample.layer.cornerRadius = 8
-        do {
-            sample.font = try FontPreview.makeFont(data: font.data, size: 96)
-        } catch {
-            summary.text = "폰트를 읽지 못했어요."
-            summary.textColor = .systemRed
+        let back = Theme.outlineButton("‹ 홈") { [weak self] in self?.navigationController?.popToRootViewController(animated: true) }
+        let name = FontLibrary.shared.entry(fontId)?.name ?? "미리보기"
+        let (titleBox, _, sub) = Theme.titleBlock(title: name, sub: "✓ 저장됨 · \(report.mapped.count)자")
+        sub.textColor = Theme.ok
+        let export = Theme.outlineButton("내보내기") { [weak self] in self?.showExportMenu() }
+        exportButton = export
+        let toolbar = Theme.toolbar(left: [back, titleBox], right: [export])
+
+        var failure: String?
+        do { userFont = try FontPreview.makeFont(data: font.data, size: 46) } catch { failure = "폰트를 읽지 못했어요." }
+
+        sampleView.text = report.mapped
+        sampleView.isEditable = false
+        for v in [sampleView, tryView] {
+            v.backgroundColor = Theme.surface
+            v.textColor = Theme.ink
+            v.layer.cornerRadius = 16
+            v.layer.borderWidth = 1
+            v.layer.borderColor = Theme.line.cgColor
+            v.textContainerInset = UIEdgeInsets(top: 12, left: 28, bottom: 12, right: 28)
         }
+        tryView.layer.borderWidth = 2
+        tryView.layer.borderColor = Theme.ink.cgColor
+        tryView.keyboardDismissMode = .interactive
 
-        let hint = Self.footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
+        let toggle = sizeToggle()
+        let heading = UIStackView(arrangedSubviews: [Theme.label("예시 문장", size: 20, bold: true, serif: true), UIView(), toggle])
+        heading.alignment = .center
 
-        let supplement = UILabel()
-        supplement.numberOfLines = 0
-        supplement.font = .preferredFont(forTextStyle: .body)
-        if !report.supplement.isEmpty {
-            let lines = report.supplement.map { "\($0.syllable) (\($0.groupLabel)) — \($0.slots.joined(separator: ", "))" }
-            supplement.text = "더 쓸 글자 \(report.supplement.count)자\n" + lines.joined(separator: "\n")
+        let hint = Theme.label("만들지 못한 글자는 시스템 글꼴로 보여요.", size: 14, color: Theme.sub)
+        let summary = Theme.label(failure ?? "r\(font.revision) · 조합 \(report.mapped.count)자 · 비어 있는 자모 자리 \(report.missingSlotCount)개", size: 13, color: failure == nil ? Theme.sub : .systemRed)
+        summary.numberOfLines = 0
+
+        func block(_ text: String?) -> UILabel? {
+            guard let text else { return nil }
+            let l = Theme.label(text, size: 16)
+            l.numberOfLines = 0
+            return l
         }
-        let missing = UILabel()
-        missing.numberOfLines = 0
-        missing.font = .preferredFont(forTextStyle: .body)
-        if !report.writtenUnmapped.isEmpty {
-            let lines = report.writtenUnmapped.map { "\($0.syllable) — \($0.slots.joined(separator: ", ")) 없음" }
-            missing.text = "만들지 못한 글자\n" + lines.joined(separator: "\n")
-        }
+        let supplement = block(report.supplement.isEmpty ? nil : "더 쓸 글자 \(report.supplement.count)자\n" + report.supplement.map { "\($0.syllable) (\($0.groupLabel)) — \($0.slots.joined(separator: ", "))" }.joined(separator: "\n"))
+        let missing = block(report.writtenUnmapped.isEmpty ? nil : "만들지 못한 글자\n" + report.writtenUnmapped.map { "\($0.syllable) — \($0.slots.joined(separator: ", ")) 없음" }.joined(separator: "\n"))
 
-        let stack = UIStackView(arrangedSubviews: [summary, sample, hint, supplement, missing])
+        let stack = UIStackView(arrangedSubviews: [heading, sampleView, Theme.label("직접 써 보기", size: 20, bold: true, serif: true), tryView, hint, summary] + [supplement, missing].compactMap { $0 })
         stack.axis = .vertical
-        stack.spacing = 16
-        // 만들지 못한 글자 목록이 길거나 키보드가 올라와도 모든 내용에 닿을 수 있게 스크롤 안에 둔다.
+        stack.spacing = 14
+        stack.setCustomSpacing(28, after: sampleView)
         let scroll = UIScrollView()
         scroll.keyboardDismissMode = .interactive
-        for v in [scroll, stack] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
+        for v in [toolbar, scroll, stack] { v.translatesAutoresizingMaskIntoConstraints = false }
+        view.addSubview(toolbar)
         view.addSubview(scroll)
         scroll.addSubview(stack)
         let content = scroll.contentLayoutGuide
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            sample.heightAnchor.constraint(equalToConstant: 260),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 32),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -32),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -40),
+            sampleView.heightAnchor.constraint(equalToConstant: 260),
+            tryView.heightAnchor.constraint(equalToConstant: 260),
         ])
+        applySize()
     }
 
-    private static func footnote(_ text: String) -> UILabel {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.font = .preferredFont(forTextStyle: .footnote)
-        label.textColor = .secondaryLabel
-        label.text = text
-        return label
+    private func sizeToggle() -> UIView {
+        let row = UIStackView()
+        row.layer.borderWidth = 1
+        row.layer.borderColor = Theme.outline.cgColor
+        row.layer.cornerRadius = 10
+        row.clipsToBounds = true
+        for (i, text) in ["작게", "보통", "크게"].enumerated() {
+            let l = PaddedLabel()
+            l.text = text
+            l.font = Theme.dodum(15)
+            l.textAlignment = .center
+            l.isUserInteractionEnabled = true
+            l.addGestureRecognizer(TapGesture { [weak self] in
+                self?.sizeIndex = i
+                self?.applySize()
+            })
+            toggles.append(l)
+            row.addArrangedSubview(l)
+        }
+        return row
+    }
+
+    private func applySize() {
+        let size = Self.sizes[sizeIndex]
+        let face = userFont?.withSize(size)
+        for v in [sampleView, tryView] { v.font = face ?? .systemFont(ofSize: size) }
+        for (i, l) in toggles.enumerated() {
+            l.textColor = i == sizeIndex ? .white : Theme.ink
+            l.backgroundColor = i == sizeIndex ? Theme.ink : .clear
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -99,17 +145,26 @@ final class PreviewViewController: UIViewController {
         try? FileManager.default.removeItem(at: exportURL)
     }
 
+    /// 시안의 내보내기 메뉴. iOS는 파일 앱·공유 시트가 하나로 합쳐져 있어 「공유」 하나만 둔다.
+    private func showExportMenu() {
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "TTF 파일 저장 · 다른 앱으로 보내기", style: .default) { [weak self] _ in self?.export() })
+        sheet.addAction(UIAlertAction(title: "취소", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = exportButton
+        sheet.popoverPresentationController?.sourceRect = exportButton?.bounds ?? .zero
+        present(sheet, animated: true)
+    }
+
     private func export() {
         do {
             let url = try exportURL ?? writeExportCopy()
             exportURL = url
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            sheet.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
+            sheet.popoverPresentationController?.sourceView = exportButton
+            sheet.popoverPresentationController?.sourceRect = exportButton?.bounds ?? .zero
             present(sheet, animated: true)
         } catch {
-            let alert = UIAlertController(title: nil, message: "파일을 준비하지 못했어요.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "확인", style: .cancel))
-            present(alert, animated: true)
+            Theme.presentDialog(on: self, message: "파일을 준비하지 못했어요.")
         }
     }
 
@@ -118,9 +173,17 @@ final class PreviewViewController: UIViewController {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = family.replacingOccurrences(of: " ", with: "-")
+        let name = FontLibrary.fileName(family)
         let url = dir.appendingPathComponent("\(name)-r\(font.revision).ttf")
         try font.data.write(to: url, options: .atomic)
         return url
+    }
+}
+
+/// 좌우 여백이 있는 라벨(크기 토글용).
+final class PaddedLabel: UILabel {
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + 32, height: s.height + 20)
     }
 }

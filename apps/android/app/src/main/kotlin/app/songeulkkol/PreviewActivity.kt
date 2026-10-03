@@ -1,11 +1,14 @@
 package app.songeulkkol
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -18,30 +21,50 @@ import androidx.core.content.FileProvider
 import app.songeulkkol.capture.GeneratedFont
 import app.songeulkkol.capture.SaveQueue
 import app.songeulkkol.capture.SaveQueueException
+import app.songeulkkol.ui.Ruled
+import app.songeulkkol.ui.Theme
+import app.songeulkkol.ui.Toolbar
+import app.songeulkkol.ui.dodum
+import app.songeulkkol.ui.dp
+import app.songeulkkol.ui.isTablet
+import app.songeulkkol.ui.label
+import app.songeulkkol.ui.outlineButton
+import app.songeulkkol.ui.roundRect
+import app.songeulkkol.ui.showTopDialog
+import app.songeulkkol.ui.showTopMenu
+import app.songeulkkol.ui.titleBlock
 import java.io.File
 import uniffi.mobile_bridge.affectedGlyphs
 
-/** 생성한 폰트 미리보기와 내보내기(iOS `PreviewViewController`와 같은 구성). 폰트는 앱 안에서만 쓰고 시스템에 설치하지 않는다. */
+/**
+ * 완성 화면: 만든 폰트로 예시 문장을 보고, 직접 써 보고, 글자를 다시 쓰고, 내보낸다(iOS `PreviewViewController`와 같은 구성).
+ * 이미 저장돼 있으니 저장 버튼은 없다. 동작은 모두 위쪽 도구줄에 있다. 폰트는 앱 안에서만 쓰고 시스템에 설치하지 않는다.
+ */
 class PreviewActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FAMILY = "family"
         /** 글자를 고친 뒤 열 때: 고친 글자와 함께 바뀐 대표 글자(미리보기에서 따로 보여 준다). */
         const val EXTRA_CHANGED = "changed"
-        /** AI 생성 결과의 첫 예문. 2,350자 전체는 너무 길어 예문으로 보여 준다. */
+        /** AI 생성 결과의 예문. 만든 글자 전체는 너무 길어 예문으로 보여 준다. */
         const val AI_SAMPLE = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
         private const val EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000L
+        /** 예시 글자 크기(작게·보통·크게, sp). */
+        private val SIZES = floatArrayOf(32f, 46f, 62f)
+        private const val STATE_SIZE = "size"
     }
 
+    private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
+
     /**
-     * 기본 AI 흐름(36자 → AI 생성 → 검수 → 폰트)에서는 고치기가 검수 화면의 「수정하기」 한 번이고, 다시 쓴 뒤에는 확인 없이 폰트로 온다.
-     * 그래서 이 흐름의 미리보기에는 「더 쓸 글자」·「이 글자 고치기」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반 236자 프로젝트는 둔다).
+     * 기본 AI 흐름(AI 생성 → 검수 → 폰트)에서는 고치기가 「글자 다시 쓰기」·검수의 「다시 쓰기」 한 번이고, 다시 쓴 뒤에는 확인 없이 폰트로 온다.
+     * 그래서 이 흐름에는 「더 쓸 글자」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반 236자 프로젝트는 둔다).
      */
     private val reviewed
-        get() = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) == SongeulkkolApp.Kind.AI.name &&
-            (application as SongeulkkolApp).reviewChars != null
+        get() = key != SongeulkkolApp.RULE && (application as SongeulkkolApp).reviewChars != null
 
     private lateinit var font: GeneratedFont
     private lateinit var family: String
+    private var sizeIndex = 1
 
     /** 공유용 임시 복사본. 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않는다. */
     private val exportDir get() = File(cacheDir, "export")
@@ -52,100 +75,232 @@ class PreviewActivity : ComponentActivity() {
         // 프로세스가 다시 시작돼 결과가 없으면 닫는다. 작성 화면에서 다시 만들면 된다.
         font = (application as SongeulkkolApp).preview ?: return finish()
         family = intent.getStringExtra(EXTRA_FAMILY) ?: "font"
-        title = "미리보기"
+        sizeIndex = savedInstanceState?.getInt(STATE_SIZE) ?: 1
 
+        val tablet = isTablet
+        val pad = dp(if (tablet) 40 else 16)
         val report = font.report
         val ai = font.ai
-        val summary = footnote(
-            when {
-                ai != null && report != null ->
-                    "r${font.revision} · 조합 ${ai.mapped.codePointCount(0, ai.mapped.length)}자 · AI 조각 ${report.aiSlots.size}자리 · ${"%.1f".format(ai.seconds)}초"
-                ai != null -> "r${font.revision} · AI 생성 ${ai.mapped.codePointCount(0, ai.mapped.length)}자 · ${"%.1f".format(ai.seconds)}초"
-                report != null -> "r${font.revision} · 조합 ${report.mapped.codePointCount(0, report.mapped.length)}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개"
-                else -> "r${font.revision}"
-            },
-        )
-        val sample = EditText(this).apply {
-            // 조합 폰트(`ai`와 `report`가 모두 있음)는 실제로 만든 글자만 보여 준다. 이미지만으로 만든 AI 폰트는 고정 예문.
-            setText(if (report != null) report.mapped else if (ai != null) AI_SAMPLE else "")
-            textSize = if (report == null && ai != null) 40f else 64f
-            // 여러 줄을 입력해도 화면 밖으로 커지지 않게 높이를 고정하고 안에서 스크롤한다.
-            height = (260 * resources.displayMetrics.density).toInt()
-            gravity = Gravity.TOP
-            background = GradientDrawable().apply {
-                setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), Color.LTGRAY)
-                cornerRadius = 8 * resources.displayMetrics.density
-            }
+        val glyphs = (report?.mapped ?: ai?.mapped)?.let { it.codePointCount(0, it.length) }
+        val name = (application as SongeulkkolApp).library[key]?.name ?: "미리보기"
+
+        val userFace = loadTypeface()
+        val sampleText = if (report != null && !reviewed && ai == null) report.mapped else if (report != null || ai != null) AI_SAMPLE else ""
+        val sample = TextView(this).apply {
+            text = sampleText
+            setTextColor(Theme.INK)
+            background = roundRect(Theme.SURFACE, 16f, Theme.LINE)
+            setPadding(dp(if (tablet) 32 else 18), dp(12), dp(if (tablet) 32 else 18), dp(12))
         }
         val changed = TextView(this).apply {
-            textSize = 32f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+            setTextColor(Theme.INK)
             intent.getStringExtra(EXTRA_CHANGED)?.takeIf { it.isNotEmpty() }?.let { text = "다시 만든 글자\n$it" }
         }
-        val typeface = loadTypeface()
-        if (typeface != null) {
-            sample.typeface = typeface
-            changed.typeface = typeface
+        val tryIt = EditText(this).apply {
+            setText(if (reviewed || ai != null) "" else "")
+            hint = "여기에 써 보세요"
+            setHintTextColor(Theme.FAINT)
+            setTextColor(Theme.INK)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            gravity = Gravity.TOP
+            minHeight = dp(if (tablet) 260 else 160)
+            background = roundRect(Theme.SURFACE, 16f, Theme.INK, 2f)
+            setPadding(dp(if (tablet) 32 else 18), dp(12), dp(if (tablet) 32 else 18), dp(12))
+        }
+        val footerSummary = label(
+            when {
+                ai != null && report != null -> "조합 ${glyphs}자 · AI 조각 ${report.aiSlots.size}자리 · ${"%.1f".format(ai.seconds)}초"
+                ai != null -> "AI 생성 ${glyphs}자 · ${"%.1f".format(ai.seconds)}초"
+                report != null -> "조합 ${glyphs}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개"
+                else -> ""
+            },
+            13f,
+            Theme.SUB,
+        )
+        fun applySize() {
+            val sp = SIZES[sizeIndex] * (if (tablet) 1f else 0.7f)
+            for (v in listOf(sample, tryIt)) {
+                v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                userFace?.let { v.typeface = it }
+            }
+            val line = (sp * resources.displayMetrics.scaledDensity * 1.5f).toInt()
+            for (v in listOf(sample, tryIt)) v.setLineSpacing((line - v.paint.getFontMetrics().let { it.descent - it.ascent }).coerceAtLeast(0f), 1f)
+            sample.foreground = Ruled(line, dp(12))
+        }
+        if (userFace == null) footerSummary.text = "폰트를 읽지 못했어요."
+
+        fun sizeToggle(): LinearLayout {
+            val box = LinearLayout(this).apply {
+                background = roundRect(Color.TRANSPARENT, 10f, Theme.OUTLINE)
+                clipToOutline = true
+            }
+            val labels = listOf("작게", "보통", "크게")
+            fun paint() = labels.forEachIndexed { i, _ ->
+                (box.getChildAt(i) as TextView).apply {
+                    setTextColor(if (i == sizeIndex) Color.WHITE else Theme.INK)
+                    setBackgroundColor(if (i == sizeIndex) Theme.INK else Color.TRANSPARENT)
+                }
+            }
+            labels.forEachIndexed { i, text ->
+                box.addView(
+                    label(text, 15f).apply {
+                        setPadding(dp(16), dp(10), dp(16), dp(10))
+                        setOnClickListener { sizeIndex = i; applySize(); paint() }
+                    },
+                )
+            }
+            paint()
+            return box
+        }
+        applySize()
+
+        val back = outlineButton("‹ 홈") { goHome() }
+        val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨" + (glyphs?.let { " · ${it}자" } ?: ""), Theme.OK)
+        val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") { showFixDialog() }.takeIf { report != null }
+        val export = outlineButton("내보내기") { showExportMenu() }
+        val toolbar = Toolbar(this)
+        if (tablet) {
+            toolbar.row(72, listOf(back, titleBox), listOfNotNull(rewrite, export), divider = true)
         } else {
-            summary.text = "폰트를 읽지 못했어요."
-            summary.setTextColor(Color.RED)
-        }
-        val hint = footnote("직접 입력해 볼 수 있어요. 만들지 못한 글자는 시스템 글꼴로 보입니다.")
-        val supplement = TextView(this).apply {
-            textSize = 16f
-            if (!reviewed && report != null && report.supplement.isNotEmpty()) {
-                text = "더 쓸 글자 ${report.supplement.size}자\n" +
-                    (if (font.askSlots.isNotEmpty()) "AI 조각을 믿지 못해 비워 둔 자리 ${font.askSlots.size}개가 들어 있어요.\n" else "") +
-                    report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
-            }
-        }
-        val missing = TextView(this).apply {
-            textSize = 16f
-            if (report != null && report.writtenUnmapped.isNotEmpty()) {
-                text = "만들지 못한 글자\n" + report.writtenUnmapped.joinToString("\n") { "${it.syllable} — ${it.slots.joinToString(", ")} 없음" }
-            }
-        }
-        val fix = fixControls()
-        val write = writeControls()
-        val undo = undoControls()
-        val export = Button(this).apply {
-            text = "내보내기"
-            setOnClickListener { export() }
+            toolbar.row(60, listOf(back, titleBox), emptyList())
+            toolbar.row(64, emptyList(), listOfNotNull(rewrite, export), divider = true)
         }
 
-        val space = (16 * resources.displayMetrics.density).toInt()
+        val space = dp(14)
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            for (v in listOfNotNull(export, summary, changed.takeIf { it.text.isNotEmpty() }, fix, undo, sample, hint, write, supplement, missing)) {
-                addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = space })
+            setPadding(pad, dp(32), pad, dp(32))
+            fun add(v: View?, top: Int = 0) {
+                v ?: return
+                addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = top })
             }
+            add(
+                LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(label("예시 문장", 20f, serif = true, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(sizeToggle())
+                },
+            )
+            add(changed.takeIf { it.text.isNotEmpty() }, space)
+            add(sample, space)
+            add(label("직접 써 보기", 20f, serif = true, bold = true), dp(28))
+            add(tryIt, space)
+            add(label("만들지 못한 글자는 시스템 글꼴로 보여요.", 14f, Theme.SUB), dp(10))
+            add(footerSummary, dp(10))
+            // 규칙 기반 236자(비교용)에서만 보이는 보조 동작.
+            add(undoControls(), dp(20))
+            add(writeControls(), dp(10))
+            add(
+                TextView(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTextColor(Theme.INK)
+                    typeface = dodum()
+                    if (!reviewed && report != null && report.supplement.isNotEmpty()) {
+                        text = "더 쓸 글자 ${report.supplement.size}자\n" +
+                            (if (font.askSlots.isNotEmpty()) "AI 조각을 믿지 못해 비워 둔 자리 ${font.askSlots.size}개가 들어 있어요.\n" else "") +
+                            report.supplement.joinToString("\n") { "${it.syllable} (${it.groupLabel}) — ${it.slots.joinToString(", ")}" }
+                    }
+                }.takeIf { it.text.isNotEmpty() },
+                dp(20),
+            )
+            add(
+                TextView(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTextColor(Theme.INK)
+                    typeface = dodum()
+                    if (report != null && report.writtenUnmapped.isNotEmpty()) {
+                        text = "만들지 못한 글자\n" + report.writtenUnmapped.joinToString("\n") { "${it.syllable} — ${it.slots.joinToString(", ")} 없음" }
+                    }
+                }.takeIf { it.text.isNotEmpty() },
+                dp(20),
+            )
         }
         // 목록이 길거나 키보드가 올라와도 모든 내용에 닿을 수 있게 스크롤 안에 둔다(키보드 높이는 padForSystemBars가 반영).
-        setContentView(ScrollView(this).apply {
-            padForSystemBars(extra = space)
-            addView(stack)
-        })
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Theme.BG)
+                padForSystemBars()
+                addView(toolbar, LinearLayout.LayoutParams(-1, -2))
+                addView(ScrollView(this@PreviewActivity).apply { addView(stack) }, LinearLayout.LayoutParams(-1, 0, 1f))
+            },
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_SIZE, sizeIndex)
+    }
+
+    /** 고치기 세션을 시작했으니 작성 화면으로 간다. 홈에서 바로 열었으면 아래에 작성 화면이 없으므로 새로 연다(있으면 그 화면으로 돌아간다). */
+    private fun openCapture() {
+        startActivity(
+            Intent(this, CaptureActivity::class.java)
+                .putExtra(SongeulkkolApp.EXTRA_PROJECT, key)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        finish()
+    }
+
+    private fun goHome() {
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
+    private fun showExportMenu() {
+        showTopMenu(
+            listOf(
+                Triple("TTF 파일로 저장", "$family.ttf · 다운로드 폴더") { saveToDownloads() },
+                Triple("다른 앱으로 보내기", "메신저, 드라이브, 메일") { export() },
+            ),
+        )
     }
 
     /**
-     * 「이 글자 고치기」 입력. 조합 폰트에서만 보인다(`report`와 프로젝트가 있을 때). 입력한 글자가 영향을 주는 글자 수를 보여 주고,
-     * 확인하면 작성 화면이 그 글자를 새 표본으로 쓰게 한다. 만들 수 없는 글자(음절이 아님)는 안내만 한다.
+     * 「글자 다시 쓰기」(시안 1j): 한 글자를 넣으면 함께 바뀌는 글자 수를 보여 주고, 확인하면 작성 화면이 그 글자를 새 표본으로 쓰게 한다.
+     * 만들 수 없는 글자(한글 음절이 아님)는 안내만 한다.
      */
-    private fun fixControls(): LinearLayout? {
-        if (reviewed) return null
-        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
-        if (font.report == null) return null
+    private fun showFixDialog() {
         val input = EditText(this).apply {
             hint = "고칠 글자 한 자"
-            filters = arrayOf(android.text.InputFilter.LengthFilter(2))
+            filters = arrayOf(InputFilter.LengthFilter(2))
             maxLines = 1
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+            gravity = Gravity.CENTER
+            background = roundRect(Color.WHITE, 0f, Theme.GRID, 2f)
+            setTextColor(Theme.INK)
         }
-        val start = Button(this).apply {
-            text = "이 글자 고치기"
-            setOnClickListener { askFix(kind, input.text.toString().trim()) }
+        val info = label("함께 바뀌는 글자를 보려면 한 자를 넣어 주세요", 15f, Theme.SUB)
+        input.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val cp = s?.toString()?.trim()?.codePoints()?.toArray()?.singleOrNull()
+                val result = cp?.takeIf { it <= 0xFFFF }?.let { affectedGlyphs(it.toUInt()) }
+                info.text = if (result == null) {
+                    "한글 한 자만 넣을 수 있어요"
+                } else {
+                    val examples = result.samples.joinToString(" ") { String(Character.toChars(it.toInt())) }
+                    "함께 바뀌는 글자 ${result.count}자" + (if (examples.isEmpty()) "" else "\n예: $examples")
+                }
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(input, LinearLayout.LayoutParams(-1, dp(96)))
+            addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            addView(label("쓰고 나면 AI는 다시 돌리지 않고 조합만 다시 해요.", 14f, Theme.SUB), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        return LinearLayout(this).apply {
-            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(start)
+        showTopDialog("", title = "다시 쓸 글자 한 자", negative = "취소", positive = "쓰러 가기", extra = box) {
+            val text = input.text.toString().trim()
+            val cp = text.codePoints().toArray().singleOrNull()
+            if (cp == null || cp > 0xFFFF || affectedGlyphs(cp.toUInt()) == null) {
+                showTopDialog("고칠 글자는 한글 한 자만 넣을 수 있어요.")
+                return@showTopDialog
+            }
+            if ((application as SongeulkkolApp).project(key).beginFix(text[0])) openCapture()
         }
     }
 
@@ -155,10 +310,9 @@ class PreviewActivity : ComponentActivity() {
      */
     private fun undoControls(): Button? {
         if (reviewed) return null
-        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
         if (font.report == null) return null
-        val queue = (application as SongeulkkolApp).project(kind).saveQueue
-        return Button(this).apply {
+        val queue = (application as SongeulkkolApp).project(key).saveQueue
+        return outlineButton("") {}.apply {
             visibility = View.GONE
             queue.lastFixCharacters { result ->
                 val chars = result.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@lastFixCharacters
@@ -171,10 +325,11 @@ class PreviewActivity : ComponentActivity() {
     }
 
     private fun confirmUndo(queue: SaveQueue, chars: String) {
-        AlertDialog.Builder(this)
-            .setMessage("‘${chars.toList().joinToString(" ")}’을 고치기 전으로 되돌려요. 쓴 글씨는 지워지지 않고 이전 것이 다시 쓰여요. AI 모델은 다시 돌리지 않아요.")
-            .setNegativeButton("취소", null)
-            .setPositiveButton("되돌리기") { _, _ ->
+        showTopDialog(
+            "‘${chars.toList().joinToString(" ")}’을 고치기 전으로 되돌려요. 쓴 글씨는 지워지지 않고 이전 것이 다시 쓰여요. AI 모델은 다시 돌리지 않아요.",
+            negative = "취소",
+            positive = "되돌리기",
+        ) {
                 queue.undoLastFix(family) { result ->
                     if (isDestroyed) return@undoLastFix
                     result
@@ -187,9 +342,8 @@ class PreviewActivity : ComponentActivity() {
                                 retry.onSuccess { showUndone(it, chars) }.onFailure { showUndoError() }
                             }
                         }
-                }
             }
-            .show()
+        }
     }
 
     /** 되돌린 결과로 이 화면을 다시 만든다(`onCreate`가 `preview`를 다시 읽고 버튼도 다시 판단한다). */
@@ -200,7 +354,7 @@ class PreviewActivity : ComponentActivity() {
     }
 
     private fun showUndoError() {
-        AlertDialog.Builder(this).setMessage("되돌리지 못했어요. 이 화면을 닫고 작성 화면에서 다시 시도해 주세요.").setPositiveButton("확인", null).show()
+        showTopDialog("되돌리지 못했어요. 이 화면을 닫고 작성 화면에서 다시 시도해 주세요.")
     }
 
     /**
@@ -209,46 +363,21 @@ class PreviewActivity : ComponentActivity() {
      */
     private fun writeControls(): Button? {
         if (reviewed) return null
-        val kind = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT)?.let(SongeulkkolApp.Kind::valueOf) ?: return null
         val chars = font.report?.supplement?.mapNotNull { it.syllable.singleOrNull() }.orEmpty()
         if (chars.isEmpty()) return null
-        return Button(this).apply {
+        return outlineButton("") {}.apply {
             text = "더 쓸 글자 ${chars.size}자 쓰러 가기"
             setOnClickListener {
-                AlertDialog.Builder(this@PreviewActivity)
-                    .setMessage(
-                        "${chars.joinToString(" ")}\n\n${chars.size}자를 차례로 써요. 건너뛰어도 되고, 쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
-                    )
-                    .setNegativeButton("취소", null)
-                    .setPositiveButton("쓰러 가기") { _, _ ->
-                        val app = application as SongeulkkolApp
-                        if (app.project(kind).beginFix(chars, "써 주세요")) finish()
-                    }
-                    .show()
+                showTopDialog(
+                    "${chars.joinToString(" ")}\n\n${chars.size}자를 차례로 써요. 건너뛰어도 되고, 쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
+                    negative = "취소",
+                    positive = "쓰러 가기",
+                ) {
+                    val app = application as SongeulkkolApp
+                    if (app.project(key).beginFix(chars, "써 주세요")) openCapture()
+                }
             }
         }
-    }
-
-    private fun askFix(kind: SongeulkkolApp.Kind, text: String) {
-        val cp = text.codePoints().toArray().singleOrNull()
-        val info = cp?.let { affectedGlyphs(it.toUInt()) }
-        if (cp == null || info == null || cp > 0xFFFF) {
-            AlertDialog.Builder(this).setMessage("고칠 글자는 한글 한 자만 넣을 수 있어요.").setPositiveButton("확인", null).show()
-            return
-        }
-        val examples = info.samples.joinToString(" ") { String(Character.toChars(it.toInt())) }
-        AlertDialog.Builder(this)
-            .setMessage(
-                "‘$text’을 다시 쓰면 함께 바뀌는 글자 ${info.count}개" +
-                    (if (examples.isEmpty()) "" else "\n예: $examples") +
-                    "\n\n쓰고 나면 AI 모델은 다시 돌리지 않고 조합만 다시 해요.",
-            )
-            .setNegativeButton("취소", null)
-            .setPositiveButton("쓰러 가기") { _, _ ->
-                val app = application as SongeulkkolApp
-                if (app.project(kind).beginFix(text[0])) finish()
-            }
-            .show()
     }
 
     /** 이미 열린 미리보기에 새 결과가 오면(나눠 만들기의 다음 단계) 화면을 다시 만들어 `SongeulkkolApp.preview`를 다시 읽는다. */
@@ -280,7 +409,7 @@ class PreviewActivity : ComponentActivity() {
         val uri = runCatching {
             FileProvider.getUriForFile(this, "$packageName.files", writeExportCopy())
         }.getOrElse {
-            AlertDialog.Builder(this).setMessage("파일을 준비하지 못했어요.").setPositiveButton("확인", null).show()
+            showTopDialog("파일을 준비하지 못했어요.")
             return
         }
         val send = Intent(Intent.ACTION_SEND)
@@ -298,12 +427,23 @@ class PreviewActivity : ComponentActivity() {
         val now = System.currentTimeMillis()
         exportDir.listFiles()?.filter { now - it.lastModified() > EXPORT_RETENTION_MS }?.forEach { it.deleteRecursively() }
         val dir = File(exportDir, now.toString()).apply { mkdirs() }
-        return File(dir, "${family.replace(' ', '-')}-r${font.revision}.ttf").apply { writeBytes(font.data) }
+        return File(dir, "${FontLibrary.fileName(family)}.ttf").apply { writeBytes(font.data) }
     }
 
-    private fun footnote(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTextColor(Color.GRAY)
+    /** 다운로드 폴더에 TTF를 저장한다(MediaStore, 권한 불필요). */
+    private fun saveToDownloads() {
+        val name = "${FontLibrary.fileName(family)}.ttf"
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, "font/ttf")
+            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+        }
+        val saved = runCatching {
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+            contentResolver.openOutputStream(uri)!!.use { it.write(font.data) }
+        }
+        showTopDialog(if (saved.isSuccess) "다운로드 폴더에 $name 을 저장했어요." else "저장하지 못했어요.")
     }
+
+    private fun footnote(text: String) = label(text, 13f, Theme.SUB)
 }
