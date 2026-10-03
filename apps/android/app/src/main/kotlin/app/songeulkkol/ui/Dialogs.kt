@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 /**
@@ -73,14 +74,11 @@ fun Context.showRenameDialog(current: String, maxLength: Int, onDone: (String) -
     }
 }
 
-/** 위쪽에 뜨는 메뉴(시안 1k). 항목마다 제목과 보조 설명이 있고, 누르면 닫고 동작한다. */
-fun Context.showTopMenu(items: List<Triple<String, String, () -> Unit>>): Dialog {
-    val dialog = Dialog(this)
-    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+/** 위쪽에 뜨는 메뉴(시안 1k). 항목마다 제목과 보조 설명이 있고, 누르면 닫고 동작한다. `anchor`가 있으면 그 버튼 아래에 연다. */
+fun Context.showTopMenu(items: List<Triple<String, String, () -> Unit>>, anchor: View? = null): Dialog {
+    lateinit var dialog: Dialog
     val panel = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundRect(Theme.SURFACE, 20f, Theme.LINE)
-        setPadding(dp(10), dp(10), dp(10), dp(10))
         items.forEach { (title, sub, action) ->
             addView(
                 LinearLayout(context).apply {
@@ -94,15 +92,52 @@ fun Context.showTopMenu(items: List<Triple<String, String, () -> Unit>>): Dialog
             )
         }
     }
+    return showPopover(panel, anchor, 420, padding = 10).also { dialog = it }
+}
+
+/** 도구줄 버튼 아래 여백: 버튼 아래 도구줄 여백(12dp)을 지나 도구줄 밖에서 열리게 한다. */
+private const val GAP_BELOW_ANCHOR = 20
+
+/**
+ * 앵커 팝오버(시안 1j·1k): `anchor` 버튼 바로 아래에 오른쪽 끝을 맞춰 연다(화면 밖으로는 나가지 않는다).
+ * `anchor`가 없으면 화면 위 가운데. 바깥을 누르면 닫힌다.
+ */
+fun Context.showPopover(content: View, anchor: View?, maxWidthDp: Int, padding: Int = 24): Dialog {
+    val dialog = Dialog(this)
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val panel = FrameLayout(this).apply {
+        background = roundRect(Theme.SURFACE, 20f, Theme.LINE)
+        setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
+        addView(content, FrameLayout.LayoutParams(-1, -2))
+    }
     dialog.setContentView(panel)
+    val at = IntArray(2).also { anchor?.getLocationOnScreen(it) }
+    val belowAnchor = at[1] + (anchor?.height ?: 0) + dp(GAP_BELOW_ANCHOR)
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        setLayout(minOf(dp(420), resources.displayMetrics.widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT)
-        setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        attributes = attributes.apply { y = dp(96) }
+        val screenWidth = resources.displayMetrics.widthPixels
+        val width = minOf(dp(maxWidthDp), screenWidth - dp(32))
+        setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        if (anchor == null) {
+            setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply { y = dp(96) }
+        } else {
+            setGravity(Gravity.TOP or Gravity.START)
+            attributes = attributes.apply {
+                x = (at[0] + anchor.width - width).coerceIn(dp(16), screenWidth - width - dp(16))
+                y = belowAnchor
+            }
+        }
         addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         setDimAmount(0.3f)
     }
     dialog.show()
+    if (anchor != null) {
+        // 창 y의 기준(상태 표시줄 등)이 기기마다 달라서, 실제 위치를 재서 버튼 바로 아래로 맞춘다.
+        panel.post {
+            val actual = IntArray(2).also(panel::getLocationOnScreen)[1]
+            dialog.window?.let { w -> w.attributes = w.attributes.apply { y += belowAnchor - actual } }
+        }
+    }
     return dialog
 }

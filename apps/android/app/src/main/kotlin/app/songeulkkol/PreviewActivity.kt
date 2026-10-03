@@ -11,6 +11,8 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -28,9 +30,12 @@ import app.songeulkkol.ui.dodum
 import app.songeulkkol.ui.dp
 import app.songeulkkol.ui.isTablet
 import app.songeulkkol.ui.label
+import app.songeulkkol.ui.enabledLook
 import app.songeulkkol.ui.outlineButton
+import app.songeulkkol.ui.primaryButton
 import app.songeulkkol.ui.roundRect
 import app.songeulkkol.ui.showRenameDialog
+import app.songeulkkol.ui.showPopover
 import app.songeulkkol.ui.showTopDialog
 import app.songeulkkol.ui.showTopMenu
 import app.songeulkkol.ui.titleBlock
@@ -66,6 +71,8 @@ class PreviewActivity : ComponentActivity() {
     private lateinit var font: GeneratedFont
     private lateinit var family: String
     private var sizeIndex = 1
+    /** 만든 폰트로 만든 글꼴. 읽지 못했으면 null. 팝오버가 큰 칸·예시에 쓴다. */
+    private var userFace: Typeface? = null
 
     /** 공유용 임시 복사본. 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않는다. */
     private val exportDir get() = File(cacheDir, "export")
@@ -85,7 +92,7 @@ class PreviewActivity : ComponentActivity() {
         val glyphs = (report?.mapped ?: ai?.mapped)?.let { it.codePointCount(0, it.length) }
         val name = (application as SongeulkkolApp).library[key]?.name ?: "미리보기"
 
-        val userFace = loadTypeface()
+        userFace = loadTypeface()
         val sampleText = if (report != null && !reviewed && ai == null) report.mapped else if (report != null || ai != null) AI_SAMPLE else ""
         val sample = TextView(this).apply {
             text = sampleText
@@ -159,8 +166,10 @@ class PreviewActivity : ComponentActivity() {
         val back = outlineButton("‹ 홈") { goHome() }
         val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨" + (glyphs?.let { " · ${it}자" } ?: ""), Theme.OK)
         titleBox.setOnClickListener { renameFont() }
-        val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") { showFixDialog() }.takeIf { report != null }
-        val export = outlineButton("내보내기") { showExportMenu() }
+        val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") {}.takeIf { report != null }
+        val export = outlineButton("내보내기") {}
+        rewrite?.setOnClickListener { showFixPopover(it) }
+        export.setOnClickListener { showExportMenu(it) }
         val toolbar = Toolbar(this)
         if (tablet) {
             toolbar.row(72, listOf(back, titleBox), listOfNotNull(rewrite, export), divider = true)
@@ -267,60 +276,109 @@ class PreviewActivity : ComponentActivity() {
         finish()
     }
 
-    private fun showExportMenu() {
+    private fun showExportMenu(anchor: View) {
         showTopMenu(
             listOf(
                 Triple("TTF 파일로 저장", "$family.ttf · 다운로드 폴더") { saveToDownloads() },
                 Triple("다른 앱으로 보내기", "메신저, 드라이브, 메일") { export() },
             ),
+            anchor,
         )
     }
 
     /**
-     * 「글자 다시 쓰기」(시안 1j): 한 글자를 넣으면 함께 바뀌는 글자 수를 보여 주고, 확인하면 작성 화면이 그 글자를 새 표본으로 쓰게 한다.
-     * 만들 수 없는 글자(한글 음절이 아님)는 안내만 한다.
+     * 「글자 다시 쓰기」(시안 1j): 버튼 아래 팝오버. 한 글자를 넣으면 큰 칸에 만든 글씨체로 보여 주고 함께 바뀌는 글자 수와 예시를 알려 준다.
+     * 한글 한 자일 때만 「쓰러 가기」가 켜지고, 누르면 작성 화면이 그 글자를 새 표본으로 쓰게 한다.
      */
-    private fun showFixDialog() {
+    private fun showFixPopover(anchor: View) {
+        val face = userFace
+        val cellSize = dp(if (isTablet) 96 else 72)
+        // 입력은 보이지 않는 EditText가 받고 칸은 보여 주기만 한다(`NewFontActivity`와 같다).
         val input = EditText(this).apply {
-            hint = "고칠 글자 한 자"
             filters = arrayOf(InputFilter.LengthFilter(2))
             maxLines = 1
             inputType = InputType.TYPE_CLASS_TEXT
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
-            gravity = Gravity.CENTER
-            background = roundRect(Color.WHITE, 0f, Theme.GRID, 2f)
-            setTextColor(Theme.INK)
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            alpha = 0f
         }
-        val info = label("함께 바뀌는 글자를 보려면 한 자를 넣어 주세요", 15f, Theme.SUB)
-        input.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {
-                val cp = s?.toString()?.trim()?.codePoints()?.toArray()?.singleOrNull()
-                val result = cp?.takeIf { it <= 0xFFFF }?.let { affectedGlyphs(it.toUInt()) }
-                info.text = if (result == null) {
-                    "한글 한 자만 넣을 수 있어요"
-                } else {
-                    val examples = result.samples.joinToString(" ") { String(Character.toChars(it.toInt())) }
-                    "함께 바뀌는 글자 ${result.count}자" + (if (examples.isEmpty()) "" else "\n예: $examples")
-                }
+        val cell = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTablet) 64f else 48f)
+            setTextColor(Theme.INK)
+            face?.let { typeface = it }
+            background = roundRect(Color.WHITE, 12f, Theme.ACCENT, 2f)
+        }
+        val count = label("", 15f, Theme.SUB)
+        val examples = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            setTextColor(Theme.INK)
+            letterSpacing = 0.15f
+            face?.let { typeface = it }
+        }
+        val go = primaryButton("쓰러 가기", 48) {}
+        fun cp(): Int? = input.text.toString().trim().codePoints().toArray().singleOrNull()
+        fun refresh() {
+            val text = input.text.toString().trim()
+            val result = cp()?.takeIf { it <= 0xFFFF }?.let { affectedGlyphs(it.toUInt()) }
+            cell.text = text
+            examples.text = result?.samples?.joinToString(" ") { String(Character.toChars(it.toInt())) }.orEmpty()
+            count.text = when {
+                text.isEmpty() -> "함께 바뀌는 글자를 보려면 한 자를 넣어 주세요"
+                result == null -> "한글 한 자만 넣을 수 있어요"
+                else -> "함께 바뀌는 글자 ${result.count}자"
             }
+            go.enabledLook(result != null)
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) = refresh()
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(input, LinearLayout.LayoutParams(-1, dp(96)))
-            addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-            addView(label("쓰고 나면 AI는 다시 돌리지 않고 조합만 다시 해요.", 14f, Theme.SUB), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(label("다시 쓸 글자 한 자", 20f, serif = true, bold = true))
+            addView(
+                LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(cell, LinearLayout.LayoutParams(cellSize, cellSize))
+                    addView(
+                        LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            addView(count)
+                            addView(examples, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+                        },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) },
+                    )
+                },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) },
+            )
+            addView(label("쓰고 나면 AI는 다시 돌리지 않고 조합만 다시 해요.", 14f, Theme.SUB), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            addView(input, LinearLayout.LayoutParams(1, 1))
         }
-        showTopDialog("", title = "다시 쓸 글자 한 자", negative = "취소", positive = "쓰러 가기", extra = box) {
-            val text = input.text.toString().trim()
-            val cp = text.codePoints().toArray().singleOrNull()
-            if (cp == null || cp > 0xFFFF || affectedGlyphs(cp.toUInt()) == null) {
-                showTopDialog("고칠 글자는 한글 한 자만 넣을 수 있어요.")
-                return@showTopDialog
-            }
-            if ((application as SongeulkkolApp).project(key).beginFix(text[0])) openCapture()
+        lateinit var dialog: android.app.Dialog
+        fun begin() {
+            val c = cp() ?: return
+            if (c > 0xFFFF || affectedGlyphs(c.toUInt()) == null) return
+            dialog.dismiss()
+            if ((application as SongeulkkolApp).project(key).beginFix(c.toChar())) openCapture()
         }
+        go.setOnClickListener { begin() }
+        input.setOnEditorActionListener { _, _, _ -> begin(); true }
+        val buttons = LinearLayout(this).apply {
+            gravity = Gravity.END
+            addView(outlineButton("취소", 48) { dialog.dismiss() }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(10) })
+            addView(go, LinearLayout.LayoutParams(-2, dp(48)))
+        }
+        box.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        dialog = showPopover(box, anchor, 440)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        // 키보드를 내린 뒤에도 칸을 누르면 다시 올라온다(이미 포커스가 있어도 `showSoftInput`은 따로 불러야 한다).
+        cell.setOnClickListener {
+            input.requestFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(input, 0)
+        }
+        refresh()
+        input.requestFocus()
     }
 
     /**
