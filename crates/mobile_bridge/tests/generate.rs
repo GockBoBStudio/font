@@ -262,8 +262,12 @@ fn bitmaps_feed_both_the_ai_input_and_the_composed_font() {
     // 비트맵으로도 획으로 만든 것과 같은 음절이 만들어진다.
     let result = store.rebuild_composed_font("fixture-project".into(), "조합".into(), bitmaps()).unwrap();
     assert_eq!(result.report.mapped, "가각값고과곽괎국굾");
-    // 비트맵이 없으면 획 윤곽, 빈 입력은 오류.
+    // 빈 입력과 크기가 맞지 않는 비트맵은 오류다(조용히 빠뜨리지 않는다).
     assert!(store.ai_input("fixture-project".into(), Vec::new()).is_err());
+    let mut short = bitmaps();
+    short[0].pixels.truncate(10);
+    assert!(store.ai_input("fixture-project".into(), short.clone()).is_err());
+    assert!(store.rebuild_composed_font("fixture-project".into(), "조합".into(), short).is_err());
 }
 
 #[test]

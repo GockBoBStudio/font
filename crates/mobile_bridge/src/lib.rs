@@ -511,11 +511,18 @@ pub struct SampleBitmap {
     pub pixels: Vec<u8>,
 }
 
-fn role_bitmaps(bitmaps: Vec<SampleBitmap>) -> Vec<font_core::ink_bitmap::RoleBitmap> {
-    bitmaps
+/// 호스트가 준 비트맵을 코어 형식으로 바꾼다. 크기가 `FRAME_SIZE`²가 아니면(호스트·코어 상수 불일치) 조용히 빠뜨리지 않고 오류로 알린다.
+fn role_bitmaps(bitmaps: Vec<SampleBitmap>) -> Result<Vec<font_core::ink_bitmap::RoleBitmap>, BridgeError> {
+    let want = font_core::dm_input::FRAME_SIZE * font_core::dm_input::FRAME_SIZE;
+    if let Some(bad) = bitmaps.iter().find(|b| b.pixels.len() != want) {
+        return Err(BridgeError::Font {
+            detail: format!("비트맵 크기 {}B (표본 {}), 기대 {want}B", bad.pixels.len(), bad.sample_id),
+        });
+    }
+    Ok(bitmaps
         .into_iter()
         .map(|b| font_core::ink_bitmap::RoleBitmap { sample_id: b.sample_id, role: b.role, pixels: b.pixels })
-        .collect()
+        .collect())
 }
 
 /// 화면 비트맵으로 만든 AI 생성 입력(`dm_input.bin` 형식)과 그 리비전.
@@ -692,7 +699,7 @@ impl StoreHandle {
         let kept =
             font_core::ai_font::encode_choices(font_core::ai_font::response_hash(&response), images.size, &res.chosen);
         drop(images);
-        let generated = compose(&snapshot, &family, &res.pieces, &role_bitmaps(bitmaps))?;
+        let generated = compose(&snapshot, &family, &res.pieces, &role_bitmaps(bitmaps)?)?;
         // 조각을 못 뗀 슬롯 중 받침 규칙이 채운 것은 비어 있지 않다.
         let ask_slots: Vec<String> = res
             .ask
@@ -729,7 +736,7 @@ impl StoreHandle {
         family: String,
         bitmaps: Vec<SampleBitmap>,
     ) -> Result<GenerationResult, BridgeError> {
-        let bitmaps = role_bitmaps(bitmaps);
+        let bitmaps = role_bitmaps(bitmaps)?;
         let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = self.lock().generation_snapshot(&project_id)?;
         let kept = match self.lock().artifact_path(&project_id, AI_RESPONSE_KIND)? {
@@ -759,7 +766,7 @@ impl StoreHandle {
     /// `bitmaps`는 활성 획이 있는 표본·역할마다 한 장이다. 쓴 음절이 없으면 `NothingToGenerate`.
     pub fn ai_input(&self, project_id: String, bitmaps: Vec<SampleBitmap>) -> Result<AiInput, BridgeError> {
         let snapshot = self.lock().generation_snapshot(&project_id)?;
-        let input = font_core::ink_bitmap::dm_input(&snapshot.strokes, &role_bitmaps(bitmaps))?;
+        let input = font_core::ink_bitmap::dm_input(&snapshot.strokes, &role_bitmaps(bitmaps)?)?;
         Ok(AiInput { input: input.to_bytes(), revision: snapshot.revision })
     }
 
@@ -804,9 +811,6 @@ fn compose(
     bitmaps: &[font_core::ink_bitmap::RoleBitmap],
 ) -> Result<font_core::glyphs::Generated, BridgeError> {
     let rules = font_core::coverage::Rules::ALL;
-    if bitmaps.is_empty() {
-        return Ok(font_core::glyphs::generate_with_ai(&snapshot.strokes, pieces, family, snapshot.revision, rules)?);
-    }
     let components = font_core::ink_bitmap::components(
         &snapshot.strokes,
         bitmaps,

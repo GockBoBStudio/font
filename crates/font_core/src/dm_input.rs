@@ -78,7 +78,7 @@ struct Drawn {
 /// TTF의 한글 음절을 모두 참고로 삼아 입력을 만든다(서버 `generate`와 같다).
 pub fn prepare(ttf: &[u8]) -> Result<DmInput, DmInputError> {
     let ((upm, ascender), drawn) = draw_all(ttf)?;
-    Ok(build_input(upm, PPEM, ascender as f64, &drawn))
+    Ok(build_input(upm, ascender as f64, &drawn))
 }
 
 /// 화면에 그린 글자 한 장. 음절 칸 [0,1]²과 그 둘레 `MARGIN`픽셀을 `FRAME_SIZE`² 회색조(0 검정 잉크, 255 흰 바탕, 행 우선)로
@@ -112,7 +112,7 @@ pub fn prepare_from_bitmaps(bitmaps: &[CellBitmap]) -> Result<DmInput, DmInputEr
         return Err(DmInputError::NoSyllables);
     }
     drawn.sort_by_key(|d| d.ch);
-    Ok(build_input(upm, PPEM, ascender, &drawn))
+    Ok(build_input(upm, ascender, &drawn))
 }
 
 /// 프레임 비트맵 → 그림 상자. TTF 경로의 상자(`draw`)와 같은 뜻이다: 가로는 0 ~ 전진폭(칸 폭)과 잉크의 합집합(왼쪽으로 나간
@@ -139,8 +139,8 @@ fn drawn_from_frame(ch: char, frame: &[u8], ascender: f64) -> Option<Drawn> {
     Some(Drawn { ch, roi, offset: (x_min, top), pixels })
 }
 
-/// 그림들(코드 포인트 순)에서 참고 이미지·변환·만들 글자를 만든다. `ppem`은 그림의 픽셀/em, `ascender`는 줄 위에서 기준선까지 픽셀.
-fn build_input(upm: f64, ppem: f64, ascender: f64, drawn: &[Drawn]) -> DmInput {
+/// 그림들(코드 포인트 순)에서 참고 이미지·변환·만들 글자를 만든다. `ascender`는 줄 위에서 기준선까지 픽셀.
+fn build_input(upm: f64, ascender: f64, drawn: &[Drawn]) -> DmInput {
     let canvas = drawn.iter().map(|d| d.roi.0.max(d.roi.1)).max().unwrap();
     let mut refs = Vec::with_capacity(drawn.len());
     let mut per = Vec::with_capacity(drawn.len());
@@ -165,7 +165,7 @@ fn build_input(upm: f64, ppem: f64, ascender: f64, drawn: &[Drawn]) -> DmInput {
     let n = per.len() as f64;
     let mean = |k: usize| per.iter().map(|p| p[k]).sum::<f64>() / n;
     let (ax, bx, ay, by) = (mean(0), mean(1), mean(2), mean(3));
-    let k = upm / ppem;
+    let k = upm / PPEM;
     let placement = Placement { x0: bx * k, y0: (ascender - by) * k, sx: ax * k, sy: ay * k };
 
     // 만들 글자는 쓴 글자가 못 채운 슬롯을 한꺼번에 덮는 최소 음절 계획이다(`coverage::generation_plan`).

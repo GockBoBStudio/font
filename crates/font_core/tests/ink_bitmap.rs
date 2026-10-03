@@ -6,21 +6,19 @@ use font_core::{
     coverage::Rules,
     dm_input,
     glyphs::{components, generate_with_ai, generate_with_components, MODEL},
-    ink_bitmap::{self, RoleBitmap},
+    ink_bitmap,
     outline::EmBox,
 };
-use ink_contract::{fixtures::strokes, Stroke};
+use ink_contract::fixtures::strokes;
 use kurbo::Shape;
-
-fn bitmaps(strokes: &[Stroke]) -> Vec<RoleBitmap> {
-    ink_bitmap::draw_role_bitmaps(strokes)
-}
 
 #[test]
 fn slots_come_from_the_same_samples_in_the_same_places() {
     let st = strokes("layouts_6.json");
-    let (from_strokes, from_bitmaps) =
-        (components(&st, MODEL, EmBox::DEFAULT), ink_bitmap::components(&st, &bitmaps(&st), MODEL, EmBox::DEFAULT));
+    let (from_strokes, from_bitmaps) = (
+        components(&st, MODEL, EmBox::DEFAULT),
+        ink_bitmap::components(&st, &ink_bitmap::draw_role_bitmaps(&st), MODEL, EmBox::DEFAULT),
+    );
     assert_eq!(from_strokes.keys().collect::<Vec<_>>(), from_bitmaps.keys().collect::<Vec<_>>());
     for (slot, a) in &from_strokes {
         let (b, a_box) = (&from_bitmaps[slot], a.outline.path.bounding_box());
@@ -38,7 +36,7 @@ fn slots_come_from_the_same_samples_in_the_same_places() {
 #[test]
 fn bitmap_components_build_the_same_font() {
     let st = strokes("layouts_6.json");
-    let comps = ink_bitmap::components(&st, &bitmaps(&st), MODEL, EmBox::DEFAULT);
+    let comps = ink_bitmap::components(&st, &ink_bitmap::draw_role_bitmaps(&st), MODEL, EmBox::DEFAULT);
     let a = generate_with_components(&st, comps, &[], "테스트", 0, Rules::NONE).unwrap();
     let b = generate_with_ai(&st, &[], "테스트", 0, Rules::NONE).unwrap();
     assert_eq!(a.report.mapped, b.report.mapped);
@@ -48,7 +46,7 @@ fn bitmap_components_build_the_same_font() {
 #[test]
 fn ai_input_matches_the_written_font_input() {
     let st = strokes("layouts_6.json");
-    let from_bitmaps = ink_bitmap::dm_input(&st, &bitmaps(&st)).unwrap();
+    let from_bitmaps = ink_bitmap::dm_input(&st, &ink_bitmap::draw_role_bitmaps(&st)).unwrap();
     let from_ttf = dm_input::prepare(&written_font(&st, "Written", 0).unwrap()).unwrap();
     assert_eq!(from_bitmaps.refs.iter().map(|(c, _)| *c).collect::<String>(), "가각값고과곽국");
     assert_eq!(from_bitmaps.targets, from_ttf.targets);
@@ -64,12 +62,14 @@ fn ai_input_matches_the_written_font_input() {
 }
 
 #[test]
-fn wrong_size_bitmaps_are_ignored() {
+fn wrong_size_bitmaps_fall_back_to_stroke_outlines() {
     let st = strokes("layouts_6.json");
-    let mut bad = bitmaps(&st);
+    let mut bad = ink_bitmap::draw_role_bitmaps(&st);
     for b in &mut bad {
         b.pixels.truncate(10);
     }
-    assert!(ink_bitmap::components(&st, &bad, MODEL, EmBox::DEFAULT).is_empty());
+    // 비트맵 윤곽이 없는 슬롯은 획 윤곽으로 채운다.
+    let fallback = ink_bitmap::components(&st, &bad, MODEL, EmBox::DEFAULT);
+    assert_eq!(fallback.keys().collect::<Vec<_>>(), components(&st, MODEL, EmBox::DEFAULT).keys().collect::<Vec<_>>());
     assert!(ink_bitmap::dm_input(&st, &bad).is_err());
 }

@@ -154,11 +154,6 @@ impl SlotGlyphs {
 
 /// 직접 컴포넌트(쓴 획 → AI 조각 순)에 켜진 규칙의 경로를 더한다. 쓴 획이 있는 슬롯은 AI 조각이,
 /// 직접 컴포넌트가 있는 슬롯은 규칙이 덮지 않는다.
-pub(crate) fn slot_glyphs(strokes: &[Stroke], ai: &[AiPiece], rules: Rules, em: EmBox) -> SlotGlyphs {
-    slot_glyphs_from(components(strokes, MODEL, em), ai, rules)
-}
-
-/// `slot_glyphs`의 직접 컴포넌트를 호출 쪽이 정한다(획의 고정 굵기 윤곽 대신 화면 비트맵 윤곽 등).
 pub(crate) fn slot_glyphs_from(mut components: BTreeMap<Slot, Component>, ai: &[AiPiece], rules: Rules) -> SlotGlyphs {
     let mut ai_pieces: BTreeMap<Slot, &AiPiece> = BTreeMap::new();
     for piece in ai.iter().filter(|p| !p.outline.is_empty() && !components.contains_key(&p.slot)) {

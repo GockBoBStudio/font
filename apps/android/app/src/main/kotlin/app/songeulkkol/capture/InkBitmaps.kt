@@ -32,13 +32,15 @@ object InkBitmaps {
     /** 획을 쓸 때의 브러시 크기(캔버스 px). 저장된 굵기는 칸 폭에 대한 비(`nominalWidth`)이고 캔버스 → 칸 배율이 칸 폭의 역수다. */
     fun brushSize(stroke: uniffi.ink_contract.Stroke): Float = (stroke.tool.nominalWidth / stroke.canvasToCell.a).toFloat()
 
+    /** 렌더러는 한 번만 만든다(생성 스레드 하나에서 차례로 부른다). */
+    private val renderer by lazy { CanvasStrokeRenderer.create() }
+
     /** `roles`에 든 역할의 획만 그려 회색조 바이트(행 우선, 0 검정)로 돌려준다. 그릴 획이 없으면 모두 흰색이다. */
     fun render(saved: List<SavedStroke>, roles: Set<Role>): ByteArray {
         val size = FRAME_SIZE
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
-            val renderer = CanvasStrokeRenderer.create()
             for (s in saved) {
                 if (s.stroke.role !in roles) continue
                 val ink = InkStrokes.stroke(s, InkStrokes.brush(Color.BLACK, brushSize(s.stroke))) ?: continue

@@ -12,7 +12,7 @@ use ink_contract::Stroke;
 
 use crate::{
     coverage::{Rules, Slot},
-    glyphs::slot_glyphs,
+    glyphs::{components, slot_glyphs_from, MODEL},
     jamo::Syllable,
     outline::EmBox,
     raster::{rasterize, Mask},
@@ -73,7 +73,7 @@ pub struct Evaluation {
 /// 생성과 같은 규칙으로 글리프를 조립해 매핑되는 모든 음절을 평가한다.
 pub fn evaluate(strokes: &[Stroke], rules: Rules) -> Evaluation {
     let em = EmBox::DEFAULT;
-    let glyphs = slot_glyphs(strokes, &[], rules, em);
+    let glyphs = slot_glyphs_from(components(strokes, MODEL, em), &[], rules);
     let masks: Vec<Mask> = glyphs.outlines.iter().map(|o| rasterize(&o.path, em)).collect();
     let counts: Vec<u32> = masks.iter().map(Mask::count).collect();
     let mut own: BTreeMap<u32, BTreeSet<&str>> = BTreeMap::new();

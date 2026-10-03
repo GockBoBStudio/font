@@ -13,7 +13,7 @@ use crate::{
     coverage::{FinalModel, Slot},
     dm_input::{prepare_from_bitmaps, CellBitmap, DmInput, DmInputError, CELL_SIZE, FRAME_SIZE, MARGIN},
     glyphs::{components_with, Component},
-    outline::{EmBox, Outline},
+    outline::{stroke_outline, EmBox, Outline},
 };
 
 /// 한 표본의 한 역할 획만 그린 프레임 비트맵.
@@ -40,21 +40,24 @@ pub fn frame_outline(pixels: &[u8], em: EmBox) -> Option<Outline> {
     traced_outline(pixels, FRAME_SIZE, at, TRACE_TOLERANCE, MIN_AREA)
 }
 
-fn lookup(bitmaps: &[RoleBitmap]) -> HashMap<(&str, Role), &RoleBitmap> {
-    bitmaps.iter().map(|b| ((b.sample_id.as_str(), b.role), b)).collect()
-}
-
 /// 쓴 슬롯의 컴포넌트: 슬롯을 채운 (표본, 역할)의 비트맵에서 윤곽을 딴다. 어느 표본을 쓰는지는 `glyphs::components`와 같다.
-/// 비트맵이 없거나 잡티뿐인 슬롯은 빠진다.
+/// 비트맵이 없거나 잡티뿐인 슬롯은 획의 고정 굵기 윤곽(`outline::stroke_outline`)으로 채운다. 비트맵이 하나도 없으면 `glyphs::components`와 같다.
 pub fn components(
     strokes: &[Stroke],
     bitmaps: &[RoleBitmap],
     model: FinalModel,
     em: EmBox,
 ) -> BTreeMap<Slot, Component> {
-    let by_key = lookup(bitmaps);
-    components_with(strokes, model, |sample, role, _| {
-        by_key.get(&(sample, role)).and_then(|b| frame_outline(&b.pixels, em)).unwrap_or_default()
+    let by_key: HashMap<(&str, Role), &RoleBitmap> =
+        bitmaps.iter().map(|b| ((b.sample_id.as_str(), b.role), b)).collect();
+    components_with(strokes, model, |sample, role, ss| {
+        by_key.get(&(sample, role)).and_then(|b| frame_outline(&b.pixels, em)).unwrap_or_else(|| {
+            let mut outline = Outline::default();
+            for s in ss {
+                outline.extend(stroke_outline(s, em));
+            }
+            outline
+        })
     })
 }
 
@@ -65,11 +68,19 @@ pub fn dm_input(strokes: &[Stroke], bitmaps: &[RoleBitmap]) -> Result<DmInput, D
     for s in strokes {
         sample_of.insert(s.syllable, s.sample_id.as_str());
     }
+    let used: std::collections::HashSet<&str> = sample_of.values().copied().collect();
     let mut merged: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
-    for b in bitmaps.iter().filter(|b| b.pixels.len() == FRAME_SIZE * FRAME_SIZE) {
-        let all = merged.entry(b.sample_id.as_str()).or_insert_with(|| vec![255; FRAME_SIZE * FRAME_SIZE]);
-        for (a, &p) in all.iter_mut().zip(&b.pixels) {
-            *a = (*a).min(p);
+    for b in bitmaps.iter().filter(|b| b.pixels.len() == FRAME_SIZE * FRAME_SIZE && used.contains(b.sample_id.as_str()))
+    {
+        match merged.entry(b.sample_id.as_str()) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert(b.pixels.clone());
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                for (a, &p) in e.get_mut().iter_mut().zip(&b.pixels) {
+                    *a = (*a).min(p);
+                }
+            }
         }
     }
     let cells: Vec<CellBitmap> = sample_of
