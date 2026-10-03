@@ -33,7 +33,7 @@ private let ga = [
     [at(0.75, 0.5), at(0.9, 0.5)],
 ]
 
-/// '간'(초성 구역 x < 0.62, y < 0.58)을 받침 전까지: ㄱ, 초·중성 경계 바로 왼쪽의 세로획, ㅏ 세로획, ㅏ 곁획.
+/// '값'(초성 구역 x < 0.62, y < 0.578)을 받침 전까지: ㄱ, 초·중성 경계 바로 왼쪽의 세로획, ㅏ 세로획, ㅏ 곁획.
 /// 둘째 획은 초성 구역 안이지만 초성 획수(ㄱ 1획)를 넘으므로 처음엔 중성이다. ㅏ 두 획이 오면 ㅏ가 2획이라 초성으로 바뀐다.
 private let gan = [
     [at(0.1, 0.1), at(0.45, 0.1), at(0.4, 0.5)],
@@ -279,18 +279,18 @@ final class CaptureSessionTests: XCTestCase {
     }
 
     func testLaterStrokesCanReassignEarlierOnes() throws {
-        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "간"))])
+        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "값"))])
         let committed = gan.map { session.commitStroke($0) }
         XCTAssertEqual(committed.map(\.stroke.role), [.l, .v, .v, .v])
         XCTAssertEqual(committed.prefix(3).map(\.reassign), [nil, nil, nil])
         let second = committed[1].stroke.strokeId
-        XCTAssertEqual(committed[3].reassign, .assignRoles(sampleId: "sample-AC04", assignments: [RoleAssignment(strokeId: second, role: .l)]))
+        XCTAssertEqual(committed[3].reassign, .assignRoles(sampleId: "sample-AC12", assignments: [RoleAssignment(strokeId: second, role: .l)]))
         XCTAssertEqual(session.currentRoles, [.l, .l, .v, .v])
         XCTAssertEqual(committed[3].commands, [.commitStroke(stroke: committed[3].stroke), try XCTUnwrap(committed[3].reassign)])
     }
 
     func testCompletingFillsEmptyRolesAndAsksOnce() throws {
-        let session = CaptureSession(samples: ["간", "가"].compactMap { SampleSpec(character: $0) })
+        let session = CaptureSession(samples: ["값", "가"].compactMap { SampleSpec(character: $0) })
         gan.forEach { session.write($0) }
         XCTAssertFalse(session.needsCheck, "쓰는 중에는 여백을 보지 않는다")
         let review = try session.completeSample()
@@ -302,14 +302,14 @@ final class CaptureSessionTests: XCTestCase {
     }
 
     func testPreviousSampleKeepsWrittenStrokes() throws {
-        let session = CaptureSession(samples: ["간", "가"].compactMap { SampleSpec(character: $0) })
+        let session = CaptureSession(samples: ["값", "가"].compactMap { SampleSpec(character: $0) })
         XCTAssertThrowsError(try session.previousSample()) { XCTAssertEqual($0 as? CaptureSessionError, .noMoreSamples) }
         gan.forEach { session.write($0) }
         _ = try session.completeSample()
         let roles = session.currentRoles
         try session.nextSample()
         try session.previousSample()
-        XCTAssertEqual(session.currentSample.character, "간")
+        XCTAssertEqual(session.currentSample.character, "값")
         XCTAssertEqual(session.currentRoles, roles)
         XCTAssertFalse(try session.undoLast().isEmpty, "돌아온 글자도 되돌릴 수 있다")
     }
@@ -431,22 +431,9 @@ final class CaptureSessionTests: XCTestCase {
         XCTAssertTrue(session.currentRoles.isEmpty)
     }
 
-    func testExperimentListAppendsRustExperimentGroup() {
-        let samples = SampleSpec.experiment
-        let standard = SampleSpec.standard.count
-        XCTAssertEqual(samples.prefix(standard).map(\.sampleId), SampleSpec.standard.map(\.sampleId))
-        XCTAssertEqual(Set(samples.map(\.sampleId)).count, samples.count)
-        let extra = samples.dropFirst(standard)
-        XCTAssertFalse(extra.isEmpty)
-        XCTAssertTrue(extra.allSatisfy { $0.groupLabel == experimentGroup().label })
-        // 초성 6그룹 비교용 초성 ㄱ·ㅅ과 종성 갈래 비교용 ㄱ(추가 음절 23자).
-        XCTAssertEqual(Set(extra.compactMap { $0.jamo[.l] }), ["ㄱ", "ㅅ"])
-        XCTAssertEqual(extra.count, 23)
-    }
-
     func testEveryListedSyllableHasGhost() throws {
-        // 실험 목록은 표준 목록 전체를 포함한다. 모두 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
-        for s in SampleSpec.experiment { XCTAssertTrue(RoleGuide.hasGhost(s), s.character) }
+        // 표준 목록 전체에 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
+        for s in SampleSpec.standard { XCTAssertTrue(RoleGuide.hasGhost(s), s.character) }
         XCTAssertFalse(RoleGuide.hasGhost(try XCTUnwrap(SampleSpec(character: "뷁"))))
     }
 }
@@ -550,19 +537,19 @@ final class SaveQueueIntegrationTests: XCTestCase {
         let status = settledStatus(reopened)
         XCTAssertEqual(status?.revision, revision)
         XCTAssertNil(status?.lastError)
-        XCTAssertTrue(try sample(reopened, "sample-AC01").isEmpty)
+        XCTAssertTrue(try sample(reopened, "sample-AC12").isEmpty)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).filter { $0.contains("-native-") }.count, 4)
     }
 
     /// 뒤 획 때문에 바뀐 앞 획의 역할이 획 저장과 한 묶음으로 저장되고, 되돌리면 되돌아간다. 원본은 새 획에 붙는다.
     func testAutomaticReassignIsSavedWithStrokeAndUndone() throws {
-        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "간"))])
+        let session = CaptureSession(samples: [try XCTUnwrap(SampleSpec(character: "값"))])
         let queue = self.queue()
         gan.forEach { write(session, queue, $0) }
         XCTAssertEqual(try active(queue).map(\.role), [.l, .l, .v, .v])
         XCTAssertEqual(try active(queue).map(\.role), session.currentRoles)
         XCTAssertEqual(settledStatus(queue)?.revision, 5, "획 4 + 재배정 1: 묶음이어도 명령마다 리비전이 오른다")
-        XCTAssertTrue(try sample(queue, "sample-AC04").allSatisfy { $0.nativeOriginal != nil })
+        XCTAssertTrue(try sample(queue, "sample-AC12").allSatisfy { $0.nativeOriginal != nil })
 
         let undo = try session.undoLast()
         XCTAssertEqual(undo.count, 2)
@@ -573,7 +560,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
     /// 다시 연 세션은 저장된 역할을 고정한다. 새 획이 와도 앞 획은 바뀌지 않는다.
     func testRestoredRolesStayPinned() throws {
         let queue = self.queue()
-        let spec = try XCTUnwrap(SampleSpec(character: "간"))
+        let spec = try XCTUnwrap(SampleSpec(character: "값"))
         let first = CaptureSession(samples: [spec])
         gan.prefix(2).forEach { write(first, queue, $0) }
         let second = CaptureSession(samples: [spec])
@@ -588,7 +575,7 @@ final class SaveQueueIntegrationTests: XCTestCase {
     /// 단계 입력으로 역할 순서가 섞인 채 저장된 표본: 복원한 역할은 그대로 두고, 새 획은 그 뒤 역할로 나눈다.
     func testRestoredOutOfOrderRolesKeepLabelsAndSplitNewStrokes() throws {
         let queue = self.queue()
-        let spec = try XCTUnwrap(SampleSpec(character: "간"))
+        let spec = try XCTUnwrap(SampleSpec(character: "값"))
         let first = CaptureSession(samples: [spec])
         var vowel = first.write(gan[2])
         vowel.role = .v

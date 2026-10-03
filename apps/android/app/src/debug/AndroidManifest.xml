@@ -9,5 +9,9 @@
         <activity
             android:name=".SegBenchActivity"
             android:exported="true" />
+        <!-- 앱의 AI 생성 호출을 그대로 돌려 폰트를 덤프(ComposedDumpActivity). adb shell am start -n app.songeulkkol/.ComposedDumpActivity -->
+        <activity
+            android:name=".ComposedDumpActivity"
+            android:exported="true" />
     </application>
 </manifest>

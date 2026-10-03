@@ -208,7 +208,7 @@ fn rebuild_after_rewrite_keeps_ai_pieces_and_prefers_latest_sample() {
         })
         .unwrap();
 
-    let after = store.rebuild_composed_font("fixture-project".into(), "조합".into()).unwrap();
+    let after = store.rebuild_composed_font("fixture-project".into(), "조합".into(), Vec::new()).unwrap();
     assert_eq!(after.revision, revision + 1);
     // 다시 쓴 슬롯의 출처가 새 표본으로 바뀌고, 그 밖의 슬롯과 AI 조각은 그대로다.
     assert!(after.report.components.iter().any(|c| c.sample_id == "fix-1"));
@@ -233,10 +233,37 @@ fn rebuild_without_kept_response_uses_written_strokes_only() {
     for env in ink_contract::fixtures::commands("layouts_6.json") {
         store.apply(env).unwrap();
     }
-    let result = store.rebuild_composed_font("fixture-project".into(), "조합".into()).unwrap();
+    let result = store.rebuild_composed_font("fixture-project".into(), "조합".into(), Vec::new()).unwrap();
     assert!(result.report.ai_slots.is_empty());
     // 쓴 7자에 더해, 받침 재사용·겹받침 합성(`Rules::ALL`)이 채운 자리로 괎·굾이 만들어진다.
     assert_eq!(result.report.mapped, "가각값고과곽괎국굾");
+}
+
+/// 화면 비트맵을 주면 쓴 슬롯 윤곽을 비트맵에서 따고, AI 입력도 같은 비트맵으로 만든다.
+#[test]
+fn bitmaps_feed_both_the_ai_input_and_the_composed_font() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    for env in ink_contract::fixtures::commands("layouts_6.json") {
+        store.apply(env).unwrap();
+    }
+    let strokes = store.active_strokes("fixture-project".into()).unwrap();
+    let bitmaps = || -> Vec<mobile_bridge::SampleBitmap> {
+        font_core::ink_bitmap::draw_role_bitmaps(&strokes)
+            .into_iter()
+            .map(|b| mobile_bridge::SampleBitmap { sample_id: b.sample_id, role: b.role, pixels: b.pixels })
+            .collect()
+    };
+    let input = store.ai_input("fixture-project".into(), bitmaps()).unwrap();
+    assert_eq!(input.revision, strokes.len() as u64);
+    // 참고 7자(가각값고과곽국)를 담은 입력이다: 참고 수 u32가 맨 앞에 있다.
+    assert_eq!(u32::from_le_bytes(input.input[..4].try_into().unwrap()), 7);
+    // 비트맵으로도 획으로 만든 것과 같은 음절이 만들어진다.
+    let result = store.rebuild_composed_font("fixture-project".into(), "조합".into(), bitmaps()).unwrap();
+    assert_eq!(result.report.mapped, "가각값고과곽괎국굾");
+    // 비트맵이 없으면 획 윤곽, 빈 입력은 오류.
+    assert!(store.ai_input("fixture-project".into(), Vec::new()).is_err());
 }
 
 #[test]

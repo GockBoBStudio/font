@@ -11,7 +11,9 @@ const SIZE: usize = 128;
 
 fn images(chars: &[char]) -> GlyphImages {
     // 가운데 세로 막대 하나인 음절 이미지(0 검정)
-    let px: Vec<u8> = (0..SIZE * SIZE).map(|i| if (50..70).contains(&(i % SIZE)) && (20..110).contains(&(i / SIZE)) { 0 } else { 255 }).collect();
+    let px: Vec<u8> = (0..SIZE * SIZE)
+        .map(|i| if (50..70).contains(&(i % SIZE)) && (20..110).contains(&(i / SIZE)) { 0 } else { 255 })
+        .collect();
     GlyphImages {
         size: SIZE,
         placement: Placement { x0: 0.0, y0: 900.0, sx: 7.0, sy: 7.0 },

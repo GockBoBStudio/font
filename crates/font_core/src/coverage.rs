@@ -9,8 +9,8 @@ use std::{
 use ink_contract::VowelLayout;
 
 use crate::jamo::{
-    compound_final_parts, initial_vowel_group, vowel_layout, InitialGroup, Syllable, INITIAL_VOWEL_GROUPS,
-    INITIAL_VOWEL_GROUP_COUNT, INITIAL_VOWEL_GROUP_NAMES, L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
+    compound_final_parts, vowel_layout, InitialGroup, Syllable, INITIAL_VOWEL_GROUPS, INITIAL_VOWEL_GROUP_NAMES,
+    L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
 };
 
 /// 폰트 생성에 필요한 위치별 자모 조건.
@@ -218,68 +218,6 @@ pub fn sample_groups() -> Vec<SampleGroup> {
     groups
 }
 
-/// 손글씨 실험에서 초성을 칸끼리 비교할 초성(JAMO_PIPELINE 「손글씨 실험 절차」).
-pub const EXPERIMENT_INITIALS: [char; 2] = ['ㄱ', 'ㅅ'];
-
-/// 종성을 같은 갈래끼리 비교할 섞임 배치(ㅘ형)의 두 갈래: 폰트 정확 층 측정에서 이 배치만 안쪽 오차가 컸다(FINDINGS 「종성 재측정」).
-pub const MIXED_FINAL_BRANCHES: [&str; 2] = ["ㅘㅙㅚㅢ", "ㅝㅞㅟ"];
-
-/// 손글씨 실험용 추가 음절. 초성 6그룹의 재사용 오차를 재려면 같은 칸(초성 × 모음 묶음 × 받침 유무)에 표본이 둘 있어야
-/// 기준선이 생기는데, 표준 목록은 칸마다 하나뿐이다. `EXPERIMENT_INITIALS`의 칸마다 표준에 없는 같은 묶음의 모음으로
-/// 하나를 더한다(받침 칸은 종성 ㄴ). ㅡ 묶음은 모음이 하나뿐이라 받침 없는 칸은 칸 안 쌍이 없어 더하지 않는다.
-///
-/// 종성은 섞임 배치의 두 갈래(`MIXED_FINAL_BRANCHES`)가 따로인지 보려고, 종성 ㄱ·ㄴ마다 갈래당 표본이 둘 이상 되게
-/// 초성 ㄱ 음절을 더한다. 이미 있는 음절은 뺀다.
-pub fn experiment_samples() -> Vec<Syllable> {
-    let standard: Vec<Syllable> = sample_groups().into_iter().flat_map(|g| g.syllables).collect();
-    let mut all = standard;
-    let standard_len = all.len();
-    let t_n = T_CHARS.iter().position(|&c| c == Some('ㄴ')).unwrap() as u8;
-
-    for l in EXPERIMENT_INITIALS.map(l_index) {
-        for group in 0..INITIAL_VOWEL_GROUP_COUNT {
-            for fin in [false, true] {
-                if INITIAL_VOWEL_GROUPS[group as usize].chars().count() == 1 && !fin {
-                    continue;
-                }
-                let in_cell = |s: &&Syllable| s.l == l && initial_vowel_group(s.v) == group && s.has_final() == fin;
-                let cell: Vec<Syllable> = all.iter().filter(in_cell).copied().collect();
-                if cell.len() >= 2 {
-                    continue;
-                }
-                let t = if fin { t_n } else { 0 };
-                let vowels = v_indices(INITIAL_VOWEL_GROUPS[group as usize]);
-                // 칸에 이미 있는 모음과 다른 모음을 먼저 쓴다.
-                let (fresh, same): (Vec<u8>, Vec<u8>) =
-                    vowels.into_iter().partition(|v| cell.iter().all(|s| s.v != *v));
-                if let Some(s) =
-                    fresh.into_iter().chain(same).filter_map(|v| Syllable::new(l, v, t)).find(|s| !all.contains(s))
-                {
-                    all.push(s);
-                }
-            }
-        }
-    }
-
-    let l = l_index('ㄱ');
-    for t_char in ['ㄱ', 'ㄴ'] {
-        let t = T_CHARS.iter().position(|&c| c == Some(t_char)).unwrap() as u8;
-        for branch in MIXED_FINAL_BRANCHES {
-            let vowels = v_indices(branch);
-            let have = |all: &[Syllable]| all.iter().filter(|s| s.t == t && vowels.contains(&s.v)).count();
-            for &v in &vowels {
-                if have(&all) >= 2 {
-                    break;
-                }
-                if let Some(s) = Syllable::new(l, v, t).filter(|s| !all.contains(s)) {
-                    all.push(s);
-                }
-            }
-        }
-    }
-    all.split_off(standard_len)
-}
-
 /// AI 생성(공개 DM-Font)의 참고 글자. `ml/splits/chars.json`의 `ref`와 같다(공개 36자에서 `훟`→`뭏`, ML_PLAN
 /// 「앱 먼저」). 초성 19·중성 21·종성 28(없음 포함)을 모두 덮어야 KS X 1001 2,350자를 전부 만들 수 있다.
 pub const AI_REFERENCES: &str = "값같곬곶깎넋늪닫닭닻됩뗌략몃밟볘뺐뽈솩쐐앉않얘얾엌옳읊죡쮜춰츄퀭틔핀핥뭏";
@@ -288,7 +226,7 @@ pub fn ai_reference_samples() -> Vec<Syllable> {
     AI_REFERENCES.chars().map(|c| Syllable::decompose(c as u32).unwrap()).collect()
 }
 
-/// 작성 화면이 안내할 수 있는 모든 음절(표준 + 실험 + AI 참고 목록 + 그 36자로 정한 AI 생성·검수 글자, 중복 제외). 안내 글꼴과
+/// 작성 화면이 안내할 수 있는 모든 음절(표준 + AI 참고 목록 + 그 36자로 정한 AI 생성·검수 글자, 중복 제외). 안내 글꼴과
 /// 역할 영역 표(`guide`)가 이 집합을 덮는다. AI 생성 음절은 검수에서 잘못이라고 고르면 다시 쓸 글자가 되고, 검수 글자는
 /// 출처를 모를 때 자신을 다시 쓴다.
 pub fn guide_syllables() -> Vec<Syllable> {
@@ -299,7 +237,6 @@ pub fn guide_syllables() -> Vec<Syllable> {
     sample_groups()
         .into_iter()
         .flat_map(|g| g.syllables)
-        .chain(experiment_samples())
         .chain(refs.iter().copied())
         .chain(plan.syllables.iter().copied())
         .chain(review)

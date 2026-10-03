@@ -34,7 +34,7 @@ class PreviewActivity : ComponentActivity() {
 
     /**
      * 기본 AI 흐름(36자 → AI 생성 → 검수 → 폰트)에서는 고치기가 검수 화면의 「수정하기」 한 번이고, 다시 쓴 뒤에는 확인 없이 폰트로 온다.
-     * 그래서 이 흐름의 미리보기에는 「더 쓸 글자」·「이 글자 고치기」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반·실험 프로젝트는 둔다).
+     * 그래서 이 흐름의 미리보기에는 「더 쓸 글자」·「이 글자 고치기」·「마지막 고치기 되돌리기」를 두지 않는다(규칙 기반 236자 프로젝트는 둔다).
      */
     private val reviewed
         get() = intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) == SongeulkkolApp.Kind.AI.name &&

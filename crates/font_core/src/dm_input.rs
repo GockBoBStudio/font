@@ -78,10 +78,73 @@ struct Drawn {
 /// TTF의 한글 음절을 모두 참고로 삼아 입력을 만든다(서버 `generate`와 같다).
 pub fn prepare(ttf: &[u8]) -> Result<DmInput, DmInputError> {
     let ((upm, ascender), drawn) = draw_all(ttf)?;
+    Ok(build_input(upm, PPEM, ascender as f64, &drawn))
+}
+
+/// 화면에 그린 글자 한 장. 음절 칸 [0,1]²과 그 둘레 `MARGIN`픽셀을 `FRAME_SIZE`² 회색조(0 검정 잉크, 255 흰 바탕, 행 우선)로
+/// 그린 것이다. 획이 칸 밖으로 나가도 잘리지 않게 여백을 둔다. 칸 좌표는 폰트 좌표와 `EmBox::DEFAULT`로 이어진다
+/// (x = x·upm, y = ascender − y·upm).
+pub struct CellBitmap {
+    pub ch: char,
+    pub pixels: Vec<u8>,
+}
+
+/// 칸 한 변(픽셀). 한 픽셀이 폰트 1em/256이라 TTF 경로의 그리는 크기(`PPEM`)와 같다.
+pub const CELL_SIZE: usize = PPEM as usize;
+/// 칸 둘레 여백(픽셀).
+pub const MARGIN: usize = CELL_SIZE / 4;
+/// `CellBitmap` 한 변.
+pub const FRAME_SIZE: usize = CELL_SIZE + 2 * MARGIN;
+
+/// 화면에서 그린 글자 비트맵을 참고로 삼아 입력을 만든다. `prepare`와 같은 정규화·변환 식을 쓴다.
+/// 잉크가 없거나 한글 음절이 아닌 글자, 크기가 맞지 않는 비트맵은 건너뛴다.
+pub fn prepare_from_bitmaps(bitmaps: &[CellBitmap]) -> Result<DmInput, DmInputError> {
+    let em = crate::outline::EmBox::DEFAULT;
+    let upm = f64::from(em.units_per_em);
+    // 칸의 위쪽 가장자리가 줄 위(폰트 y = ascender)이므로 줄 위에서 기준선까지가 `ascender / upm·CELL_SIZE` 픽셀이다.
+    let ascender = f64::from(em.ascender) / upm * CELL_SIZE as f64;
+    let mut drawn: Vec<Drawn> = bitmaps
+        .iter()
+        .filter(|b| b.pixels.len() == FRAME_SIZE * FRAME_SIZE && Syllable::decompose(b.ch as u32).is_some())
+        .filter_map(|b| drawn_from_frame(b.ch, &b.pixels, ascender))
+        .collect();
+    if drawn.is_empty() {
+        return Err(DmInputError::NoSyllables);
+    }
+    drawn.sort_by_key(|d| d.ch);
+    Ok(build_input(upm, PPEM, ascender, &drawn))
+}
+
+/// 프레임 비트맵 → 그림 상자. TTF 경로의 상자(`draw`)와 같은 뜻이다: 가로는 0 ~ 전진폭(칸 폭)과 잉크의 합집합(왼쪽으로 나간
+/// 만큼 오른쪽에 한 번 더), 세로는 잉크와 기준선의 합집합. 칸 좌표(칸 왼쪽 위가 원점, y 아래)로 잰다.
+fn drawn_from_frame(ch: char, frame: &[u8], ascender: f64) -> Option<Drawn> {
+    if frame.iter().all(|&p| p == 255) {
+        return None;
+    }
+    let (ink_x, ink_y, ink_w, ink_h) = ink_box(frame, FRAME_SIZE);
+    let m = MARGIN as i64;
+    let (x0, x1) = (ink_x as i64 - m, (ink_x + ink_w) as i64 - m);
+    let (y0, y1) = (ink_y as i64 - m, (ink_y + ink_h) as i64 - m);
+    let baseline = ascender.ceil() as i64;
+    let (x_min, x_max) = (x0.min(0), x1.max(CELL_SIZE as i64));
+    let (top, bottom) = (y0.min(baseline), y1.max(baseline));
+    let roi = ((x_max - 2 * x_min) as usize, (bottom - top) as usize);
+    let mut pixels = vec![255u8; roi.0 * roi.1];
+    for r in 0..roi.1 {
+        for c in 0..(x_max - x_min) as usize {
+            let (fx, fy) = ((x_min + c as i64 + m) as usize, (top + r as i64 + m) as usize);
+            pixels[r * roi.0 + c] = frame[fy * FRAME_SIZE + fx];
+        }
+    }
+    Some(Drawn { ch, roi, offset: (x_min, top), pixels })
+}
+
+/// 그림들(코드 포인트 순)에서 참고 이미지·변환·만들 글자를 만든다. `ppem`은 그림의 픽셀/em, `ascender`는 줄 위에서 기준선까지 픽셀.
+fn build_input(upm: f64, ppem: f64, ascender: f64, drawn: &[Drawn]) -> DmInput {
     let canvas = drawn.iter().map(|d| d.roi.0.max(d.roi.1)).max().unwrap();
     let mut refs = Vec::with_capacity(drawn.len());
     let mut per = Vec::with_capacity(drawn.len());
-    for d in &drawn {
+    for d in drawn {
         let (ink_x, ink_y, ink_w, ink_h) = ink_box(&d.pixels, d.roi.0);
         let (w, h) = (ink_w + canvas - d.roi.0, ink_h + canvas - d.roi.1);
         let (left, top) = ((canvas - d.roi.0) / 2, (canvas - d.roi.1) / 2);
@@ -102,14 +165,14 @@ pub fn prepare(ttf: &[u8]) -> Result<DmInput, DmInputError> {
     let n = per.len() as f64;
     let mean = |k: usize| per.iter().map(|p| p[k]).sum::<f64>() / n;
     let (ax, bx, ay, by) = (mean(0), mean(1), mean(2), mean(3));
-    let k = upm / PPEM;
-    let placement = Placement { x0: bx * k, y0: (ascender as f64 - by) * k, sx: ax * k, sy: ay * k };
+    let k = upm / ppem;
+    let placement = Placement { x0: bx * k, y0: (ascender - by) * k, sx: ax * k, sy: ay * k };
 
     // 만들 글자는 쓴 글자가 못 채운 슬롯을 한꺼번에 덮는 최소 음절 계획이다(`coverage::generation_plan`).
     let written: Vec<Syllable> = refs.iter().map(|(ch, _)| Syllable::decompose(*ch as u32).unwrap()).collect();
     let taken = crate::coverage::covered(&written, crate::glyphs::MODEL);
     let targets = crate::coverage::generation_plan(&taken, &written).syllables.iter().map(|s| s.to_char()).collect();
-    Ok(DmInput { refs, placement, targets })
+    DmInput { refs, placement, targets }
 }
 
 /// 비교용: 한 글자의 중간 단계. 서버 렌더링(Pillow + FreeType)과 단계별로 맞춰 보는 데 쓴다.
@@ -409,11 +472,8 @@ pub(crate) fn resize_pillow(src: &[u8], w: usize, h: usize, out_w: usize, out_h:
                 let ss = 1.0 / filterscale;
                 let xmin = ((center - support + 0.5) as i64).max(0) as usize;
                 let xmax = ((center + support + 0.5) as i64).min(in_size as i64) as usize;
-                let mut k: Vec<f64> = (xmin..xmax)
-                    .map(|x| {
-                        filter.weight(((x as f64 - center + 0.5) * ss).abs())
-                    })
-                    .collect();
+                let mut k: Vec<f64> =
+                    (xmin..xmax).map(|x| filter.weight(((x as f64 - center + 0.5) * ss).abs())).collect();
                 let ww: f64 = k.iter().sum();
                 if ww != 0.0 {
                     k.iter_mut().for_each(|v| *v /= ww);

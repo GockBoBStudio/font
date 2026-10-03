@@ -3,7 +3,9 @@
 use mobile_bridge::{judge_slots, seg_input, SlotCandidates};
 
 fn rect(size: usize, x0: usize, y0: usize, w: usize, h: usize) -> Vec<u8> {
-    (0..size * size).map(|i| u8::from((x0..x0 + w).contains(&(i % size)) && (y0..y0 + h).contains(&(i / size)))).collect()
+    (0..size * size)
+        .map(|i| u8::from((x0..x0 + w).contains(&(i % size)) && (y0..y0 + h).contains(&(i / size))))
+        .collect()
 }
 
 #[test]

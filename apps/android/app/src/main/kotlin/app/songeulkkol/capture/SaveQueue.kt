@@ -9,12 +9,14 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.CommandEnvelope
+import uniffi.ink_contract.Role
 import uniffi.ink_contract.Stroke
 import uniffi.mobile_bridge.AppliedCommand
 import uniffi.mobile_bridge.BridgeException
 import uniffi.mobile_bridge.GenerationReport
 import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.SegOutput
+import uniffi.mobile_bridge.SampleBitmap
 import uniffi.mobile_bridge.SavedStroke
 import uniffi.mobile_bridge.StoreHandle
 import uniffi.mobile_bridge.schemaVersion
@@ -48,6 +50,8 @@ class SaveQueue(
     private val openStore: (String) -> StoreHandle = { StoreHandle.open(it) },
     /** 테스트에서 재시도를 앞당길 때만 바꾼다. */
     private val retryMillis: Long = 1_000,
+    /** 저장된 획 중 `roles`의 것만 그린 칸 비트맵(`InkBitmaps.FRAME_SIZE`², 0 검정). Ink 렌더러는 기기에서만 돌아 테스트는 바꿔 넣는다. */
+    private val renderBitmap: (List<SavedStroke>, Set<Role>) -> ByteArray = InkBitmaps::render,
 ) {
     /** `pending`: 커밋되지 않은 묶음과 원본 첨부 대기 수. `backlogged`: 커밋되지 않은 묶음이 한도에 닿았다. 원본 첨부 대기는 세지 않는다(획은 이미 커밋됐다). */
     data class Status(val pending: Int, val revision: ULong, val lastError: String?, val backlogged: Boolean)
@@ -242,12 +246,14 @@ class SaveQueue(
             generation.execute {
                 val started = System.nanoTime()
                 val result = runCatching {
-                    val written = store.writtenFont(projectId)
+                    // 화면에 그린 그대로(필압 굵기 포함)의 비트맵이 AI 입력과 쓴 슬롯 윤곽이 된다.
+                    val bitmaps = inkBitmaps(store)
+                    val input = store.aiInput(projectId, bitmaps)
                     val requested = System.nanoTime()
-                    val response = request(written.ttf)
+                    val response = request(input.input)
                     val built = System.nanoTime()
                     val outputs = segment(response, store.segPlan(projectId, response))
-                    val r = store.buildComposedFontSeg(projectId, family, written.revision, response, outputs)
+                    val r = store.buildComposedFontSeg(projectId, family, input.revision, response, outputs, bitmaps)
                     val done = System.nanoTime()
                     GeneratedFont(
                         r.generation.ttf,
@@ -265,6 +271,7 @@ class SaveQueue(
     /**
      * 글자 고치기: 대기 명령을 모두 커밋한 뒤 보관한 AI 응답과 현재 활성 획으로 조합만 다시 한다(`rebuildComposedFont`).
      * 기기 안 모델은 다시 돌리지 않는다. 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeException.Superseded`가 된다.
+     * 조합 폰트는 모두 쓴 슬롯을 화면 비트맵(필압 굵기 포함)에서 딴다. 만들 때와 다시 만들 때 굵기가 어긋나지 않게 한다.
      */
     fun rebuildComposed(family: String, completion: (Result<GeneratedFont>) -> Unit) {
         queue.execute {
@@ -278,11 +285,21 @@ class SaveQueue(
             generation.execute {
                 val started = System.nanoTime()
                 val result = runCatching {
-                    val r = store.rebuildComposedFont(projectId, family)
+                    val r = store.rebuildComposedFont(projectId, family, inkBitmaps(store))
                     GeneratedFont(r.ttf, r.revision, r.report, ai = AiSummary(r.report.mapped, (System.nanoTime() - started) / 1e9))
                 }
                 main.execute { completion(result) }
             }
+        }
+    }
+
+    /** 활성 획이 있는 표본·역할마다 한 장씩 Ink 렌더러로 그린 비트맵. 생성 스레드에서 부른다(저장소 읽기만 한다). */
+    private fun inkBitmaps(store: StoreHandle): List<SampleBitmap> {
+        val rolesBySample = LinkedHashMap<String, MutableSet<Role>>()
+        for (stroke in store.activeStrokes(projectId)) rolesBySample.getOrPut(stroke.sampleId) { linkedSetOf() }.add(stroke.role)
+        return rolesBySample.flatMap { (sampleId, roles) ->
+            val saved = store.sampleStrokes(projectId, sampleId)
+            roles.map { role -> SampleBitmap(sampleId, role, renderBitmap(saved, setOf(role))) }
         }
     }
 
@@ -317,7 +334,7 @@ class SaveQueue(
             generation.execute {
                 val started = System.nanoTime()
                 val result = runCatching {
-                    val r = store.rebuildComposedFont(projectId, family)
+                    val r = store.rebuildComposedFont(projectId, family, inkBitmaps(store))
                     UndoneFix(
                         GeneratedFont(r.ttf, r.revision, r.report, ai = AiSummary(r.report.mapped, (System.nanoTime() - started) / 1e9)),
                         undo.characters,

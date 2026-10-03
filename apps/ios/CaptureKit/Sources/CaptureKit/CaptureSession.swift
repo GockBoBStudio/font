@@ -34,9 +34,6 @@ public struct SampleSpec: Equatable {
     /// 작성 표본 목록. Rust `sample_groups`(A–L 기본, M 받침 보완)의 순서 그대로다. Android와 같다.
     public static let standard: [SampleSpec] = sampleGroups().flatMap(specs)
 
-    /// 손글씨 실험 목록: 표준 목록 뒤에 Rust `experiment_group`(X·실험). DEBUG 빌드의 실험 프로젝트만 쓴다. Android와 같다.
-    public static let experiment: [SampleSpec] = standard + specs(experimentGroup())
-
     private static func specs(_ g: SampleGroupInfo) -> [SampleSpec] {
         g.syllables.map { SampleSpec(character: Character(Unicode.Scalar($0)!), groupLabel: g.label)! }
     }

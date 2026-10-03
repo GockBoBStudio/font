@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
             text = "작성 화면 열기"
             setOnClickListener { openCapture(SongeulkkolApp.Kind.AI) }
         }
-        // 규칙 기반 236자(비교용)와 손글씨 실험 목록은 debug 빌드에만 둔다(JAMO_PIPELINE 「손글씨 실험 절차」).
+        // 규칙 기반 236자(비교용)는 debug 빌드에만 둔다.
         val debugOnly = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             emptyList()
         } else {
@@ -52,10 +52,6 @@ class MainActivity : ComponentActivity() {
                 Button(this).apply {
                     text = "규칙 기반 236자 열기"
                     setOnClickListener { openCapture(SongeulkkolApp.Kind.RULE) }
-                },
-                Button(this).apply {
-                    text = "실험 목록 열기"
-                    setOnClickListener { openCapture(SongeulkkolApp.Kind.EXPERIMENT) }
                 },
             )
         }

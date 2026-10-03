@@ -40,8 +40,18 @@ class SaveQueueTest {
     }
 
     private fun queue(openStore: ((String) -> StoreHandle)? = null, retryMillis: Long = 1_000) =
-        SaveQueue(root, "prototype", "테스트", immediate, openStore ?: { StoreHandle.open(it) }, retryMillis)
+        SaveQueue(root, "prototype", "테스트", immediate, openStore ?: { StoreHandle.open(it) }, retryMillis, ::fakeBitmap)
             .also { queues += it }
+
+    /** Ink 렌더러는 네이티브라 JVM에서 못 돌린다. 그릴 획이 있으면 칸 안에 검은 사각형 하나를 그린 비트맵을 돌려준다. */
+    private fun fakeBitmap(saved: List<uniffi.mobile_bridge.SavedStroke>, roles: Set<uniffi.ink_contract.Role>): ByteArray {
+        val size = InkBitmaps.FRAME_SIZE
+        val pixels = ByteArray(size * size) { 255.toByte() }
+        if (saved.any { it.stroke.role in roles }) {
+            for (y in 100 until 200) for (x in 100 until 200) pixels[y * size + x] = 0
+        }
+        return pixels
+    }
 
     private fun <T> await(start: ((Result<T>) -> Unit) -> Unit): T {
         val future = CompletableFuture<T>()
@@ -109,19 +119,19 @@ class SaveQueueTest {
         val status = settledStatus(queue)
         assertEquals(revision, status?.revision)
         assertNull(status?.lastError)
-        assertTrue(sample(queue, "sample-AC01").isEmpty())
+        assertTrue(sample(queue, "sample-AC12").isEmpty())
     }
 
     /** 뒤 획 때문에 바뀐 앞 획의 역할이 획 저장과 한 묶음으로 저장되고, 되돌리면 되돌아간다. 원본은 새 획에 붙는다. */
     @Test
     fun automaticReassignIsSavedWithStrokeAndUndone() {
-        val session = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val session = CaptureSession(listOf(SampleSpec.of('값')!!))
         val queue = queue()
         gan.forEach { session.writeTo(queue, *it) }
         assertEquals(listOf(Role.L, Role.L, Role.V, Role.V), active(queue).map { it.role })
         assertEquals(session.currentRoles, active(queue).map { it.role })
         assertEquals("획 4 + 재배정 1: 묶음이어도 명령마다 리비전이 오른다", 5uL, settledStatus(queue)!!.revision)
-        assertTrue(sample(queue, "sample-AC04").all { it.nativeOriginal != null })
+        assertTrue(sample(queue, "sample-AC12").all { it.nativeOriginal != null })
 
         val undo = session.undoLast()
         assertEquals(2, undo.size)
@@ -133,9 +143,9 @@ class SaveQueueTest {
     @Test
     fun restoredRolesStayPinned() {
         val queue = queue()
-        val first = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val first = CaptureSession(listOf(SampleSpec.of('값')!!))
         gan.take(2).forEach { first.writeTo(queue, *it) }
-        val second = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val second = CaptureSession(listOf(SampleSpec.of('값')!!))
         second.restore(await { queue.loadResumeState(it) })
         assertEquals(listOf(Role.L, Role.V), second.currentRoles)
         gan.drop(2).forEach { second.writeTo(queue, *it) }
@@ -148,12 +158,12 @@ class SaveQueueTest {
     @Test
     fun restoredOutOfOrderRolesKeepLabelsAndSplitNewStrokes() {
         val queue = queue()
-        val first = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val first = CaptureSession(listOf(SampleSpec.of('값')!!))
         val vowel = first.write(*gan[2]).copy(role = Role.V)
         val initial = first.write(*gan[0]).copy(role = Role.L)
         queue.enqueue(listOf(Command.CommitStroke(vowel), Command.CommitStroke(initial)))
 
-        val second = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val second = CaptureSession(listOf(SampleSpec.of('값')!!))
         second.restore(await { queue.loadResumeState(it) })
         assertFalse(second.rolesFitBar)
         second.writeTo(queue, at(0.2, 0.7), at(0.2, 0.9), at(0.8, 0.9)) // 받침 ㄴ
@@ -256,6 +266,24 @@ class SaveQueueTest {
         assertEquals(settledStatus(queue)!!.revision, font.revision)
         assertTrue(font.report!!.mapped.contains('각'))
         assertEquals(font.report!!.mapped, font.ai!!.mapped)
+        assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
+    }
+
+    /** 앱 경로: 쓴 글자를 화면 비트맵으로 그려 AI 입력을 만들고(`aiInput`), 같은 비트맵으로 쓴 슬롯 윤곽을 따서 조합한다. */
+    @Test
+    fun composedSegUsesBitmapsForTheInputAndTheWrittenSlots() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+
+        var sent: ByteArray? = null
+        val font = await {
+            queue.generateComposedSeg("테스트", { input -> sent = input; aiResponse('가') }, { _, _ -> emptyList() }, it)
+        }
+        // 입력은 `dm_input.bin`(TTF가 아니다): 참고 수 u32(쓴 음절 '각' 하나)가 맨 앞에 있다.
+        assertEquals(1, java.nio.ByteBuffer.wrap(sent!!).order(java.nio.ByteOrder.LITTLE_ENDIAN).int)
+        assertEquals(settledStatus(queue)!!.revision, font.revision)
+        assertTrue(font.report!!.mapped.contains('각'))
         assertArrayEquals(byteArrayOf(0, 1, 0, 0), font.data.copyOf(4))
     }
 

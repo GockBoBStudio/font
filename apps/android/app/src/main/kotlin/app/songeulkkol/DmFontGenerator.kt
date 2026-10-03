@@ -34,8 +34,8 @@ class DmFontGenerator(
     /** 디코더 GPU 계산 fp16. false면 원래 디코더를 fp32로(debug 비교용). */
     private val fp16: Boolean = true,
     private val useGpu: Boolean = true,
-    /** 쓴 글자 TTF → 입력(`dm_input.bin` 형식). debug 시험은 Mac이 만든 파일로 바꿀 수 있다. */
-    private val makeInput: (ByteArray) -> ByteArray = ::dmInput,
+    /** 요청 본문 → 입력(`dm_input.bin` 형식). 앱은 `SaveQueue`가 이미 입력을 만들어 주므로 그대로 쓴다. debug 시험은 쓴 글자 TTF에서 만들거나 Mac이 만든 파일로 바꾼다. */
+    private val makeInput: (ByteArray) -> ByteArray = { it },
     private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) {
     companion object {
@@ -71,15 +71,15 @@ class DmFontGenerator(
 
     private class State(val input: Input, val mem: FloatArray, val skipMem: FloatArray, var decoder: Decoder, var fp16: Boolean)
 
-    /** 전부 만든다. `SaveQueue.generateAi`의 요청으로 쓴다. */
-    fun generate(ttf: ByteArray): ByteArray = run(ttf, null)
+    /** 전부 만든다. `SaveQueue.generateComposedSeg`의 요청으로 쓴다(`input`은 `dm_input.bin` 형식). */
+    fun generate(input: ByteArray): ByteArray = run(input, null)
 
     /**
      * `only`가 있으면 그 글자만 새로 만들고(미리보기 먼저), 없으면 나머지를 모두 만들고 모델을 닫는다.
      * 지금까지 만든 글자를 모두 담은 `DMF1`을 돌려준다.
      */
-    fun run(ttf: ByteArray, only: Set<Char>?): ByteArray {
-        val st = state ?: prepare(ttf).also { state = it }
+    fun run(request: ByteArray, only: Set<Char>?): ByteArray {
+        val st = state ?: prepare(request).also { state = it }
         try {
             val todo = st.input.targets.filter { it !in made && (only == null || it.toChar() in only) }
             val started = System.nanoTime()
@@ -157,10 +157,10 @@ class DmFontGenerator(
         return Input(refCps, refImgs, geometry, targets)
     }
 
-    private fun prepare(ttf: ByteArray): State {
+    private fun prepare(request: ByteArray): State {
         var t = System.nanoTime()
         fun lap(): Double = ((System.nanoTime() - t) / 1e9).also { t = System.nanoTime() }
-        val input = readInput(makeInput(ttf))
+        val input = readInput(makeInput(request))
         log("입력 ${input.refCps.size}자 → 만들 글자 ${input.targets.size}자 ${"%.2f".format(lap())}초")
 
         // 인코더의 주의 블록(BATCH_MATMUL·브로드캐스트)은 GPU 위임이 지원하지 않는다. 참고 글자 수만큼만 돌아 CPU로 한다.

@@ -24,23 +24,55 @@ pub struct Component {
     pub sample_id: String,
 }
 
-/// 슬롯별 컴포넌트. 한 슬롯을 여러 표본이 제공하면 가장 나중에 확정된 획이 속한 표본 하나를 쓴다.
+/// 슬롯마다 윤곽을 가져올 표본과 그 표본의 획. 한 슬롯을 여러 표본이 제공하면 가장 나중에 확정된 획이 속한 표본 하나를 쓴다.
 /// `strokes`는 확정 순서여야 한다(`ProjectStore::active_strokes`).
-pub fn components(strokes: &[Stroke], model: FinalModel, em: EmBox) -> BTreeMap<Slot, Component> {
+fn slot_strokes(strokes: &[Stroke], model: FinalModel) -> BTreeMap<Slot, (&str, Vec<&Stroke>)> {
     let keyed: Vec<(Slot, &Stroke)> = strokes.iter().filter_map(|s| Some((slot_of(s, model)?, s))).collect();
     let chosen: BTreeMap<Slot, &str> = keyed.iter().map(|&(slot, s)| (slot, s.sample_id.as_str())).collect();
-    let mut out: BTreeMap<Slot, Component> = BTreeMap::new();
+    let mut out: BTreeMap<Slot, (&str, Vec<&Stroke>)> = BTreeMap::new();
     for (slot, s) in keyed {
-        let sample_id = chosen[&slot];
-        if s.sample_id == sample_id {
-            let c = out
-                .entry(slot)
-                .or_insert_with(|| Component { outline: Outline::default(), sample_id: sample_id.to_owned() });
-            c.outline.extend(stroke_outline(s, em));
+        if s.sample_id == chosen[&slot] {
+            out.entry(slot).or_insert_with(|| (chosen[&slot], Vec::new())).1.push(s);
         }
     }
-    out.retain(|_, c| !c.outline.is_empty());
     out
+}
+
+/// 쓴 획이 채우는 슬롯과 그 윤곽을 가져올 표본(윤곽을 만들지 않는다).
+pub fn slot_samples(strokes: &[Stroke], model: FinalModel) -> BTreeMap<Slot, String> {
+    slot_strokes(strokes, model).into_iter().map(|(slot, (sample, _))| (slot, sample.to_owned())).collect()
+}
+
+/// 쓴 획이 채우는 슬롯.
+pub fn taken_slots(strokes: &[Stroke], model: FinalModel) -> BTreeSet<Slot> {
+    slot_strokes(strokes, model).into_keys().collect()
+}
+
+/// 슬롯별 컴포넌트. `outline`이 (표본, 역할, 그 슬롯을 채운 획들)로 슬롯의 윤곽을 만든다. 빈 윤곽은 뺀다.
+pub fn components_with(
+    strokes: &[Stroke],
+    model: FinalModel,
+    outline: impl Fn(&str, Role, &[&Stroke]) -> Outline,
+) -> BTreeMap<Slot, Component> {
+    slot_strokes(strokes, model)
+        .into_iter()
+        .map(|(slot, (sample_id, ss))| {
+            let outline = outline(sample_id, ss[0].role, &ss);
+            (slot, Component { outline, sample_id: sample_id.to_owned() })
+        })
+        .filter(|(_, c)| !c.outline.is_empty())
+        .collect()
+}
+
+/// 슬롯별 컴포넌트: 획의 중심선을 고정 굵기 윤곽으로 만든다(`outline::stroke_outline`).
+pub fn components(strokes: &[Stroke], model: FinalModel, em: EmBox) -> BTreeMap<Slot, Component> {
+    components_with(strokes, model, |_, _, ss| {
+        let mut outline = Outline::default();
+        for s in ss {
+            outline.extend(stroke_outline(s, em));
+        }
+        outline
+    })
 }
 
 /// 획이 채우는 슬롯. 받침 없는 음절의 종성 획처럼 음절과 맞지 않는 역할이면 `None`.
@@ -123,7 +155,11 @@ impl SlotGlyphs {
 /// 직접 컴포넌트(쓴 획 → AI 조각 순)에 켜진 규칙의 경로를 더한다. 쓴 획이 있는 슬롯은 AI 조각이,
 /// 직접 컴포넌트가 있는 슬롯은 규칙이 덮지 않는다.
 pub(crate) fn slot_glyphs(strokes: &[Stroke], ai: &[AiPiece], rules: Rules, em: EmBox) -> SlotGlyphs {
-    let mut components = components(strokes, MODEL, em);
+    slot_glyphs_from(components(strokes, MODEL, em), ai, rules)
+}
+
+/// `slot_glyphs`의 직접 컴포넌트를 호출 쪽이 정한다(획의 고정 굵기 윤곽 대신 화면 비트맵 윤곽 등).
+pub(crate) fn slot_glyphs_from(mut components: BTreeMap<Slot, Component>, ai: &[AiPiece], rules: Rules) -> SlotGlyphs {
     let mut ai_pieces: BTreeMap<Slot, &AiPiece> = BTreeMap::new();
     for piece in ai.iter().filter(|p| !p.outline.is_empty() && !components.contains_key(&p.slot)) {
         ai_pieces.entry(piece.slot).or_insert(piece);
@@ -177,8 +213,20 @@ pub fn generate_with_ai(
     revision: u64,
     rules: Rules,
 ) -> Result<Generated, GenerateError> {
+    generate_with_components(strokes, components(strokes, MODEL, EmBox::DEFAULT), ai, family, revision, rules)
+}
+
+/// `generate_with_ai`의 직접 컴포넌트를 호출 쪽이 정한다(`components_with`). `strokes`는 쓴 음절을 알려 주는 데만 쓴다.
+pub fn generate_with_components(
+    strokes: &[Stroke],
+    components: BTreeMap<Slot, Component>,
+    ai: &[AiPiece],
+    family: &str,
+    revision: u64,
+    rules: Rules,
+) -> Result<Generated, GenerateError> {
     let em = EmBox::DEFAULT;
-    let mut slot_glyphs = slot_glyphs(strokes, ai, rules, em);
+    let mut slot_glyphs = slot_glyphs_from(components, ai, rules);
     let index = &slot_glyphs.index;
 
     let mut glyphs: Vec<GlyphSpec> = std::mem::take(&mut slot_glyphs.outlines)

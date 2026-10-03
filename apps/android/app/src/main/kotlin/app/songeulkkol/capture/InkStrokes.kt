@@ -18,7 +18,7 @@ import uniffi.mobile_bridge.SavedStroke
 /** Ink 객체와 공통 획 사이의 변환. Ink는 네이티브 코드라 이 파일은 기기에서만 동작한다. */
 object InkStrokes {
     /** 재현 가능한 한 종류의 브러시(TODO: MVP 브러시 1종). 폭은 캔버스 px.
-     * marker는 필압에 반응하지 않아 pressurePen을 쓴다(필압 테스트 화면 피드백용). */
+     * 화면에 보인 굵기가 AI 입력과 폰트 윤곽이 되므로(`InkBitmaps`) 필압에 반응하는 pressurePen이어야 필압이 폰트에 들어간다. */
     fun brush(colorArgb: Int, size: Float): Brush =
         Brush.createWithColorIntArgb(StockBrushes.pressurePen(), colorArgb, size, 0.1f)
 
@@ -55,9 +55,14 @@ object InkStrokes {
     fun restore(saved: SavedStroke, cellRect: CellRect, brush: Brush): Restored? {
         val s = saved.stroke
         val transform = matrix(s.canvasToCell).apply { postConcat(inverse(matrix(StrokeConverter.canvasToCell(cellRect)))) }
+        return Restored(s.strokeId, stroke(saved, brush) ?: return null, transform)
+    }
+
+    /** 저장된 획 → Ink 획(저장 당시 캔버스 좌표 그대로). Ink 원본이 없거나 읽지 못하면 공통 획에서 재구성한다. */
+    fun stroke(saved: SavedStroke, brush: Brush): Stroke? {
         val batch = nativeOriginal(saved)?.let { runCatching { StrokeInputBatch.decode(it.inputStream()) }.getOrNull() }
-            ?: fromCommon(s) ?: return null
-        return Restored(s.strokeId, Stroke(brush, batch), transform)
+            ?: fromCommon(saved.stroke) ?: return null
+        return Stroke(brush, batch)
     }
 
     /** Ink가 만든 원본만 디코더에 넘긴다. 다른 플랫폼 원본은 형식이 달라 네이티브 디코더에 넣지 않는다. */
@@ -82,7 +87,7 @@ object InkStrokes {
         return batch
     }
 
-    private fun matrix(m: Affine2D) = Matrix().apply {
+    fun matrix(m: Affine2D) = Matrix().apply {
         setValues(floatArrayOf(m.a.toFloat(), m.c.toFloat(), m.tx.toFloat(), m.b.toFloat(), m.d.toFloat(), m.ty.toFloat(), 0f, 0f, 1f))
     }
 

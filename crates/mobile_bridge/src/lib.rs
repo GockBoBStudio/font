@@ -310,17 +310,6 @@ pub fn sample_groups() -> Vec<SampleGroupInfo> {
         .collect()
 }
 
-/// 손글씨 실험용 추가 음절(`font_core::coverage::experiment_samples`). debug 빌드의 실험 프로젝트가 표준 목록 뒤에 쓴다.
-#[uniffi::export]
-pub fn experiment_group() -> SampleGroupInfo {
-    SampleGroupInfo {
-        id: "X".into(),
-        label: group_label('X', Some("실험")),
-        syllables: font_core::coverage::experiment_samples().iter().map(|s| s.codepoint()).collect(),
-        supplementary: false,
-    }
-}
-
 /// AI 생성(공개 DM-Font)의 참고 36자(`font_core::coverage::AI_REFERENCES`). 앱의 기본 작성 목록이다(TODO 0단계).
 #[uniffi::export]
 pub fn ai_reference_group() -> SampleGroupInfo {
@@ -513,6 +502,29 @@ impl From<font_core::glyphs::GenerateError> for BridgeError {
     }
 }
 
+/// 화면(Ink·PencilKit)에 그린 글자 비트맵 한 장: 표본의 한 역할 획만 그린 음절 칸과 그 둘레 여백.
+/// `pixels`는 `FRAME_SIZE`²(`font_core::dm_input`) 행 우선 회색조(0 검정 잉크)다. 비트맵은 저장하지 않고 호스트가 필요할 때마다 다시 그려 넘긴다.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SampleBitmap {
+    pub sample_id: String,
+    pub role: Role,
+    pub pixels: Vec<u8>,
+}
+
+fn role_bitmaps(bitmaps: Vec<SampleBitmap>) -> Vec<font_core::ink_bitmap::RoleBitmap> {
+    bitmaps
+        .into_iter()
+        .map(|b| font_core::ink_bitmap::RoleBitmap { sample_id: b.sample_id, role: b.role, pixels: b.pixels })
+        .collect()
+}
+
+/// 화면 비트맵으로 만든 AI 생성 입력(`dm_input.bin` 형식)과 그 리비전.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AiInput {
+    pub input: Vec<u8>,
+    pub revision: u64,
+}
+
 /// AI 생성 요청 본문: 쓴 음절을 쓴 그대로 그린 TTF(`font_core::ai_font::written_font`)와 그 리비전.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct WrittenFont {
@@ -640,7 +652,7 @@ impl StoreHandle {
         if snapshot.revision != revision {
             return Err(BridgeError::Superseded { current: snapshot.revision });
         }
-        let result = self.compose_and_publish(&project_id, &family, snapshot, Some(&response))?;
+        let result = self.compose_and_publish(&project_id, &family, snapshot, Some(&response), &[])?;
         // 고치기(`rebuild_composed_font`)가 모델을 다시 돌리지 않도록 응답을 보관한다. 읽고 조합·게시까지 통과한 응답만 보관하며,
         // 보관에 실패해도 이번 생성은 성공이다.
         let _ = self.lock().publish_file(&project_id, AI_RESPONSE_KIND, revision, &response);
@@ -658,6 +670,7 @@ impl StoreHandle {
     /// `build_composed_font`의 분할 모델 판: `seg_plan`의 음절을 모델에 돌린 `outputs`로 슬롯마다 계획이 정한 음절의 조각을
     /// 그대로 쓴다(일치도 판정 없음, 검수는 사용자가 한다). 조각을 못 뗀 슬롯은 `ask_slots`다. `revision`·순서 규칙·응답 보관은
     /// `build_composed_font`와 같고, 고른 조각도 보관해 고치기(`rebuild_composed_font`)가 같은 조각으로 다시 만든다.
+    /// `bitmaps`는 쓴 슬롯의 윤곽을 딸 화면 비트맵이다(`ai_input`에 준 것과 같은 그림). 비어 있으면 획의 고정 굵기 윤곽을 쓴다.
     pub fn build_composed_font_seg(
         &self,
         project_id: String,
@@ -665,6 +678,7 @@ impl StoreHandle {
         revision: u64,
         response: Vec<u8>,
         outputs: Vec<SegOutput>,
+        bitmaps: Vec<SampleBitmap>,
     ) -> Result<SegComposeResult, BridgeError> {
         let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = self.lock().generation_snapshot(&project_id)?;
@@ -675,9 +689,10 @@ impl StoreHandle {
         let masks: std::collections::BTreeMap<char, Vec<u8>> =
             outputs.into_iter().filter_map(|o| Some((char::from_u32(o.codepoint)?, o.mask))).collect();
         let res = font_core::ai_font::ai_pieces_plan(&images, &snapshot.strokes, &masks);
-        let kept = font_core::ai_font::encode_choices(font_core::ai_font::response_hash(&response), images.size, &res.chosen);
+        let kept =
+            font_core::ai_font::encode_choices(font_core::ai_font::response_hash(&response), images.size, &res.chosen);
         drop(images);
-        let generated = compose(&snapshot, &family, &res.pieces)?;
+        let generated = compose(&snapshot, &family, &res.pieces, &role_bitmaps(bitmaps))?;
         // 조각을 못 뗀 슬롯 중 받침 규칙이 채운 것은 비어 있지 않다.
         let ask_slots: Vec<String> = res
             .ask
@@ -707,8 +722,14 @@ impl StoreHandle {
     }
 
     /// 보관한 AI 응답과 현재 활성 획으로 조합만 다시 해 게시한다. AI 모델은 돌리지 않는다.
-    /// 보관본이 없으면 쓴 획만으로 만든다. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
-    pub fn rebuild_composed_font(&self, project_id: String, family: String) -> Result<GenerationResult, BridgeError> {
+    /// 보관본이 없으면 쓴 획만으로 만든다. `bitmaps`는 `build_composed_font_seg`와 같다. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
+    pub fn rebuild_composed_font(
+        &self,
+        project_id: String,
+        family: String,
+        bitmaps: Vec<SampleBitmap>,
+    ) -> Result<GenerationResult, BridgeError> {
+        let bitmaps = role_bitmaps(bitmaps);
         let _serial = self.generation.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = self.lock().generation_snapshot(&project_id)?;
         let kept = match self.lock().artifact_path(&project_id, AI_RESPONSE_KIND)? {
@@ -728,10 +749,18 @@ impl StoreHandle {
             if let Some(choices) = choices {
                 let pieces = font_core::ai_font::pieces_from_choices(&images, &snapshot.strokes, &choices);
                 drop(images);
-                return self.publish_composed(&project_id, &family, snapshot, &pieces);
+                return self.publish_composed(&project_id, &family, snapshot, &pieces, &bitmaps);
             }
         }
-        self.compose_and_publish(&project_id, &family, snapshot, kept.as_deref())
+        self.compose_and_publish(&project_id, &family, snapshot, kept.as_deref(), &bitmaps)
+    }
+
+    /// 기기 안 AI 생성 입력: 현재 리비전의 쓴 음절을 화면 비트맵으로 그린 참고 이미지·좌표 변환·만들 글자(`font_core::ink_bitmap::dm_input`).
+    /// `bitmaps`는 활성 획이 있는 표본·역할마다 한 장이다. 쓴 음절이 없으면 `NothingToGenerate`.
+    pub fn ai_input(&self, project_id: String, bitmaps: Vec<SampleBitmap>) -> Result<AiInput, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        let input = font_core::ink_bitmap::dm_input(&snapshot.strokes, &role_bitmaps(bitmaps))?;
+        Ok(AiInput { input: input.to_bytes(), revision: snapshot.revision })
     }
 
     /// AI 생성 서버에 보낼 참고 글자 TTF. 현재 리비전의 활성 획으로 만든다. 쓴 음절이 없으면 `NothingToGenerate`.
@@ -767,17 +796,30 @@ impl StoreHandle {
 }
 
 /// 조합 폰트 생성. 빈 슬롯은 AI 조각 다음으로 받침 재사용·겹받침 합성(`Rules::ALL`)이 채운다.
+/// 쓴 슬롯은 `bitmaps`(화면 비트맵)에서 윤곽을 따고, 비트맵이 없으면 획의 고정 굵기 윤곽을 쓴다.
 fn compose(
     snapshot: &project_store::Snapshot,
     family: &str,
     pieces: &[font_core::glyphs::AiPiece],
+    bitmaps: &[font_core::ink_bitmap::RoleBitmap],
 ) -> Result<font_core::glyphs::Generated, BridgeError> {
-    Ok(font_core::glyphs::generate_with_ai(
+    let rules = font_core::coverage::Rules::ALL;
+    if bitmaps.is_empty() {
+        return Ok(font_core::glyphs::generate_with_ai(&snapshot.strokes, pieces, family, snapshot.revision, rules)?);
+    }
+    let components = font_core::ink_bitmap::components(
         &snapshot.strokes,
+        bitmaps,
+        font_core::glyphs::MODEL,
+        font_core::outline::EmBox::DEFAULT,
+    );
+    Ok(font_core::glyphs::generate_with_components(
+        &snapshot.strokes,
+        components,
         pieces,
         family,
         snapshot.revision,
-        font_core::coverage::Rules::ALL,
+        rules,
     )?)
 }
 
@@ -788,6 +830,7 @@ impl StoreHandle {
         family: &str,
         snapshot: project_store::Snapshot,
         response: Option<&[u8]>,
+        bitmaps: &[font_core::ink_bitmap::RoleBitmap],
     ) -> Result<GenerationResult, BridgeError> {
         let pieces = match response {
             Some(response) => {
@@ -796,7 +839,7 @@ impl StoreHandle {
             }
             None => Vec::new(),
         };
-        self.publish_composed(project_id, family, snapshot, &pieces)
+        self.publish_composed(project_id, family, snapshot, &pieces, bitmaps)
     }
 
     fn publish_composed(
@@ -805,8 +848,9 @@ impl StoreHandle {
         family: &str,
         snapshot: project_store::Snapshot,
         pieces: &[font_core::glyphs::AiPiece],
+        bitmaps: &[font_core::ink_bitmap::RoleBitmap],
     ) -> Result<GenerationResult, BridgeError> {
-        let generated = compose(&snapshot, family, pieces)?;
+        let generated = compose(&snapshot, family, pieces, bitmaps)?;
         self.publish_generated(project_id, snapshot.revision, generated)
     }
 

@@ -11,7 +11,6 @@ import uniffi.mobile_bridge.ResumeState
 import uniffi.mobile_bridge.RoleCosts
 import uniffi.mobile_bridge.aiReferenceGroup
 import uniffi.mobile_bridge.decompose
-import uniffi.mobile_bridge.experimentGroup
 import uniffi.mobile_bridge.guideRegions
 import uniffi.mobile_bridge.roleCosts
 import uniffi.mobile_bridge.sampleGroups
@@ -65,12 +64,6 @@ data class SampleSpec(
         val aiReferences: List<SampleSpec> by lazy {
             val g = aiReferenceGroup()
             g.syllables.map { of(Char(it.toInt()), g.label)!! }
-        }
-
-        /** 손글씨 실험 목록: 표준 목록 뒤에 Rust `experiment_group`(X·실험). debug 빌드의 실험 프로젝트만 쓴다. */
-        val experiment: List<SampleSpec> by lazy {
-            val g = experimentGroup()
-            standard + g.syllables.map { of(Char(it.toInt()), g.label)!! }
         }
 
         /** TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용. */

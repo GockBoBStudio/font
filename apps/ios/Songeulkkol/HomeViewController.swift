@@ -7,14 +7,11 @@ final class HomeViewController: UIViewController {
     private let generation = DispatchQueue(label: "app.songeulkkol.generation", qos: .userInitiated)
 
     private let project: CaptureProject
-    /// DEBUG 빌드의 손글씨 실험 프로젝트. release에서는 없다.
-    private let experiment: CaptureProject?
     private let status = UILabel()
     private let preview = UILabel()
 
-    init(project: CaptureProject, experiment: CaptureProject?) {
+    init(project: CaptureProject) {
         self.project = project
-        self.experiment = experiment
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -40,17 +37,10 @@ final class HomeViewController: UIViewController {
             navigationController?.pushViewController(CaptureViewController(project: project), animated: true)
         })
 
-        // 손글씨 실험 목록은 DEBUG 빌드에만 둔다(JAMO_PIPELINE 「손글씨 실험 절차」).
-        let experimentButton = experiment.map { experiment in
-            UIButton(configuration: .bordered(), primaryAction: UIAction(title: "실험 목록 열기") { [weak self] _ in
-                self?.navigationController?.pushViewController(CaptureViewController(project: experiment), animated: true)
-            })
-        }
-
         let amount = UILabel()
         amount.text = sampleSummary()
 
-        let stack = UIStackView(arrangedSubviews: [status, smoke, capture] + [experimentButton].compactMap { $0 } + [amount, preview])
+        let stack = UIStackView(arrangedSubviews: [status, smoke, capture, amount, preview])
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false

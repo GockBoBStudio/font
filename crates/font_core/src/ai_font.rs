@@ -14,10 +14,9 @@ use ink_contract::Stroke;
 use crate::{
     consensus::{agreement, decide, Decision, Thresholds},
     coverage::{covered, generation_plan, plan_sources, review_plan, rewrite_list, slots, CandidatePlan, Slot},
-    glyphs::{components, AiPiece, MODEL},
+    glyphs::{slot_samples, taken_slots, AiPiece, MODEL},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
-    redraw::redraw,
     split::{pieces_from_bits, split},
     trace::trace,
     ttf::{build_font, validate, version_string, FontSpec, GlyphShape, GlyphSpec, TtfError},
@@ -128,28 +127,31 @@ pub struct AiFont {
 
 /// 글자 이미지 하나 → 폰트 단위 윤곽. 잡티만 있으면 `None`.
 pub fn glyph_outline(pixels: &[u8], size: usize, at: Placement) -> Option<Outline> {
-    let contours: Vec<Vec<(f64, f64)>> = trace(pixels, size, TRACE_TOLERANCE, MIN_AREA)
+    traced_outline(pixels, size, at, TRACE_TOLERANCE, MIN_AREA)
+}
+
+/// `glyph_outline`의 따기 허용 오차(픽셀)와 잡티 면적(픽셀²)을 정한다. 이미지 해상도에 맞춰 호출 쪽이 고른다.
+pub(crate) fn traced_outline(
+    pixels: &[u8],
+    size: usize,
+    at: Placement,
+    tolerance: f64,
+    min_area: f64,
+) -> Option<Outline> {
+    let contours: Vec<Vec<(f64, f64)>> = trace(pixels, size, tolerance, min_area)
         .into_iter()
         .map(|c| c.into_iter().map(|(x, y)| ((at.x0 + x * at.sx).round(), (at.y0 - y * at.sy).round())).collect())
         .collect();
     (!contours.is_empty()).then(|| Outline::polygon(&contours))
 }
 
-/// 쓴 획의 펜 지름 중앙값(폰트 단위). 획이 없으면 `None`이고 조각은 AI가 그린 굵기 그대로 쓴다.
-fn pen_width(strokes: &[Stroke], em: EmBox) -> Option<f64> {
-    let mut w: Vec<f64> = strokes.iter().map(|s| s.tool.nominal_width * em.units_per_em as f64).collect();
-    w.sort_by(f64::total_cmp);
-    w.get(w.len() / 2).copied().filter(|&v| v > 0.0)
-}
-
 /// AI 음절 이미지에서 떼어 슬롯을 채울 조각을 고른다(`glyphs::generate_with_ai`의 입력).
 /// 쓴 획이 이미 채운 슬롯은 건너뛰고, 나머지 슬롯마다 이미지 순서로 처음 나오는 후보를 쓴다.
-/// 쓴 획이 있으면 조각은 그 펜 굵기로 다시 그린다(`redraw`).
+/// 조각은 AI가 그린 굵기 그대로 쓴다(AI는 입력 굵기를 따라 그리므로 입력이 쓴 굵기다, ML_PLAN 「입력 굵기와 출력 굵기」).
 ///
 /// 후보를 받아들이는 기준은 지금 떼기의 `clean`(다른 역할과 안 붙음)뿐이다. 자모 분류기(M4)가 나오면 이 판정만 바꾼다.
 pub fn ai_pieces(images: &GlyphImages, strokes: &[Stroke]) -> Vec<AiPiece> {
-    let mut taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
-    let pen = pen_width(strokes, EmBox::DEFAULT);
+    let mut taken = taken_slots(strokes, MODEL);
     let mut out = Vec::new();
     for (ch, pixels) in &images.glyphs {
         let Some(syllable) = Syllable::decompose(*ch as u32) else { continue };
@@ -162,10 +164,7 @@ pub fn ai_pieces(images: &GlyphImages, strokes: &[Stroke]) -> Vec<AiPiece> {
             if !clean || taken.contains(&slot) {
                 continue;
             }
-            let ink = match pen {
-                Some(width) => redraw(piece, images.size, images.placement, width),
-                None => piece.iter().map(|&on| if on { 0 } else { 255 }).collect(),
-            };
+            let ink: Vec<u8> = piece.iter().map(|&on| if on { 0 } else { 255 }).collect();
             if let Some(outline) = glyph_outline(&ink, images.size, images.placement) {
                 taken.insert(slot);
                 out.push(AiPiece { slot, outline, source: ch.to_string() });
@@ -192,7 +191,7 @@ const MIN_PIECE_PIXELS: usize = 20;
 
 /// 쓴 획이 채우지 않은 슬롯마다 분할할 후보 음절(이미지 순서에서 고르게 `k`개). 슬롯 → (역할 번호, 음절) 목록.
 fn seg_slot_candidates(images: &GlyphImages, strokes: &[Stroke], k: usize) -> BTreeMap<Slot, Vec<(usize, char)>> {
-    let taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let taken = taken_slots(strokes, MODEL);
     let mut all: BTreeMap<Slot, Vec<(usize, char)>> = BTreeMap::new();
     for (ch, _) in &images.glyphs {
         let Some(syllable) = Syllable::decompose(*ch as u32) else { continue };
@@ -213,7 +212,8 @@ fn seg_slot_candidates(images: &GlyphImages, strokes: &[Stroke], k: usize) -> BT
 
 /// 분할 모델에 돌릴 음절(슬롯마다 후보 `k`개, 슬롯끼리 겹치면 한 번). 입력은 `seg_input`으로 음절마다 따로 만든다(전부 한꺼번에 들지 않게).
 pub fn seg_plan(images: &GlyphImages, strokes: &[Stroke], k: usize) -> Vec<char> {
-    let chars: BTreeSet<char> = seg_slot_candidates(images, strokes, k).into_values().flatten().map(|(_, c)| c).collect();
+    let chars: BTreeSet<char> =
+        seg_slot_candidates(images, strokes, k).into_values().flatten().map(|(_, c)| c).collect();
     images.glyphs.iter().map(|(c, _)| *c).filter(|c| chars.contains(c)).collect()
 }
 
@@ -233,27 +233,29 @@ pub struct SegResult {
     pub chosen: Vec<SegChoice>,
 }
 
-/// 고른 조각을 슬롯을 채울 윤곽으로 만든다. 쓴 획이 있으면 그 펜 굵기로 다시 그린다.
-fn choice_piece(c: &SegChoice, slot: Slot, images: &GlyphImages, pen: Option<f64>) -> Option<AiPiece> {
-    let ink = match pen {
-        Some(width) => redraw(&c.piece, images.size, images.placement, width),
-        None => c.piece.iter().map(|&on| if on { 0 } else { 255 }).collect(),
-    };
-    glyph_outline(&ink, images.size, images.placement).map(|outline| AiPiece { slot, outline, source: c.ch.to_string() })
+/// 고른 조각을 슬롯을 채울 윤곽으로 만든다. AI가 그린 굵기 그대로다.
+fn choice_piece(c: &SegChoice, slot: Slot, images: &GlyphImages) -> Option<AiPiece> {
+    let ink: Vec<u8> = c.piece.iter().map(|&on| if on { 0 } else { 255 }).collect();
+    glyph_outline(&ink, images.size, images.placement).map(|outline| AiPiece {
+        slot,
+        outline,
+        source: c.ch.to_string(),
+    })
 }
 
 /// 보관한 조각(`SegResult::chosen`)으로 다시 만든다. 지금 쓴 획이 채운 슬롯은 건너뛴다. 모델도 일치도 판정도 다시 하지 않으므로
 /// 처음에 믿지 못해 버린 슬롯은 그대로 비어 있다.
 pub fn pieces_from_choices(images: &GlyphImages, strokes: &[Stroke], choices: &[SegChoice]) -> Vec<AiPiece> {
-    let mut taken: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
-    let pen = pen_width(strokes, EmBox::DEFAULT);
+    let mut taken = taken_slots(strokes, MODEL);
     let mut out = Vec::new();
     for c in choices {
-        let Some(slot) = Syllable::decompose(c.ch as u32).and_then(|s| slots(s, MODEL).get(c.role).copied()) else { continue };
+        let Some(slot) = Syllable::decompose(c.ch as u32).and_then(|s| slots(s, MODEL).get(c.role).copied()) else {
+            continue;
+        };
         if taken.contains(&slot) {
             continue;
         }
-        if let Some(piece) = choice_piece(c, slot, images, pen) {
+        if let Some(piece) = choice_piece(c, slot, images) {
             taken.insert(slot);
             out.push(piece);
         }
@@ -269,7 +271,6 @@ pub fn ai_pieces_seg(
     masks: &BTreeMap<char, Vec<u8>>,
     cfg: SegConfig,
 ) -> SegResult {
-    let pen = pen_width(strokes, EmBox::DEFAULT);
     let pixels: BTreeMap<char, &Vec<u8>> = images.glyphs.iter().map(|(c, p)| (*c, p)).collect();
     let mut res = SegResult { pieces: Vec::new(), ask: Vec::new(), chosen: Vec::new() };
     for (slot, cands) in seg_slot_candidates(images, strokes, cfg.k) {
@@ -290,7 +291,7 @@ pub fn ai_pieces_seg(
             res.ask.push(slot);
             continue;
         };
-        match choice_piece(&found[i], slot, images, pen) {
+        match choice_piece(&found[i], slot, images) {
             Some(piece) => {
                 res.pieces.push(piece);
                 res.chosen.push(found.swap_remove(i));
@@ -321,12 +322,11 @@ pub fn plan_seg_chars(images: &GlyphImages, strokes: &[Stroke]) -> Vec<char> {
 /// 사용자 검수가 대신한다. 조각을 못 뗀 슬롯은 `ask`에 담는다. `masks`는 `plan_seg_chars`의 음절마다 모델 출력이다.
 pub fn ai_pieces_plan(images: &GlyphImages, strokes: &[Stroke], masks: &BTreeMap<char, Vec<u8>>) -> SegResult {
     let (plan, _) = plan_for(strokes);
-    let pen = pen_width(strokes, EmBox::DEFAULT);
     let pixels: BTreeMap<char, &Vec<u8>> = images.glyphs.iter().map(|(c, p)| (*c, p)).collect();
     let mut cut: BTreeMap<char, Option<Vec<Vec<bool>>>> = BTreeMap::new();
     let mut res = SegResult { pieces: Vec::new(), ask: Vec::new(), chosen: Vec::new() };
     // 쓴 음절이 역할 하나를 건너뛰면 그 슬롯은 쓴 획도 계획도 덮지 않는다. 비어 있다고 알린다.
-    let written: BTreeSet<Slot> = components(strokes, MODEL, EmBox::DEFAULT).into_keys().collect();
+    let written = taken_slots(strokes, MODEL);
     let sources = plan_sources(&plan);
     res.ask.extend(
         crate::coverage::universe(MODEL).into_iter().filter(|s| !written.contains(s) && !sources.contains_key(s)),
@@ -346,7 +346,7 @@ pub fn ai_pieces_plan(images: &GlyphImages, strokes: &[Stroke], masks: &BTreeMap
             continue;
         };
         let choice = SegChoice { ch, role, piece };
-        match choice_piece(&choice, slot, images, pen) {
+        match choice_piece(&choice, slot, images) {
             Some(p) => {
                 res.pieces.push(p);
                 res.chosen.push(choice);
@@ -368,9 +368,9 @@ pub fn rewrite_chars(strokes: &[Stroke], touched: &[char]) -> Vec<char> {
     let (plan, _) = plan_for(strokes);
     let by_sample: BTreeMap<&str, Syllable> =
         strokes.iter().filter_map(|s| Some((s.sample_id.as_str(), Syllable::decompose(s.syllable)?))).collect();
-    let written_from: BTreeMap<Slot, Syllable> = components(strokes, MODEL, EmBox::DEFAULT)
+    let written_from: BTreeMap<Slot, Syllable> = slot_samples(strokes, MODEL)
         .into_iter()
-        .filter_map(|(slot, c)| Some((slot, *by_sample.get(c.sample_id.as_str())?)))
+        .filter_map(|(slot, sample)| Some((slot, *by_sample.get(sample.as_str())?)))
         .collect();
     let touched: Vec<Syllable> = touched.iter().filter_map(|&c| Syllable::decompose(c as u32)).collect();
     rewrite_list(&touched, &plan_sources(&plan), &written_from).into_iter().map(|s| s.to_char()).collect()
@@ -408,7 +408,8 @@ pub fn decode_choices(bytes: &[u8], response: u64, size: usize) -> Option<Vec<Se
     let (hash, rest) = rest.split_at_checked(8)?;
     let (sz, rest) = rest.split_at_checked(2)?;
     let (count, mut rest) = rest.split_at_checked(4)?;
-    if u64::from_le_bytes(hash.try_into().ok()?) != response || u16::from_le_bytes(sz.try_into().ok()?) as usize != size {
+    if u64::from_le_bytes(hash.try_into().ok()?) != response || u16::from_le_bytes(sz.try_into().ok()?) as usize != size
+    {
         return None;
     }
     let per = (size * size).div_ceil(8);

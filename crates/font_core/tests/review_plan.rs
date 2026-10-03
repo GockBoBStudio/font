@@ -87,8 +87,7 @@ fn plan_pieces_come_from_the_planned_source_only() {
         glyphs: all.iter().map(|&c| (c, px.clone())).collect(),
     };
     assert_eq!(plan_seg_chars(&images, &strokes), all);
-    let masks: BTreeMap<char, Vec<u8>> =
-        all.iter().map(|&c| (c, vec![0xFF; 3 * (SIZE * SIZE).div_ceil(8)])).collect();
+    let masks: BTreeMap<char, Vec<u8>> = all.iter().map(|&c| (c, vec![0xFF; 3 * (SIZE * SIZE).div_ceil(8)])).collect();
     let res = ai_pieces_plan(&images, &strokes, &masks);
     let sources = plan_sources(&plan);
     assert_eq!(res.pieces.len() + res.ask.len(), sources.len());

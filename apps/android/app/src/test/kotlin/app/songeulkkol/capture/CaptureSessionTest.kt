@@ -9,7 +9,6 @@ import org.junit.Test
 import uniffi.ink_contract.Command
 import uniffi.ink_contract.Role
 import uniffi.ink_contract.RoleAssignment
-import uniffi.mobile_bridge.experimentGroup
 
 class CaptureSessionTest {
     @Test
@@ -39,19 +38,6 @@ class CaptureSessionTest {
     }
 
     @Test
-    fun experimentListAppendsRustExperimentGroup() {
-        val samples = SampleSpec.experiment
-        assertEquals(SampleSpec.standard, samples.take(236))
-        assertEquals(samples.size, samples.map { it.sampleId }.toSet().size)
-        val extra = samples.drop(236)
-        assertTrue(extra.isNotEmpty())
-        assertTrue(extra.all { it.groupLabel == experimentGroup().label })
-        // 초성 6그룹 비교용 초성 ㄱ·ㅅ과 종성 갈래 비교용 ㄱ(추가 음절 23자).
-        assertEquals(setOf("ㄱ", "ㅅ"), extra.map { it.jamo.getValue(Role.L) }.toSet())
-        assertEquals(23, extra.size)
-    }
-
-    @Test
     fun editsBlockedWhileWriting() {
         val session = CaptureSession(SampleSpec.prototype)
         session.write(*ga[0])
@@ -78,19 +64,19 @@ class CaptureSessionTest {
 
     @Test
     fun laterStrokesCanReassignEarlierOnes() {
-        val session = CaptureSession(listOf(SampleSpec.of('간')!!))
+        val session = CaptureSession(listOf(SampleSpec.of('값')!!))
         val committed = gan.map { session.commitStroke(*it) }
         assertEquals(listOf(Role.L, Role.V, Role.V, Role.V), committed.map { it.commit.stroke.role })
         assertEquals(listOf(null, null, null), committed.take(3).map { it.reassign })
         val second = committed[1].commit.stroke.strokeId
-        assertEquals(Command.AssignRoles("sample-AC04", listOf(RoleAssignment(second, Role.L))), committed[3].reassign)
+        assertEquals(Command.AssignRoles("sample-AC12", listOf(RoleAssignment(second, Role.L))), committed[3].reassign)
         assertEquals(listOf(Role.L, Role.L, Role.V, Role.V), session.currentRoles)
         assertEquals(listOfNotNull(committed[3].commit, committed[3].reassign), committed[3].commands)
     }
 
     @Test
     fun completingFillsEmptyRolesAndAsksOnce() {
-        val session = CaptureSession(listOf(SampleSpec.of('간')!!, SampleSpec.of('가')!!))
+        val session = CaptureSession(listOf(SampleSpec.of('값')!!, SampleSpec.of('가')!!))
         gan.forEach { session.write(*it) }
         assertFalse("쓰는 중에는 여백을 보지 않는다", session.needsCheck)
         val review = session.completeSample()
@@ -103,14 +89,14 @@ class CaptureSessionTest {
 
     @Test
     fun previousSampleKeepsWrittenStrokes() {
-        val session = CaptureSession(listOf(SampleSpec.of('간')!!, SampleSpec.of('가')!!))
+        val session = CaptureSession(listOf(SampleSpec.of('값')!!, SampleSpec.of('가')!!))
         assertThrows<CaptureSessionException.NoMoreSamples> { session.previousSample() }
         gan.forEach { session.write(*it) }
         session.completeSample()
         val roles = session.currentRoles
         session.nextSample()
         session.previousSample()
-        assertEquals("간", session.currentSample.character)
+        assertEquals("값", session.currentSample.character)
         assertEquals(roles, session.currentRoles)
         assertTrue("돌아온 글자도 되돌릴 수 있다", session.undoLast().isNotEmpty())
     }
@@ -238,8 +224,8 @@ class CaptureSessionTest {
 
     @Test
     fun everyListedSyllableHasGhost() {
-        // 실험 목록은 표준 목록 전체를 포함한다. 모두 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
-        for (s in SampleSpec.experiment) assertTrue(s.character, RoleGuide.hasGhost(s))
+        // 표준 목록 전체에 안내 글자와 구역 표가 있어야 자동으로 나눌 수 있다.
+        for (s in SampleSpec.standard) assertTrue(s.character, RoleGuide.hasGhost(s))
         assertFalse(RoleGuide.hasGhost(SampleSpec.of('뷁')!!))
     }
 }

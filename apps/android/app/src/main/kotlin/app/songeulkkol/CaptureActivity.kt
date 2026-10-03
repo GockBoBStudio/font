@@ -82,7 +82,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private lateinit var nextButton: Button
     /** 화면이 보여 주는 모드. 미리보기에서 글자 고치기를 시작하고 돌아오면 [syncMode]가 바뀐 세션으로 다시 맞춘다(연달아 고쳐 모드는 같아도 세션이 다르면 맞춘다). */
     private var shownSession: CaptureSession? = null
-    /** debug 빌드의 규칙 기반·실험 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
+    /** debug 빌드의 규칙 기반 236자 프로젝트에서 쓴 글자로 AI 생성을 시험한다(AI 프로젝트는 `generateButton`이 AI다). */
     private var aiButton: Button? = null
     private var progress: AlertDialog? = null
 

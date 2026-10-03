@@ -10,7 +10,7 @@ import java.io.File
 /** 저장 큐·세션은 화면이 아니라 프로젝트 단위로 산다. 작성 화면을 다시 열어도 저장소를 다시 열지 않는다. */
 class SongeulkkolApp : Application() {
     /** 작성 화면이 여는 프로젝트. Intent에 이름으로 넣는다([EXTRA_PROJECT]). */
-    enum class Kind { AI, RULE, EXPERIMENT }
+    enum class Kind { AI, RULE }
 
     /** 기본 프로젝트: 참고 36자를 쓰고 기기 안 AI(DM-Font, `DmFontGenerator`)로 빠진 슬롯을 덮는 최소 음절(201자)을 만든다. */
     val ai: CaptureProject by lazy {
@@ -22,24 +22,9 @@ class SongeulkkolApp : Application() {
         CaptureProject(File(filesDir, "projects"), "prototype", "프로토타입", ContextCompat.getMainExecutor(this))
     }
 
-    /**
-     * debug 빌드의 손글씨 실험 프로젝트(JAMO_PIPELINE 「손글씨 실험 절차」). 저장소가 배타 잠금이라 폴더를 따로 쓴다.
-     * `scripts/pull_android_store.sh`가 이 폴더를 가져온다.
-     */
-    val experiment: CaptureProject by lazy {
-        CaptureProject(
-            File(filesDir, "experiment"),
-            "experiment",
-            "손글씨 실험",
-            ContextCompat.getMainExecutor(this),
-            SampleSpec.experiment,
-        )
-    }
-
     fun project(kind: Kind): CaptureProject = when (kind) {
         Kind.AI -> ai
         Kind.RULE -> project
-        Kind.EXPERIMENT -> experiment
     }
 
     /**
