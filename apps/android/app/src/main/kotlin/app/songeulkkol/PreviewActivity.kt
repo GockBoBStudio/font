@@ -30,6 +30,7 @@ import app.songeulkkol.ui.isTablet
 import app.songeulkkol.ui.label
 import app.songeulkkol.ui.outlineButton
 import app.songeulkkol.ui.roundRect
+import app.songeulkkol.ui.showRenameDialog
 import app.songeulkkol.ui.showTopDialog
 import app.songeulkkol.ui.showTopMenu
 import app.songeulkkol.ui.titleBlock
@@ -157,6 +158,7 @@ class PreviewActivity : ComponentActivity() {
 
         val back = outlineButton("‹ 홈") { goHome() }
         val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨" + (glyphs?.let { " · ${it}자" } ?: ""), Theme.OK)
+        titleBox.setOnClickListener { renameFont() }
         val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") { showFixDialog() }.takeIf { report != null }
         val export = outlineButton("내보내기") { showExportMenu() }
         val toolbar = Toolbar(this)
@@ -164,7 +166,8 @@ class PreviewActivity : ComponentActivity() {
             toolbar.row(72, listOf(back, titleBox), listOfNotNull(rewrite, export), divider = true)
         } else {
             toolbar.row(60, listOf(back, titleBox), emptyList())
-            toolbar.row(64, emptyList(), listOfNotNull(rewrite, export), divider = true)
+            // 폰: 두 버튼이 한 줄을 반씩 나눠 쓴다(시안 2d).
+            toolbar.row(64, listOfNotNull(rewrite, export), emptyList(), divider = true, equalWidth = true)
         }
 
         val space = dp(14)
@@ -241,6 +244,22 @@ class PreviewActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
         finish()
+    }
+
+    /** 제목을 눌러 이름을 바꾼다. 폰트 안의 이름도 맞추려고 조합을 다시 하고, 끝나면 새 결과로 이 화면을 다시 만든다. */
+    private fun renameFont() {
+        val app = application as SongeulkkolApp
+        val current = app.library[key]?.name ?: return
+        showRenameDialog(current, FontLibrary.MAX_NAME) { name ->
+            app.renameFont(key, name) { rebuilt ->
+                if (isDestroyed) return@renameFont
+                rebuilt?.let { app.preview = it }
+                intent.putExtra(EXTRA_FAMILY, name)
+                recreate()
+                // 다시 만들기가 실패하면 파일 이름은 새 이름이지만 폰트 안의 이름은 옛 이름이다. 알려 준다.
+                if (rebuilt == null) showTopDialog("이름은 바꿨지만 폰트 안의 이름은 다음에 만들 때 맞춰져요.")
+            }
+        }
     }
 
     private fun goHome() {

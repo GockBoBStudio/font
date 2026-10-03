@@ -43,6 +43,7 @@ import app.songeulkkol.ui.label
 import app.songeulkkol.ui.outlineButton
 import app.songeulkkol.ui.roundRect
 import app.songeulkkol.ui.primaryButton
+import app.songeulkkol.ui.showRenameDialog
 import app.songeulkkol.ui.showTopDialog
 import app.songeulkkol.ui.squareButton
 import app.songeulkkol.ui.titleBlock
@@ -152,6 +153,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tablet = isTablet
+        fontName = (application as SongeulkkolApp).library[key]?.name
         scaleIndex = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_SCALE, DEFAULT_SCALE_INDEX).coerceIn(CELL_SCALES.indices)
 
         canvasView = CaptureCanvasView(this).apply {
@@ -185,6 +187,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
         val (titleBox, title, sub) = titleBlock(titleText(), "")
         titleView = title
+        // 제목을 누르면 이름을 바꾼다(고치는 동안은 제목이 「다시 쓰기」라 바꾸지 않는다).
+        titleBox.setOnClickListener { if (!project.isFixing && isAiProject) renameFont() }
         subView = sub!!
         val scaleControls = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -303,9 +307,22 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /** 만드는 폰트의 내부 이름. 글씨체마다 달라야 같은 기기에 여러 개를 설치해도 겹치지 않는다. */
-    private val fontFamily: String get() = (application as SongeulkkolApp).library[key]?.name ?: AI_FONT_FAMILY
+    private val fontFamily: String get() = fontName ?: AI_FONT_FAMILY
 
-    private fun titleText() = if (project.isFixing) "다시 쓰기" else (application as SongeulkkolApp).library[key]?.name ?: "프로토타입"
+    /** 글씨체 이름. 저장 상태가 바뀔 때마다 목록을 다시 읽지 않도록 한 번 읽어 두고, 이름을 바꿀 때만 갱신한다. */
+    private var fontName: String? = null
+
+    private fun renameFont() {
+        val app = application as SongeulkkolApp
+        val current = fontName ?: return
+        showRenameDialog(current, FontLibrary.MAX_NAME) { name ->
+            app.renameFont(key, name)
+            fontName = name
+            titleView.text = titleText()
+        }
+    }
+
+    private fun titleText() = if (project.isFixing) "다시 쓰기" else fontName ?: "프로토타입"
 
     /** 생성 중(오버레이)에는 뒤로 가기를 막는다. */
     private val blockBack = object : OnBackPressedCallback(false) {
@@ -701,7 +718,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 부제: 지금 글자 위치와 저장 상태. */
     private fun updateSub() {
         val n = session.samples.size
-        subView.text = "${session.sampleIndex + 1} / ${n}자 · $saveNote"
+        // 고치는 중에는 어느 글씨체를 고치는지 보여 준다(저장 문제가 있을 때는 그것이 먼저).
+        val note = if (saveProblem || !project.isFixing) saveNote else fontName ?: saveNote
+        subView.text = "${session.sampleIndex + 1} / ${n}자 · $note"
         subView.setTextColor(if (saveProblem) Color.RED else Theme.SUB)
     }
 

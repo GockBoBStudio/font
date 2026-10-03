@@ -154,6 +154,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         titleBox.spacing = 2
         let undoButton = edit(Theme.outlineButton("되돌리기") { [weak self] in self?.undo() })
         let rewriteButton = edit(Theme.outlineButton("글자 지우기") { [weak self] in self?.rewrite() })
+        // 제목을 누르면 이름을 바꾼다.
+        titleBox.addGestureRecognizer(TapGesture { [weak self] in self?.renameFont() })
         let toolbar = Theme.toolbar(left: [back, titleBox], right: [undoButton, rewriteButton, generateButton])
 
         let previous = edit(Theme.outlineButton("‹\n이전", size: 15, height: 74) { [weak self] in self?.previousSample() })
@@ -455,6 +457,15 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
         notice.text = session.rolesFitBar ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
         showRoles()
+    }
+
+    private func renameFont() {
+        guard let current = FontLibrary.shared.entry(fontId)?.name else { return }
+        Theme.presentRename(on: self, current: current, maxLength: FontLibrary.maxName) { [weak self] name in
+            guard let self else { return }
+            FontLibrary.shared.rename(fontId, to: name)
+            titleLabel.text = name
+        }
     }
 
     /// 부제: 지금 글자 위치와 저장 상태.

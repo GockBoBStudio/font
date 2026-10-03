@@ -96,10 +96,17 @@ enum Theme {
     }
 
     /// 위쪽 도구줄: 앞쪽 `left`, 가운데 남는 폭, 뒤쪽 `right`. 높이는 `height`, 아래에 구분선.
-    static func toolbar(left: [UIView], right: [UIView], height: CGFloat = 72) -> UIView {
+    static func toolbar(left: [UIView], right: [UIView], center: UIView? = nil, height: CGFloat = 72) -> UIView {
         let bar = UIView()
         bar.backgroundColor = surface
-        let stack = UIStackView(arrangedSubviews: left + [UIView()] + right)
+        // 가운데 뷰가 있으면 버튼 사이 남는 폭의 가운데에 둔다(제목 정렬).
+        let middle = UIView()
+        if let center {
+            center.translatesAutoresizingMaskIntoConstraints = false
+            middle.addSubview(center)
+            NSLayoutConstraint.activate([center.centerXAnchor.constraint(equalTo: middle.centerXAnchor), center.centerYAnchor.constraint(equalTo: middle.centerYAnchor)])
+        }
+        let stack = UIStackView(arrangedSubviews: left + [middle] + right)
         stack.axis = .horizontal
         stack.alignment = .center
         stack.spacing = 10
@@ -131,6 +138,22 @@ enum Theme {
         box.axis = .vertical
         box.spacing = 2
         return (box, t, s)
+    }
+
+    /// 글씨체 이름 입력 대화상자. 비어 있거나 그대로면 `onDone`을 부르지 않는다.
+    static func presentRename(on host: UIViewController, current: String, maxLength: Int, onDone: @escaping (String) -> Void) {
+        let alert = UIAlertController(title: "글씨체 이름", message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = current
+            field.font = batang(20)
+            field.clearButtonMode = .whileEditing
+        }
+        alert.addAction(UIAlertAction(title: "취소", style: .cancel))
+        alert.addAction(UIAlertAction(title: "바꾸기", style: .default) { _ in
+            let name = String((alert.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespaces).prefix(maxLength))
+            if !name.isEmpty, name != current { onDone(name) }
+        })
+        host.present(alert, animated: true)
     }
 
     /// 위쪽에 띄우는 대화상자(시안). 확인 버튼 하나이거나 취소/확인 둘이다.

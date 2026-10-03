@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -131,16 +132,32 @@ class Toolbar(context: Context) : LinearLayout(context) {
     }
 
     /** 한 줄을 만들어 붙인다. 앞에서부터 `left`, 가운데 남는 폭, 뒤에서부터 `right`. */
-    fun row(heightDp: Int, left: List<View>, right: List<View>, divider: Boolean = false): LinearLayout {
+    fun row(
+        heightDp: Int,
+        left: List<View>,
+        right: List<View>,
+        divider: Boolean = false,
+        /** 있으면 남는 폭의 가운데에 둔다(제목처럼 버튼 사이 가운데 정렬). */
+        center: View? = null,
+        /** `left`의 뷰들이 한 줄 폭을 같게 나눠 쓴다(`right`와 가운데는 쓰지 않는다). */
+        equalWidth: Boolean = false,
+    ): LinearLayout {
         val c = context
         val row = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(12), 0, c.dp(12), 0)
         }
         fun add(v: View) = row.addView(v, (v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-2, -2)).apply { marginEnd = c.dp(8) })
-        left.forEach(::add)
-        row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
-        right.forEach(::add)
+        if (equalWidth) {
+            left.forEachIndexed { i, v ->
+                row.addView(v, LinearLayout.LayoutParams(0, c.dp(48), 1f).apply { if (i < left.lastIndex) marginEnd = c.dp(8) })
+            }
+        } else {
+            left.forEach(::add)
+            val middle = center?.let { FrameLayout(c).apply { addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)) } } ?: View(c)
+            row.addView(middle, LinearLayout.LayoutParams(0, if (center != null) -1 else 1, 1f))
+        }
+        if (!equalWidth) right.forEach(::add)
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, c.dp(heightDp)))
         if (divider) addView(View(c).apply { setBackgroundColor(Theme.LINE) }, LayoutParams(LayoutParams.MATCH_PARENT, 1))
         return row

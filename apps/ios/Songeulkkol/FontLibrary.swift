@@ -30,6 +30,7 @@ final class FontLibrary {
     private let defaults = UserDefaults.standard
     private let key = "fonts.list"
     private var opened: [String: CaptureProject] = [:]
+    private var renameTickets: [String: Int] = [:]
 
     var all: [FontEntry] {
         if let data = defaults.data(forKey: key), let list = try? JSONDecoder().decode([FontEntry].self, from: data) { return list }
@@ -81,6 +82,22 @@ final class FontLibrary {
         let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
         let s = name.unicodeScalars.map { bad.contains($0) ? "_" : String($0) }.joined().trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".")))
         return s.isEmpty ? "font" : s
+    }
+
+    /// 글씨체 이름을 바꾼다. 폰트 안의 이름은 만들 때 정해지므로 이미 만든 글씨체는 폰트를 다시 만들어 새 이름으로 보관한다
+    /// (저장 대기 중이면 다시 만들기가 실패할 수 있다: 이름은 이미 바뀌었고 폰트 안 이름은 다음에 만들 때 맞춰진다). 결과는 `completion`으로 알린다.
+    func rename(_ id: String, to name: String, completion: @escaping (GeneratedFont?) -> Void = { _ in }) {
+        let done = entry(id)?.isDone == true
+        update(id) { $0.name = name }
+        guard done, let project = project(id) else { return completion(nil) }
+        // 이름을 연달아 바꾸거나 다시 만드는 동안 지우면, 늦게 온 옛 결과가 새 상태를 덮거나 지운 글씨체의 파일을 되살리지 않게 한다.
+        let ticket = (renameTickets[id] ?? 0) + 1
+        renameTickets[id] = ticket
+        project.saveQueue.generate(family: name) { [weak self] result in
+            guard let self, entry(id) != nil, renameTickets[id] == ticket, case let .success(font) = result else { return completion(nil) }
+            saveTTF(id, data: font.data, glyphs: font.report.mapped.count)
+            completion(font)
+        }
     }
 
     func ttfURL(_ id: String) -> URL { Self.support("font-ttf").appendingPathComponent("\(id).ttf") }

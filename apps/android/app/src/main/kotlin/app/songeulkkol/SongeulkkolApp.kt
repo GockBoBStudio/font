@@ -3,6 +3,7 @@ package app.songeulkkol
 import android.app.Application
 import androidx.core.content.ContextCompat
 import app.songeulkkol.capture.CaptureProject
+
 import app.songeulkkol.capture.GeneratedFont
 import app.songeulkkol.capture.SampleSpec
 import java.io.File
@@ -23,6 +24,7 @@ class SongeulkkolApp : Application() {
     val library: FontLibrary by lazy { FontLibrary(this) }
 
     private val opened = HashMap<String, CaptureProject>()
+    private val renameTickets = HashMap<String, Int>()
 
     /**
      * 화면이 여는 프로젝트. `key`는 글씨체 ID이거나 debug 비교용 [RULE]이다. 글씨체마다 저장소가 따로라서 한 번 연 프로젝트는
@@ -39,6 +41,27 @@ class SongeulkkolApp : Application() {
 
     /** 규칙 기반 비교 프로젝트가 아닌 기본 AI 흐름인지. */
     fun isAi(key: String) = key != RULE
+
+    /**
+     * 글씨체 이름을 바꾼다. 폰트 안의 이름은 만들 때 정해지므로 이미 만든 글씨체는 조합만 다시 해(AI 모델은 돌리지 않는다) 새 이름으로 보관한다.
+     * 다시 만들기는 저장 대기 중이면 실패할 수 있다(이름은 이미 바뀌었고 폰트 안 이름은 다음에 만들 때 맞춰진다). 결과는 [onRebuilt]로 알린다.
+     */
+    fun renameFont(id: String, name: String, onRebuilt: (GeneratedFont?) -> Unit = {}) {
+        val done = library[id]?.isDone == true
+        library.update(id) { it.copy(name = name) }
+        if (!done || id == RULE) return onRebuilt(null)
+        // 이름을 연달아 바꾸거나 다시 만드는 동안 지우면, 늦게 온 옛 결과가 새 상태를 덮거나 지운 글씨체의 파일을 되살리지 않게 한다.
+        val ticket = (renameTickets[id] ?: 0) + 1
+        renameTickets[id] = ticket
+        project(id).saveQueue.rebuildComposed(name) { result ->
+            if (library[id] == null || renameTickets[id] != ticket) return@rebuildComposed onRebuilt(null)
+            result.onSuccess { font ->
+                val mapped = font.report?.mapped ?: font.ai?.mapped
+                if (mapped != null) library.saveTtf(id, font.data, mapped.codePointCount(0, mapped.length))
+            }
+            onRebuilt(result.getOrNull())
+        }
+    }
 
     /** 글씨체를 지운다. 저장소를 먼저 닫아야 배타 잠금이 풀린다. */
     fun deleteFont(id: String) {

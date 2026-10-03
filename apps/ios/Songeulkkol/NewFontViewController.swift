@@ -20,14 +20,14 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
 
         let back = Theme.outlineButton("닫기") { [weak self] in self?.navigationController?.popViewController(animated: true) }
         let title = Theme.label("새 글씨체", size: 18, bold: true, serif: true)
-        let toolbar = Theme.toolbar(left: [back, title], right: [start])
+        let toolbar = Theme.toolbar(left: [back], right: [start], center: title)
 
         cells.axis = .horizontal
         cells.layer.borderWidth = 2
         cells.layer.borderColor = Theme.grid.cgColor
         cells.addGestureRecognizer(TapGesture { [weak self] in self?.field.becomeFirstResponder() })
 
-        let step = Theme.label("1 / 2 · 이름 정하기", size: 15, color: Theme.sub)
+        let step = Theme.label("1 / 4 · 이름 정하기", size: 15, color: Theme.sub)
         let heading = Theme.label("글씨체 이름을\n먼저 적어 주세요", size: 38, bold: true, serif: true)
         heading.numberOfLines = 0
         let note = Theme.label("다음 화면에서 펜으로 \(SampleSpec.standard.count)자를 써요. 글씨체는 이 글자들로 만들어요.", size: 16)
@@ -37,13 +37,35 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
         noteBox.layer.cornerRadius = 16
         noteBox.layer.borderWidth = 1
         noteBox.layer.borderColor = Theme.line.cgColor
-        note.translatesAutoresizingMaskIntoConstraints = false
-        noteBox.addSubview(note)
+        // 참고 글자 미리보기: 칸 12개 + 「외 N자」.
+        let refs = SampleSpec.standard.map(\.character)
+        let refRow = UIStackView()
+        refRow.spacing = 4
+        refRow.alignment = .center
+        for c in refs.prefix(12) {
+            let box = UILabel()
+            box.text = c
+            box.font = Theme.dodum(22)
+            box.textColor = Theme.faint
+            box.textAlignment = .center
+            box.layer.borderWidth = 1
+            box.layer.borderColor = Theme.gridSoft.cgColor
+            box.widthAnchor.constraint(equalToConstant: 40).isActive = true
+            box.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            refRow.addArrangedSubview(box)
+        }
+        if refs.count > 12 { refRow.addArrangedSubview(Theme.label("  외 \(refs.count - 12)자", size: 14, color: Theme.sub)) }
+        refRow.addArrangedSubview(UIView())
+        let noteStack = UIStackView(arrangedSubviews: [note, refRow])
+        noteStack.axis = .vertical
+        noteStack.spacing = 14
+        noteStack.translatesAutoresizingMaskIntoConstraints = false
+        noteBox.addSubview(noteStack)
         NSLayoutConstraint.activate([
-            note.topAnchor.constraint(equalTo: noteBox.topAnchor, constant: 22),
-            note.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -22),
-            note.leadingAnchor.constraint(equalTo: noteBox.leadingAnchor, constant: 24),
-            note.trailingAnchor.constraint(equalTo: noteBox.trailingAnchor, constant: -24),
+            noteStack.topAnchor.constraint(equalTo: noteBox.topAnchor, constant: 22),
+            noteStack.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -22),
+            noteStack.leadingAnchor.constraint(equalTo: noteBox.leadingAnchor, constant: 24),
+            noteStack.trailingAnchor.constraint(equalTo: noteBox.trailingAnchor, constant: -24),
         ])
         let wrap = UIStackView()
         wrap.axis = .horizontal

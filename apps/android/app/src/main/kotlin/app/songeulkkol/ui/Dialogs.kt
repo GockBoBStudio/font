@@ -4,11 +4,15 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.LinearLayout
 
 /**
@@ -49,6 +53,24 @@ fun Context.showTopDialog(
     }
     dialog.show()
     return dialog
+}
+
+/** 글씨체 이름 입력 대화상자(시안 위쪽 대화상자). 비어 있거나 그대로면 [onDone]을 부르지 않는다. */
+fun Context.showRenameDialog(current: String, maxLength: Int, onDone: (String) -> Unit): Dialog {
+    val input = EditText(this).apply {
+        setText(current)
+        setSelection(current.length)
+        filters = arrayOf(InputFilter.LengthFilter(maxLength))
+        maxLines = 1
+        inputType = InputType.TYPE_CLASS_TEXT
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+        setTextColor(Theme.INK)
+        typeface = batang(true)
+    }
+    return showTopDialog("", title = "글씨체 이름", negative = "취소", positive = "바꾸기", extra = input) {
+        val name = input.text.toString().trim()
+        if (name.isNotEmpty() && name != current) onDone(name)
+    }
 }
 
 /** 위쪽에 뜨는 메뉴(시안 1k). 항목마다 제목과 보조 설명이 있고, 누르면 닫고 동작한다. */

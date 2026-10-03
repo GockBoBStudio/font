@@ -137,14 +137,16 @@ class MainActivity : ComponentActivity() {
             addView(sample)
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         }
-        val action = outlineButton(if (f.isDone) "내보내기" else "이어 쓰기") { if (f.isDone) share(f) else openWriting(f) }
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(Theme.SURFACE, 20f, Theme.LINE)
             setPadding(dp(if (tablet) 28 else 20), dp(if (tablet) 24 else 18), dp(if (tablet) 28 else 20), dp(if (tablet) 24 else 18))
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            // 폰은 폭이 좁아 버튼을 카드 안에 두되 글씨체 이름 쪽을 우선한다.
-            addView(action, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(12) })
+            // 폰은 폭이 좁아 버튼 없이 카드를 누르면 열린다(시안 2a). 내보내기는 완성 화면에서 한다.
+            if (tablet) {
+                val action = outlineButton(if (f.isDone) "내보내기" else "이어 쓰기") { if (f.isDone) share(f) else openWriting(f) }
+                addView(action, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(12) })
+            }
             setOnClickListener { if (f.isDone) openDone(f) else openWriting(f) }
         }
         return SwipeCard(this, row) { confirmDelete(f) }

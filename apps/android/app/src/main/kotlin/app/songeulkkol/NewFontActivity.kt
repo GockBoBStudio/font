@@ -17,6 +17,7 @@ import app.songeulkkol.ui.Toolbar
 import app.songeulkkol.ui.batang
 import app.songeulkkol.ui.dp
 import app.songeulkkol.ui.enabledLook
+import app.songeulkkol.ui.isTablet
 import app.songeulkkol.ui.label
 import app.songeulkkol.ui.outlineButton
 import app.songeulkkol.ui.primaryButton
@@ -27,6 +28,8 @@ import app.songeulkkol.ui.roundRect
  * 입력은 보이지 않는 EditText가 받고 칸은 보여 주기만 한다. 이름은 나중에 바꿀 수 있어야 하지만 바꾸기 화면은 아직 없다.
  */
 class NewFontActivity : ComponentActivity() {
+    /** 화면 좌우 안쪽 여백(태블릿이 더 넓다). */
+    private val pad by lazy { dp(if (isTablet) 64 else 24) }
     private lateinit var input: EditText
     private lateinit var cellsRow: LinearLayout
     private lateinit var counter: TextView
@@ -51,23 +54,42 @@ class NewFontActivity : ComponentActivity() {
         val back = outlineButton("닫기") { finish() }
         start = primaryButton("시작하기") { begin() }
         val toolbar = Toolbar(this)
-        toolbar.row(72, listOf(back, label("새 글씨체", 18f, serif = true, bold = true)), listOf(start), divider = true)
+        toolbar.row(72, listOf(back), listOf(start), divider = true, center = label("새 글씨체", 18f, serif = true, bold = true))
 
         cellsRow = LinearLayout(this).apply { background = roundRect(Color.TRANSPARENT, 0f, Theme.GRID, 2f) }
         counter = label("", 14f, Theme.SUB)
-        val total = SampleSpec.aiReferences.size
+        val refs = SampleSpec.aiReferences.map { it.character }
+        val total = refs.size
+        val shown = refs.take(12)
+        // 참고 글자 칸: 한 줄에 다 들어가게 화면 폭에서 정한다(칸 12개 + 「외 N자」).
+        val refCell = minOf(dp(40), (resources.displayMetrics.widthPixels - pad - dp(24) - dp(48) - dp(80)) / shown.size.coerceAtLeast(1))
+        val refRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            shown.forEach { c ->
+                addView(
+                    label(c, 22f, Theme.FAINT).apply {
+                        gravity = Gravity.CENTER
+                        background = roundRect(Color.TRANSPARENT, 0f, Theme.GRID_SOFT, 1f)
+                    },
+                    LinearLayout.LayoutParams(refCell, refCell).apply { marginEnd = dp(4) },
+                )
+            }
+            if (total > shown.size) addView(label("외 ${total - shown.size}자", 14f, Theme.SUB).apply { setPadding(dp(6), 0, 0, 0) })
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(if (resources.configuration.smallestScreenWidthDp >= 600) 64 else 24), dp(56), dp(24), 0)
-            addView(label("1 / 2 · 이름 정하기", 15f, Theme.SUB))
+            setPadding(pad, dp(56), dp(24), 0)
+            addView(label("1 / 4 · 이름 정하기", 15f, Theme.SUB))
             addView(label("글씨체 이름을\n먼저 적어 주세요", 34f, serif = true, bold = true).apply { setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
             addView(cellsRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(32) })
             addView(counter, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
             addView(
-                label("다음 화면에서 펜으로 ${total}자를 써요. 나머지 글자는 AI가 만들어요.", 16f, Theme.INK).apply {
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
                     background = roundRect(Theme.SURFACE, 16f, Theme.LINE)
                     setPadding(dp(24), dp(22), dp(24), dp(22))
-                    setLineSpacing(0f, 1.3f)
+                    addView(label("다음 화면에서 펜으로 ${total}자를 써요. 나머지 글자는 AI가 만들어요.", 16f, Theme.INK).apply { setLineSpacing(0f, 1.3f) })
+                    addView(refRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
                 },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(32); marginEnd = dp(24) },
             )
@@ -99,7 +121,7 @@ class NewFontActivity : ComponentActivity() {
         val chars = typed.codePoints().toArray().map { String(Character.toChars(it)) }
         // 칸이 화면 폭을 넘지 않게 줄인다(긴 이름도 커서가 보이게).
         val count = maxOf(7, chars.size + 1)
-        val available = resources.displayMetrics.widthPixels - dp(if (resources.configuration.smallestScreenWidthDp >= 600) 64 else 24) - dp(24) - dp(8)
+        val available = resources.displayMetrics.widthPixels - pad - dp(24) - dp(8)
         val cell = minOf(dp(60), available / count)
         cellsRow.removeAllViews()
         // 이름 칸은 최대 7칸까지만 보이고, 더 길면 칸을 늘린다(마지막 빈칸에 커서).

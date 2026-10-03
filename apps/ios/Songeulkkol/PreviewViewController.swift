@@ -8,8 +8,8 @@ final class PreviewViewController: UIViewController {
     private static let sizes: [CGFloat] = [32, 46, 62]
     static let sample = "다람쥐 헌 쳇바퀴에 타고파\n안녕하세요 반갑습니다\n오늘 날씨가 참 맑고 좋네요\n키스의 고유조건은 입술끼리 만나야 하고"
 
-    private let font: GeneratedFont
-    private let family: String
+    private var font: GeneratedFont
+    private var family: String
     private let fontId: String
     /// 공유용 임시 복사본. 저장소 파일은 다음 생성 때 지워지므로 직접 공유하지 않는다.
     private var exportURL: URL?
@@ -19,6 +19,7 @@ final class PreviewViewController: UIViewController {
     private var userFont: UIFont?
     private var toggles: [UILabel] = []
     private var exportButton: UIButton?
+    private var titleLabel: UILabel?
 
     init(font: GeneratedFont, family: String, fontId: String) {
         self.font = font
@@ -37,8 +38,11 @@ final class PreviewViewController: UIViewController {
 
         let back = Theme.outlineButton("‹ 홈") { [weak self] in self?.navigationController?.popToRootViewController(animated: true) }
         let name = FontLibrary.shared.entry(fontId)?.name ?? "미리보기"
-        let (titleBox, _, sub) = Theme.titleBlock(title: name, sub: "✓ 저장됨 · \(report.mapped.count)자")
+        let (titleBox, title, sub) = Theme.titleBlock(title: name, sub: "✓ 저장됨 · \(report.mapped.count)자")
         sub.textColor = Theme.ok
+        titleLabel = title
+        // 제목을 누르면 이름을 바꾼다.
+        titleBox.addGestureRecognizer(TapGesture { [weak self] in self?.renameFont() })
         let export = Theme.outlineButton("내보내기") { [weak self] in self?.showExportMenu() }
         exportButton = export
         let toolbar = Theme.toolbar(left: [back, titleBox], right: [export])
@@ -104,6 +108,26 @@ final class PreviewViewController: UIViewController {
             tryView.heightAnchor.constraint(equalToConstant: 260),
         ])
         applySize()
+    }
+
+    /// 이름을 바꾼다. 폰트 안의 이름도 맞추려고 폰트를 다시 만들고, 끝나면 새 결과로 이 화면을 갱신한다(내보내기 복사본은 다시 만든다).
+    private func renameFont() {
+        guard let current = FontLibrary.shared.entry(fontId)?.name else { return }
+        Theme.presentRename(on: self, current: current, maxLength: FontLibrary.maxName) { [weak self] name in
+            guard let self else { return }
+            titleLabel?.text = name
+            family = name
+            FontLibrary.shared.rename(fontId, to: name) { [weak self] rebuilt in
+                guard let self else { return }
+                // 다시 만들기가 실패하면 파일 이름은 새 이름이지만 폰트 안의 이름은 옛 이름이다. 알려 준다.
+                guard let rebuilt else { return Theme.presentDialog(on: self, message: "이름은 바꿨지만 폰트 안의 이름은 다음에 만들 때 맞춰져요.") }
+                font = rebuilt
+                userFont = try? FontPreview.makeFont(data: rebuilt.data, size: 46)
+                applySize()
+                if let exportURL { try? FileManager.default.removeItem(at: exportURL) }
+                exportURL = nil
+            }
+        }
     }
 
     private func sizeToggle() -> UIView {
