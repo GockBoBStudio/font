@@ -19,7 +19,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
-import app.songeulkkol.capture.GeneratedFont
 import app.songeulkkol.ui.Ruled
 import app.songeulkkol.ui.Theme
 import app.songeulkkol.ui.Toolbar
@@ -58,7 +57,7 @@ class PreviewActivity : ComponentActivity() {
 
     private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
 
-    private lateinit var font: GeneratedFont
+    private lateinit var font: PreviewInfo
     private lateinit var family: String
     private var sizeIndex = 1
     /** 만든 폰트로 만든 글꼴. 읽지 못했으면 null. 팝오버가 큰 칸·예시에 쓴다. */
@@ -77,15 +76,12 @@ class PreviewActivity : ComponentActivity() {
 
         val tablet = isTablet
         val pad = dp(if (tablet) 40 else 16)
-        val report = font.report
-        val ai = font.ai
-        val glyphs = (report?.mapped ?: ai?.mapped)?.let { it.codePointCount(0, it.length) }
+        val glyphs = font.glyphs
         val name = (application as SongeulkkolApp).library[key]?.name ?: "미리보기"
 
         userFace = loadTypeface()
-        val sampleText = if (report != null || ai != null) AI_SAMPLE else ""
         val sample = TextView(this).apply {
-            text = sampleText
+            text = AI_SAMPLE
             setTextColor(Theme.INK)
             background = roundRect(Theme.SURFACE, 16f, Theme.LINE)
             setPadding(dp(if (tablet) 32 else 18), dp(12), dp(if (tablet) 32 else 18), dp(12))
@@ -106,12 +102,7 @@ class PreviewActivity : ComponentActivity() {
             setPadding(dp(if (tablet) 32 else 18), dp(12), dp(if (tablet) 32 else 18), dp(12))
         }
         val footerSummary = label(
-            when {
-                ai != null && report != null -> "조합 ${glyphs}자 · AI 조각 ${report.aiSlots.size}자리 · ${"%.1f".format(ai.seconds)}초"
-                ai != null -> "AI 생성 ${glyphs}자 · ${"%.1f".format(ai.seconds)}초"
-                report != null -> "조합 ${glyphs}자 · 비어 있는 자모 자리 ${report.missingSlotCount}개"
-                else -> ""
-            },
+            "조합 ${glyphs}자 · AI 조각 ${font.aiSlots}자리" + (if (font.seconds > 0) " · ${"%.1f".format(font.seconds)}초" else ""),
             13f,
             Theme.SUB,
         )
@@ -153,19 +144,19 @@ class PreviewActivity : ComponentActivity() {
         applySize()
 
         val back = outlineButton("‹ 홈") { goHome() }
-        val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨" + (glyphs?.let { " · ${it}자" } ?: ""), Theme.OK)
+        val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨 · ${glyphs}자", Theme.OK)
         titleBox.setOnClickListener { renameFont() }
-        val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") {}.takeIf { report != null }
+        val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") {}
         val export = outlineButton("내보내기") {}
-        rewrite?.setOnClickListener { showFixPopover(it) }
+        rewrite.setOnClickListener { showFixPopover(it) }
         export.setOnClickListener { showExportMenu(it) }
         val toolbar = Toolbar(this)
         if (tablet) {
-            toolbar.row(72, listOf(back, titleBox), listOfNotNull(rewrite, export), divider = true)
+            toolbar.row(72, listOf(back, titleBox), listOf(rewrite, export), divider = true)
         } else {
             toolbar.row(60, listOf(back, titleBox), emptyList())
             // 폰: 두 버튼이 한 줄을 반씩 나눠 쓴다(시안 2d).
-            toolbar.row(64, listOfNotNull(rewrite, export), emptyList(), divider = true, equalWidth = true)
+            toolbar.row(64, listOf(rewrite, export), emptyList(), divider = true, equalWidth = true)
         }
 
         val space = dp(14)
@@ -194,9 +185,7 @@ class PreviewActivity : ComponentActivity() {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                     setTextColor(Theme.INK)
                     typeface = dodum()
-                    if (report != null && report.writtenUnmapped.isNotEmpty()) {
-                        text = "만들지 못한 글자\n" + report.writtenUnmapped.joinToString("\n") { "${it.syllable} — ${it.slots.joinToString(", ")} 없음" }
-                    }
+                    if (font.unmapped.isNotEmpty()) text = "만들지 못한 글자\n" + font.unmapped.joinToString("\n")
                 }.takeIf { it.text.isNotEmpty() },
                 dp(20),
             )

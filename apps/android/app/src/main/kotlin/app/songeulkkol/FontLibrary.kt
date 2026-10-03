@@ -1,6 +1,7 @@
 package app.songeulkkol
 
 import android.content.Context
+import app.songeulkkol.capture.GeneratedFont
 import java.io.File
 import java.util.UUID
 import org.json.JSONArray
@@ -21,6 +22,11 @@ data class FontEntry(
     val glyphs: Int = 0,
     /** 마지막으로 폰트를 만든 시각. 0이면 만든 적 없다. */
     val builtAt: Long = 0,
+    /** 미리보기 요약([FontLibrary.preview])을 저장했는지. 요약이 생기기 전에 만든 글씨체는 false라 한 번 다시 조합해야 한다. */
+    val summarized: Boolean = false,
+    val aiSlots: Int = 0,
+    val unmapped: List<String> = emptyList(),
+    val seconds: Double = 0.0,
 ) {
     val isDone get() = glyphs > 0
 }
@@ -60,11 +66,29 @@ class FontLibrary(private val context: Context) {
 
     fun ttfFile(id: String) = File(ttfDir, "$id.ttf")
 
-    /** 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다. */
-    fun saveTtf(id: String, data: ByteArray, glyphs: Int) {
+    /**
+     * 만든 폰트와 미리보기 요약을 보관하고 화면에 넘길 요약을 돌려준다(홈 카드가 그 글씨체로 보이고, 열 때 다시 조합하지 않는다).
+     * 처음 생성(`firstBuild`)이 아니라 다시 맞춘 결과면 처음 생성에 걸린 시간은 저장해 둔 값을 그대로 쓴다(저장해 둔 값이 없으면 이번 값).
+     * 만든 글자가 없으면 보관하지 않는다.
+     */
+    fun saveBuilt(id: String, font: GeneratedFont, firstBuild: Boolean): PreviewInfo {
+        val built = font.toPreview()
+        if (built.glyphs == 0) return built
+        val seconds = if (firstBuild) built.seconds else get(id)?.takeIf { it.summarized }?.seconds ?: built.seconds
+        val info = built.copy(seconds = seconds)
         ttfDir.mkdirs()
-        ttfFile(id).writeBytes(data)
-        update(id) { it.copy(glyphs = glyphs, builtAt = System.currentTimeMillis()) }
+        ttfFile(id).writeBytes(info.data)
+        update(id) {
+            it.copy(glyphs = info.glyphs, builtAt = System.currentTimeMillis(), summarized = true, aiSlots = info.aiSlots, unmapped = info.unmapped, seconds = seconds)
+        }
+        return info
+    }
+
+    /** 저장해 둔 폰트와 요약으로 만든 미리보기 입력. 요약이 없거나 파일을 못 읽으면 null(다시 조합해야 한다). */
+    fun preview(id: String): PreviewInfo? {
+        val entry = get(id)?.takeIf { it.summarized } ?: return null
+        val data = runCatching { ttfFile(id).readBytes() }.getOrNull() ?: return null
+        return PreviewInfo(data, entry.builtAt.toULong(), entry.glyphs, null, entry.aiSlots, entry.unmapped, entry.seconds)
     }
 
     private fun migrate(): List<FontEntry> {
@@ -84,7 +108,8 @@ class FontLibrary(private val context: Context) {
             array.put(
                 JSONObject()
                     .put("id", e.id).put("name", e.name).put("createdAt", e.createdAt).put("dir", e.dir)
-                    .put("projectId", e.projectId).put("written", e.written).put("glyphs", e.glyphs).put("builtAt", e.builtAt),
+                    .put("projectId", e.projectId).put("written", e.written).put("glyphs", e.glyphs).put("builtAt", e.builtAt)
+                    .put("summarized", e.summarized).put("aiSlots", e.aiSlots).put("unmapped", JSONArray(e.unmapped)).put("seconds", e.seconds),
             )
         }
         prefs.edit().putString(KEY, array.toString()).apply()
@@ -97,6 +122,8 @@ class FontLibrary(private val context: Context) {
             FontEntry(
                 o.getString("id"), o.getString("name"), o.getLong("createdAt"), o.getString("dir"), o.getString("projectId"),
                 o.optInt("written"), o.optInt("glyphs"), o.optLong("builtAt"),
+                o.optBoolean("summarized"), o.optInt("aiSlots"),
+                o.optJSONArray("unmapped")?.let { u -> List(u.length()) { i -> u.getString(i) } }.orEmpty(), o.optDouble("seconds", 0.0),
             )
         }
     }

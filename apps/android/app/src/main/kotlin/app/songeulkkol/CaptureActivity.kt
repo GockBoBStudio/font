@@ -959,8 +959,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 screen.setStage(3)
                 font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
                 if (font.askSlots.isNotEmpty()) Log.i(LOG_TAG, "조각을 떼지 못한 슬롯 ${font.askSlots.size}개: ${font.askSlots}")
-                (application as SongeulkkolApp).preview = font
-                rememberBuilt(font)
+                (application as SongeulkkolApp).preview = rememberBuilt(font, firstBuild = true)
                 // 조각을 새로 맞춘 검수 글자를 보여 준다. 글자를 못 구하면 바로 미리보기로 간다.
                 saveQueue.reviewChars { chars ->
                     if (isDestroyed) return@reviewChars
@@ -982,10 +981,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /** 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다. */
-    private fun rememberBuilt(font: app.songeulkkol.capture.GeneratedFont) {
-        val mapped = font.report?.mapped ?: font.ai?.mapped ?: return
-        (application as SongeulkkolApp).library.saveTtf(key, font.data, mapped.codePointCount(0, mapped.length))
-    }
+    private fun rememberBuilt(font: app.songeulkkol.capture.GeneratedFont, firstBuild: Boolean = false) =
+        (application as SongeulkkolApp).library.saveBuilt(key, font, firstBuild)
 
     /**
      * 글자 고치기 완료: 다시 쓴 글자의 역할을 확인한 뒤 조합만 다시 해(AI 모델은 돌리지 않는다) 미리보기로 돌아간다.
@@ -1040,8 +1037,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             setInputEnabled(true)
             result
                 .onSuccess { font ->
-                    (application as SongeulkkolApp).preview = font
-                    rememberBuilt(font)
+                    // 처음 생성에 걸린 시간은 저장해 둔 값을 보여 준다(다시 맞춘 시간이 아니라).
+                    (application as SongeulkkolApp).preview = rememberBuilt(font)
                     // 바뀐 글자 중 대표만 미리보기에서 따로 보여 준다(고친 글자 + 슬롯을 함께 쓰는 글자).
                     val affected = fixed.flatMap { affectedGlyphs(it.syllable)?.samples.orEmpty() }.distinct().take(MAX_CHANGED_SHOWN)
                     val changed = fixed.joinToString("") { it.character } + affected.joinToString("") { String(Character.toChars(it.toInt())) }

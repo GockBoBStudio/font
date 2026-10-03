@@ -6,7 +6,6 @@ import com.google.android.gms.ads.MobileAds
 import app.songeulkkol.ads.RewardedAdLoader
 import app.songeulkkol.capture.CaptureProject
 
-import app.songeulkkol.capture.GeneratedFont
 import app.songeulkkol.capture.SampleSpec
 import java.io.File
 
@@ -48,7 +47,7 @@ class SongeulkkolApp : Application() {
      * 글씨체 이름을 바꾼다. 폰트 안의 이름은 만들 때 정해지므로 이미 만든 글씨체는 조합만 다시 해(AI 모델은 돌리지 않는다) 새 이름으로 보관한다.
      * 다시 만들기는 저장 대기 중이면 실패할 수 있다(이름은 이미 바뀌었고 폰트 안 이름은 다음에 만들 때 맞춰진다). 결과는 [onRebuilt]로 알린다.
      */
-    fun renameFont(id: String, name: String, onRebuilt: (GeneratedFont?) -> Unit = {}) {
+    fun renameFont(id: String, name: String, onRebuilt: (PreviewInfo?) -> Unit = {}) {
         val done = library[id]?.isDone == true
         library.update(id) { it.copy(name = name) }
         if (!done) return onRebuilt(null)
@@ -57,11 +56,7 @@ class SongeulkkolApp : Application() {
         renameTickets[id] = ticket
         project(id).saveQueue.rebuildComposed(name) { result ->
             if (library[id] == null || renameTickets[id] != ticket) return@rebuildComposed onRebuilt(null)
-            result.onSuccess { font ->
-                val mapped = font.report?.mapped ?: font.ai?.mapped
-                if (mapped != null) library.saveTtf(id, font.data, mapped.codePointCount(0, mapped.length))
-            }
-            onRebuilt(result.getOrNull())
+            onRebuilt(result.getOrNull()?.let { library.saveBuilt(id, it, firstBuild = false) })
         }
     }
 
@@ -75,7 +70,7 @@ class SongeulkkolApp : Application() {
      * 미리보기 화면에 넘길 생성 결과. 폰트 바이트가 Intent 크기 한도를 넘을 수 있어 프로세스 안에서 건넨다.
      * 프로세스가 다시 시작되면 비어 있고, 미리보기는 닫힌다(작성 화면에서 다시 만들면 된다).
      */
-    var preview: GeneratedFont? = null
+    var preview: PreviewInfo? = null
 
     /** 검수 화면(`ReviewActivity`)이 보여 줄 글자(코드 포인트 순). 프로세스가 다시 시작되면 비고, 검수 화면은 닫힌다. */
     var reviewChars: String? = null

@@ -15,7 +15,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import app.songeulkkol.capture.GeneratedFont
 import app.songeulkkol.ui.Theme
 import app.songeulkkol.ui.Toolbar
 import app.songeulkkol.ui.dp
@@ -44,7 +43,7 @@ private class SquareFrame(context: Context) : FrameLayout(context) {
  * 만들지 못한 글자는 처음부터 표시하고 「못 만듦」이라고 적는다.
  */
 class ReviewActivity : ComponentActivity() {
-    private lateinit var font: GeneratedFont
+    private lateinit var font: PreviewInfo
     private lateinit var chars: List<String>
     private val touched = linkedSetOf<String>()
     private lateinit var rewriteButton: Button
@@ -64,7 +63,7 @@ class ReviewActivity : ComponentActivity() {
         val text = app.reviewChars ?: return finish()
         chars = text.codePoints().toArray().map { String(Character.toChars(it)) }
         // 조각을 못 떼 만들지 못한 글자는 시스템 글꼴로 멀쩡히 보이므로 처음부터 표시해 둔다. 수정하기가 그 조각의 출처 글자를 다시 쓰게 한다.
-        val mapped = font.report?.mapped
+        val mapped = font.mapped
         if (mapped != null) missing.addAll(chars.filter { it !in mapped })
         val saved = savedInstanceState?.getStringArrayList(STATE_TOUCHED)
         if (saved != null) touched.addAll(saved) else touched.addAll(missing)

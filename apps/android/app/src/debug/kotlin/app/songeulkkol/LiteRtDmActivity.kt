@@ -71,7 +71,7 @@ class LiteRtDmActivity : ComponentActivity() {
                     .onSuccess { font ->
                         val ai = font.ai!!
                         say("$label: 폰트 ${ai.mapped.length}자, 이번 ${"%.1f".format(ai.seconds)}초 = 생성 ${"%.1f".format(ai.requestSeconds)}초 + 윤곽·TTF ${"%.1f".format(ai.buildSeconds)}초, 시작부터 ${"%.1f".format((System.nanoTime() - started) / 1e9)}초")
-                        app.preview = font
+                        app.preview = font.toPreview()
                         startActivity(
                             Intent(this, PreviewActivity::class.java)
                                 .putExtra(PreviewActivity.EXTRA_FAMILY, "손글꼴 AI(LiteRT)")

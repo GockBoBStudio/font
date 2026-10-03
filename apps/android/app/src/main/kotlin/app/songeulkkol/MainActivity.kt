@@ -153,6 +153,11 @@ class MainActivity : ComponentActivity() {
     private fun openDone(f: FontEntry) {
         // 다시 맞추는 동안 같은 카드를 또 누르면 두 번 만들지 않게 한다.
         if (opening) return
+        // 만들 때 저장해 둔 폰트와 요약이 있으면 다시 조합하지 않고 바로 연다(조합은 수 초 걸린다).
+        app.library.preview(f.id)?.let { saved ->
+            showPreview(f, saved)
+            return
+        }
         opening = true
         Toast.makeText(this, "여는 중…", Toast.LENGTH_SHORT).show()
         val project = app.project(f.id)
@@ -162,18 +167,23 @@ class MainActivity : ComponentActivity() {
                 if (isDestroyed) return@rebuildComposed
                 result
                     .onSuccess { font ->
-                        app.preview = font
-                        // 빈 문자열이면 「검수를 마친 AI 흐름」으로 본다(미리보기가 보조 동작을 숨긴다).
-                        app.reviewChars = ""
-                        startActivity(
-                            Intent(this, PreviewActivity::class.java)
-                                .putExtra(PreviewActivity.EXTRA_FAMILY, f.name)
-                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, f.id),
-                        )
+                        // 요약이 생기기 전에 만든 글씨체: 이번에 저장해 다음부터는 바로 연다.
+                        showPreview(f, app.library.saveBuilt(f.id, font, firstBuild = false))
                     }
                     .onFailure { showTopDialog("글씨체를 열지 못했어요. 이어 쓰기로 열어 다시 만들어 주세요.", negative = "닫기", positive = "이어 쓰기") { openWriting(f) } }
             }
         }
+    }
+
+    private fun showPreview(f: FontEntry, info: PreviewInfo) {
+        app.preview = info
+        // 빈 문자열이면 「검수를 마친 AI 흐름」으로 본다.
+        app.reviewChars = ""
+        startActivity(
+            Intent(this, PreviewActivity::class.java)
+                .putExtra(PreviewActivity.EXTRA_FAMILY, f.name)
+                .putExtra(SongeulkkolApp.EXTRA_PROJECT, f.id),
+        )
     }
 
     private fun share(f: FontEntry) {
