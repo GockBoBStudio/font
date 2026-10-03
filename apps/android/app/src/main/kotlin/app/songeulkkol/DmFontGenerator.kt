@@ -37,6 +37,10 @@ class DmFontGenerator(
     /** 요청 본문 → 입력(`dm_input.bin` 형식). 앱은 `SaveQueue`가 이미 입력을 만들어 주므로 그대로 쓴다. debug 시험은 쓴 글자 TTF에서 만들거나 Mac이 만든 파일로 바꾼다. */
     private val makeInput: (ByteArray) -> ByteArray = { it },
     private val log: (String) -> Unit = { Log.i(TAG, it) },
+    /** 한 단위를 마칠 때마다 `(마친 수, 전체)`. 단위는 인코딩한 참고 글자와 디코딩한 글자를 합친 것이다(생성 스레드에서 온다). */
+    private val onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    /** 글자 하나를 만들 때마다 그 글자(정사각, 흰 바탕에 검은 획, 1바이트/픽셀)를 준다(생성 스레드에서 온다). */
+    private val onGlyph: (gray: ByteArray) -> Unit = {},
 ) {
     companion object {
         private const val TAG = "SongeulkkolDm"
@@ -68,6 +72,13 @@ class DmFontGenerator(
     /** 인코딩 결과. 단계를 나눠 부를 때(`only`) 다시 쓴다. */
     private var state: State? = null
     private val made = HashMap<Int, ByteArray>()
+    private var doneUnits = 0
+    private var totalUnits = 0
+
+    private fun advance(by: Int) {
+        doneUnits += by
+        onProgress(doneUnits, totalUnits)
+    }
 
     private class State(val input: Input, val mem: FloatArray, val skipMem: FloatArray, var decoder: Decoder, var fp16: Boolean)
 
@@ -161,6 +172,8 @@ class DmFontGenerator(
         var t = System.nanoTime()
         fun lap(): Double = ((System.nanoTime() - t) / 1e9).also { t = System.nanoTime() }
         val input = readInput(makeInput(request))
+        doneUnits = 0
+        totalUnits = input.refCps.size + input.targets.size
         log("입력 ${input.refCps.size}자 → 만들 글자 ${input.targets.size}자 ${"%.2f".format(lap())}초")
 
         // 인코더의 주의 블록(BATCH_MATMUL·브로드캐스트)은 GPU 위임이 지원하지 않는다. 참고 글자 수만큼만 돌아 CPU로 한다.
@@ -185,6 +198,7 @@ class DmFontGenerator(
                     for (k in 0 until SKIP) skipMem[a * SKIP + k] += s.get(r * SKIP + k)
                     count[a]++
                 }
+                advance(1)
             }
         }
         for (a in 0 until N_ADDR) if (count[a] > 1) {
@@ -232,8 +246,9 @@ class DmFontGenerator(
                 st.fp16 = false
                 continue
             }
-            glyphs.forEachIndexed { i, g -> made[todo[start + i]] = g }
+            glyphs.forEachIndexed { i, g -> made[todo[start + i]] = g; onGlyph(g) }
             start += n
+            advance(n)
         }
     }
 

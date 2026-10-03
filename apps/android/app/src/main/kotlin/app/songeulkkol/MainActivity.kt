@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                 addView(label("완성 · ${"%,d".format(f.glyphs)}자 · ${SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(f.builtAt))}", 14f, Theme.SUB))
             } else {
                 addView(label("작성 중 · ${f.written} / ${total}자", 14f, Theme.SUB))
-                val bar = View(context).apply { background = roundRect(Color.parseColor("#E6DDCC"), 3f) }
+                val bar = View(context).apply { background = roundRect(Theme.TRACK, 3f) }
                 val fill = View(context).apply { background = roundRect(Theme.ACCENT, 3f) }
                 addView(
                     android.widget.FrameLayout(context).apply {

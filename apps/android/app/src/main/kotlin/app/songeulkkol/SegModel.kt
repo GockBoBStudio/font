@@ -28,6 +28,8 @@ class SegModel(
     /** GPU 계산에서 fp16을 허용한다(`useGpu`일 때). SM-S937N 한 대에서만 확인했다: PyTorch와 마스크 IoU 0.99994, CPU fp32 대비 약 2.1배 빠름. */
     private val allowFp16: Boolean = true,
     private val log: (String) -> Unit = {},
+    /** 음절 하나를 마칠 때마다 `(마친 수, 전체)`(생성 스레드에서 온다). */
+    private val onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
 ) {
     companion object {
         private const val NAME = "seg_unet.tflite"
@@ -56,6 +58,7 @@ class SegModel(
                     outBuf.clear()
                     interpreter.run(inBuf, outBuf)
                     out.add(SegOutput(r.codepoint, pack(outBuf)))
+                    onProgress(out.size, codepoints.size)
                 }
               }
             }

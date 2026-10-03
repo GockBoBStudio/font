@@ -898,8 +898,18 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val screen = showGenerating("AI가 글자를 만들고 있어요", AI_STEPS)
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
-        val dm = DmFontGenerator(applicationContext)
-        val seg = SegModel(applicationContext, log = { Log.i(LOG_TAG, it) })
+        // 진행은 생성 스레드에서 오므로 메인으로 넘긴다. 단계가 이미 바뀐 뒤 늦게 온 값은 그 단계 막대를 흔들지 않게 무시한다.
+        fun progress(stage: Int): (Int, Int) -> Unit = { done, total -> runOnUiThread { if (overlay === screen && screen.stage == stage) screen.setProgress(done, total) } }
+        // 원고지에는 처음 만든 글자만 채운다(칸 수만큼). 세는 것은 생성 스레드 하나만 한다.
+        var shownGlyphs = 0
+        val onGlyph = { gray: ByteArray ->
+            if (shownGlyphs < GeneratingOverlay.CELLS) {
+                shownGlyphs++
+                runOnUiThread { if (overlay === screen) screen.addGlyph(gray) }
+            }
+        }
+        val dm = DmFontGenerator(applicationContext, onProgress = progress(1), onGlyph = onGlyph)
+        val seg = SegModel(applicationContext, log = { Log.i(LOG_TAG, it) }, onProgress = progress(2))
         // 모델 호출 직전이 실제 단계 경계다(생성 스레드에서 오므로 화면 갱신은 메인으로 넘긴다).
         saveQueue.generateComposedSeg(
             fontFamily,
@@ -987,7 +997,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val fixed = session.writtenSamples.ifEmpty { listOf(session.currentSample) }
         isGenerating = true
         setInputEnabled(false)
-        showGenerating("글자를 다시 맞추고 있어요", listOf("조각 다시 맞추기"))
+        showGenerating("글자를 다시 맞추고 있어요", listOf("조각 다시 맞추기"), showGlyphs = false)
         val cookie = System.identityHashCode(this) + 2
         Trace.beginAsyncSection("rebuildComposed", cookie)
         saveQueue.rebuildComposed(fontFamily) { result ->
@@ -1028,9 +1038,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /** 생성 중 전체 화면을 올린다. 끝나면 [hideGenerating]. 그동안 뒤로 가기는 막는다. */
-    private fun showGenerating(heading: String, steps: List<String>): GeneratingOverlay {
+    private fun showGenerating(heading: String, steps: List<String>, showGlyphs: Boolean = true): GeneratingOverlay {
         hideGenerating()
-        val screen = GeneratingOverlay(this, titleText(), heading, steps).apply { padForSystemBars() }
+        val screen = GeneratingOverlay(this, titleText(), heading, steps, showGlyphs).apply { padForSystemBars() }
         overlay = screen
         blockBack.isEnabled = true
         root.addView(screen, FrameLayout.LayoutParams(-1, -1))

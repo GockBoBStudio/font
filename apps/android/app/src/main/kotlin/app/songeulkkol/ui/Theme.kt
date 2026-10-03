@@ -29,6 +29,8 @@ object Theme {
     val SUB = Color.parseColor("#6B6157")
     val FAINT = Color.parseColor("#8A7F72")
     val OK = Color.parseColor("#3C8A55")
+    /** 진행 막대·고리의 빈 부분. */
+    val TRACK = Color.parseColor("#E6DDCC")
     val SELECTED_BG = Color.parseColor("#F3DDD5")
     /** 원고지 칸 선(강조색 반투명). */
     val GRID = Color.argb(115, 178, 58, 38)
