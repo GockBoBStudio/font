@@ -171,7 +171,21 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let rewriteButton = edit(Theme.outlineButton("글자 지우기") { [weak self] in self?.rewrite() })
         // 제목을 누르면 이름을 바꾼다.
         titleBox.addGestureRecognizer(TapGesture { [weak self] in self?.renameFont() })
-        let toolbar = Theme.toolbar(left: [back, titleBox], right: [undoButton, rewriteButton, generateButton])
+        // 시안: 편집 버튼과 주 버튼 사이에 세로 구분선(폭 1·높이 32, 좌우 여백 4).
+        let toolDivider = UIView()
+        let toolLine = UIView()
+        toolLine.backgroundColor = Theme.line
+        toolLine.translatesAutoresizingMaskIntoConstraints = false
+        toolDivider.addSubview(toolLine)
+        NSLayoutConstraint.activate([
+            toolDivider.widthAnchor.constraint(equalToConstant: 9),
+            toolLine.widthAnchor.constraint(equalToConstant: 1),
+            toolLine.heightAnchor.constraint(equalToConstant: 32),
+            toolLine.centerXAnchor.constraint(equalTo: toolDivider.centerXAnchor),
+            toolLine.centerYAnchor.constraint(equalTo: toolDivider.centerYAnchor),
+            toolDivider.heightAnchor.constraint(equalToConstant: 32),
+        ])
+        let toolbar = Theme.toolbar(left: [back, titleBox], right: [undoButton, rewriteButton, toolDivider, generateButton])
 
         let previous = edit(Theme.outlineButton("‹\n이전", size: 15, height: 74) { [weak self] in self?.previousSample() })
         let next = edit(Theme.outlineButton("›\n다음", size: 15, height: 74) { [weak self] in self?.nextSample(force: false) })
@@ -225,7 +239,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let stripRow = UIStackView(arrangedSubviews: [previous, strip, next])
         stripRow.spacing = 12
         stripRow.alignment = .center
-        let guideText = Theme.label("아래 칸에 펜으로 쓰세요 · 가운데 빨간 칸의 글자가 지금 쓸 글자예요", size: 13, color: Theme.sub)
+        let guideText = Theme.label("가운데 빨간 칸에 쓰세요 · 이전/다음을 누르면 글자가 가운데로 옮겨 와요", size: 13, color: Theme.sub)
         guideText.textAlignment = .center
 
         confirmedOverlay.isUserInteractionEnabled = false
@@ -419,6 +433,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         }
         drawn = kept
         canvas.drawing = drawing
+        // 색이 바뀌지 않으면 showRoles가 오버레이를 다시 그리지 않으므로, 지운 획이 화면에 남지 않게 직접 갱신한다.
+        refreshConfirmedOverlay()
     }
 
     /// 현재 표본의 저장된 획을 다시 그린다. 저장 대기 작업을 먼저 처리하므로 방금 쓴 획도 포함된다.
@@ -427,6 +443,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let sample = session.currentSample
         drawn = []
         canvas.drawing = PKDrawing()
+        confirmedOverlay.image = nil
         showRoles()
         // 아직 쓴 획이 없는 표본은 저장소를 읽을 필요가 없다.
         guard !session.currentStrokeIds.isEmpty else { return setInputEnabled(true) }

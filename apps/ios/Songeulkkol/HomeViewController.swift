@@ -4,16 +4,9 @@ import UIKit
 /// 호스트 홈 화면: 내 글씨체 목록. 카드마다 그 글씨체로 이름과 예시 문장을 보여 준다(만든 폰트가 있을 때).
 /// 새 글씨체는 점선 카드로 시작하고, 카드를 왼쪽으로 밀면 삭제한다.
 final class HomeViewController: UIViewController {
-    /// 코어 호출은 메인 스레드에서 하지 않는다. 생성 작업용 큐(DEBUG 스모크).
-    private let generation = DispatchQueue(label: "app.songeulkkol.generation", qos: .userInitiated)
-
     private let header = Theme.label("", size: 16, color: Theme.sub)
     private let list = UIStackView()
     private let scroll = UIScrollView()
-    #if DEBUG
-        private let status = UILabel()
-        private let preview = UILabel()
-    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,11 +15,7 @@ final class HomeViewController: UIViewController {
         list.spacing = 16
 
         let title = Theme.label("손글꼴", size: 34, bold: true, serif: true)
-        var rows: [UIView] = [title, header, list]
-        #if DEBUG
-            rows.append(debugControls())
-        #endif
-        let content = UIStackView(arrangedSubviews: rows)
+        let content = UIStackView(arrangedSubviews: [title, header, list])
         content.axis = .vertical
         content.spacing = 6
         content.setCustomSpacing(24, after: header)
@@ -131,9 +120,19 @@ final class HomeViewController: UIViewController {
     }
 
     private func newCard() -> UIView {
+        // 시안: 점선 원(44pt) 안의 「+」.
         let plus = Theme.label("+", size: 30, color: Theme.faint)
+        plus.translatesAutoresizingMaskIntoConstraints = false
+        let ring = DashedView(radius: 0)
+        ring.addSubview(plus)
+        NSLayoutConstraint.activate([
+            ring.widthAnchor.constraint(equalToConstant: 44),
+            ring.heightAnchor.constraint(equalToConstant: 44),
+            plus.centerXAnchor.constraint(equalTo: ring.centerXAnchor),
+            plus.centerYAnchor.constraint(equalTo: ring.centerYAnchor),
+        ])
         let text = Theme.label("새 글씨체 만들기", size: 30, color: Theme.faint, bold: true, serif: true)
-        let row = UIStackView(arrangedSubviews: [plus, text])
+        let row = UIStackView(arrangedSubviews: [ring, text])
         row.spacing = 14
         row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -182,38 +181,6 @@ final class HomeViewController: UIViewController {
         })
         present(alert, animated: true)
     }
-
-    #if DEBUG
-        /// DEBUG 전용: Rust TTF 스모크.
-        private func debugControls() -> UIView {
-            status.numberOfLines = 0
-            status.text = coreVersion()
-            status.font = Theme.dodum(14)
-            preview.text = "가"
-            preview.font = .systemFont(ofSize: 96)
-            preview.textAlignment = .center
-            let smoke = Theme.outlineButton("스모크: Rust TTF로 ‘가’ 렌더링") { [weak self] in self?.runSmoke() }
-            let stack = UIStackView(arrangedSubviews: [Theme.label("debug", size: 13, color: Theme.faint), status, smoke, preview])
-            stack.axis = .vertical
-            stack.spacing = 8
-            return stack
-        }
-
-        private func runSmoke() {
-            generation.async { [weak self] in
-                let result = Result { try FontPreview.makeFont(data: try buildSmokeFont(), size: 96) }
-                DispatchQueue.main.async {
-                    switch result {
-                    case let .success(font):
-                        self?.preview.font = font
-                        self?.status.text = "\(coreVersion())\n스모크 성공: 사각형이 보이면 FFI→TTF 경로 정상"
-                    case let .failure(error):
-                        self?.status.text = "스모크 실패: \(type(of: error))"
-                    }
-                }
-            }
-        }
-    #endif
 }
 
 /// 클로저를 받는 탭 제스처.
@@ -231,8 +198,12 @@ final class TapGesture: UITapGestureRecognizer {
 /// 점선 테두리 카드(‘새 글씨체 만들기’).
 final class DashedView: UIView {
     private let border = CAShapeLayer()
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    /// 둥근 정도. 0이면 한 변의 절반(원).
+    private let radius: CGFloat
+
+    init(radius: CGFloat = 20) {
+        self.radius = radius
+        super.init(frame: .zero)
         border.strokeColor = UIColor(hex: 0xCDC2AE).cgColor
         border.fillColor = nil
         border.lineWidth = 2
@@ -246,6 +217,6 @@ final class DashedView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         border.frame = bounds
-        border.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: 20).cgPath
+        border.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: radius > 0 ? radius : min(bounds.width, bounds.height) / 2).cgPath
     }
 }

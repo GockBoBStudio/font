@@ -38,7 +38,7 @@ final class PreviewViewController: UIViewController {
 
         let back = Theme.outlineButton("‹ 홈") { [weak self] in self?.navigationController?.popToRootViewController(animated: true) }
         let name = FontLibrary.shared.entry(fontId)?.name ?? "미리보기"
-        let (titleBox, title, sub) = Theme.titleBlock(title: name, sub: "✓ 저장됨 · \(report.mapped.count)자")
+        let (titleBox, title, sub) = Theme.titleBlock(title: name, sub: "✓ 저장됨 · \(report.mapped.count.formatted())자")
         sub.textColor = Theme.ok
         titleLabel = title
         // 제목을 누르면 이름을 바꾼다.

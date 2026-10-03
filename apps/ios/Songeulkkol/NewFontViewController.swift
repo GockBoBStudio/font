@@ -23,6 +23,8 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
         let toolbar = Theme.toolbar(left: [back], right: [start], center: title)
 
         cells.axis = .horizontal
+        // 칸마다 테두리가 있으므로 1pt 겹쳐 칸 사이 선이 시안처럼 한 줄로 보이게 한다.
+        cells.spacing = -1
         cells.layer.borderWidth = 2
         cells.layer.borderColor = Theme.grid.cgColor
         cells.addGestureRecognizer(TapGesture { [weak self] in self?.field.becomeFirstResponder() })
@@ -74,15 +76,15 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
         let content = UIStackView(arrangedSubviews: [step, heading, wrap, counter, noteBox, field])
         content.axis = .vertical
         content.spacing = 20
-        content.setCustomSpacing(36, after: heading)
-        content.setCustomSpacing(32, after: counter)
+        content.setCustomSpacing(44, after: heading)
+        content.setCustomSpacing(52, after: counter)
         for v in [toolbar, content] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: guide.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            content.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 56),
+            content.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 72),
             content.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 64),
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -64),
             field.heightAnchor.constraint(equalToConstant: 1),
@@ -120,14 +122,28 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
             cell.textColor = Theme.ink
             cell.text = i < chars.count ? chars[i] : ""
             cell.layer.borderWidth = 1
-            cell.layer.borderColor = (i == chars.count ? Theme.accent : Theme.gridSoft).cgColor
-            cell.backgroundColor = i == chars.count ? Theme.selectedBg : .clear
+            cell.layer.borderColor = Theme.gridSoft.cgColor
             cell.widthAnchor.constraint(equalToConstant: side).isActive = true
             cell.heightAnchor.constraint(equalToConstant: side).isActive = true
+            if i == chars.count { addCursor(to: cell, side: side) }
             cells.addArrangedSubview(cell)
         }
         counter.text = "\(chars.count) / \(FontLibrary.maxName)자 · 나중에 바꿀 수 있어요"
         Theme.setEnabled(start, !(field.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    /// 커서 칸(시안 1b): 칸 테두리 안쪽에 얇은 빨간 세로 막대만 둔다(84pt 칸 기준 높이 52·왼쪽 여백 14의 비율).
+    private func addCursor(to cell: UIView, side: CGFloat) {
+        let bar = UIView()
+        bar.backgroundColor = Theme.accent
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.widthAnchor.constraint(equalToConstant: 3),
+            bar.heightAnchor.constraint(equalToConstant: side * 52 / 84),
+            bar.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: side * 14 / 84),
+            bar.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
     }
 
     private func begin() {
