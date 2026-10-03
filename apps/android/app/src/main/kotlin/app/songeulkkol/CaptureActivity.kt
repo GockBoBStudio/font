@@ -66,6 +66,13 @@ import uniffi.mobile_bridge.affectedGlyphs
 class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private companion object {
         const val TOOL_WIDTH_DP = 6f
+        /** 원고지 줄 썸네일: 한 변 픽셀, 캐시 칸 수, 지금 칸에서 읽는 범위, 모으는 시간, 읽기 실패 뒤 재시도 간격. */
+        const val THUMB_PX = 128
+        const val THUMB_CACHE = 24
+        const val THUMB_RANGE = 6
+        const val THUMB_DELAY_MS = 120L
+        const val THUMB_RETRY_MS = 1000L
+        const val THUMB_RETRIES = 5
         const val FONT_FAMILY = "손글꼴 프로토타입"
         /** 글씨체 이름을 못 찾을 때(디버그 도구 등)만 쓴다. */
         const val AI_FONT_FAMILY = "손글꼴 AI"
@@ -147,6 +154,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private var needsRedraw = false
     /** 마지막 복원 요청 번호. 결과가 오면 이 번호와 같을 때만 반영한다. */
     private var redrawGeneration = 0
+
+    /** 원고지 줄 썸네일. 지금 칸은 역할 색이라 칸을 옮기면 잉크색으로 다시 읽는다. */
+    private val thumbs = android.util.LruCache<String, android.graphics.Bitmap>(THUMB_CACHE)
+    private val thumbLoading = HashSet<String>()
+    private val thumbVersion = HashMap<String, Int>()
+    private var thumbColored: String? = null
+    private var thumbsScheduled = false
+    private var thumbFailures = 0
     /** 세션 복원 전에는 칸 크기가 바뀌어도 다시 그리지 않는다(입력이 복원 전에 열리지 않게). */
     private var isRestored = false
 
@@ -700,6 +715,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val writtenIds = session.writtenSamples.map { it.sampleId }.toSet()
         strip.show(samples.map { it.character }, samples.indices.filter { samples[it].sampleId in writtenIds }.toSet(), session.sampleIndex, animate = isRestored)
         updateSub()
+        scheduleThumbs()
         // 고치는 중에는 이 글자를 다시 쓰면 함께 바뀌는 글자 수를 알려 준다(AI는 다시 돌리지 않는다).
         if (project.isFixing) {
             val count = affectedGlyphs(sample.syllable)?.count
@@ -737,6 +753,67 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         canvasView.recolor(colors::get)
         boundaryBar.show(roles, session.currentSample.layout.hasFinal, session.needsCheck)
         emptyHint.visibility = if (roles.isEmpty()) View.VISIBLE else View.GONE
+        scheduleThumbs()
+    }
+
+    /** 획 확정·되돌리기·경계 변경이 몰려도 저장소를 한 번만 읽도록 잠깐 모은다. */
+    private fun scheduleThumbs() {
+        if (thumbsScheduled || !isRestored) return
+        thumbsScheduled = true
+        strip.postDelayed({
+            thumbsScheduled = false
+            if (!isDestroyed) refreshThumbs()
+        }, THUMB_DELAY_MS)
+    }
+
+    /**
+     * 보이는 범위(지금 칸 ±6)의 쓴 칸 썸네일을 저장소에서 읽어 원고지 줄에 넣는다. 지금 칸은 늘 다시 읽고
+     * 나머지는 없을 때(또는 역할 색이던 것)만 읽는다. 저장을 기다리는 획이 있어 읽지 못하면 빈 칸으로 두고 다시 시도한다.
+     */
+    private fun refreshThumbs() {
+        val samples = session.samples
+        val index = session.sampleIndex
+        val writtenIds = session.writtenSamples.map { it.sampleId }.toSet()
+        val currentId = session.currentSample.sampleId
+        for (i in (index - THUMB_RANGE)..(index + THUMB_RANGE)) {
+            val id = samples.getOrNull(i)?.sampleId ?: continue
+            val current = id == currentId
+            if (id !in writtenIds) {
+                // 진행 중인 읽기가 있어도 옛 그림이 캐시에 다시 들어가지 않게 무효화한다.
+                thumbVersion[id] = (thumbVersion[id] ?: 0) + 1
+                thumbLoading.remove(id)
+                if (thumbs.remove(id) != null) strip.setThumb(i, null)
+                continue
+            }
+            val stale = thumbs.get(id) == null || id == thumbColored && !current
+            if (current || (stale && id !in thumbLoading)) loadThumb(i, id, current)
+        }
+    }
+
+    private fun loadThumb(index: Int, id: String, current: Boolean) {
+        val version = (thumbVersion[id] ?: 0) + 1
+        thumbVersion[id] = version
+        thumbLoading.add(id)
+        val size = THUMB_PX
+        saveQueue.loadSample(id, transform = { saved ->
+            InkBitmaps.thumbnail(saved, size) { role -> if (current) roleColors.getValue(role) else Theme.INK }
+        }) { result ->
+            if (isDestroyed) return@loadSample
+            if (thumbVersion[id] == version) thumbLoading.remove(id)
+            result
+                .onSuccess { bitmap ->
+                    if (thumbVersion[id] != version) return@onSuccess
+                    thumbs.put(id, bitmap)
+                    if (current) thumbColored = id else if (thumbColored == id) thumbColored = null
+                    strip.setThumb(index, bitmap)
+                    thumbFailures = 0
+                    // 읽는 동안 지금 칸이 바뀌었으면 색이 어긋난 썸네일이므로 다시 읽는다.
+                    if (current != (id == session.currentSample.sampleId)) scheduleThumbs()
+                }
+                .onFailure {
+                    if (++thumbFailures <= THUMB_RETRIES) strip.postDelayed({ if (!isDestroyed) refreshThumbs() }, THUMB_RETRY_MS)
+                }
+        }
     }
 
     private fun show(status: SaveQueue.Status) {

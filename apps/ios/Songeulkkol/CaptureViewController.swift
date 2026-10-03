@@ -60,6 +60,21 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     /// 앱이 확정 처리한 drawing 획. `canvas.drawing.strokes` 앞쪽과 같은 순서를 유지한다.
     /// `inkRole`은 획 잉크가 지금 띤 역할 색이다(모르면 `nil`). `PKInk.color`를 다시 읽어 비교하지 않는다.
     private var drawn: [(id: String, inkRole: Role?)] = []
+
+    /// 원고지 줄 썸네일. 지금 칸은 역할 색이라 칸을 옮기면 잉크색으로 다시 읽는다.
+    private static let thumbPx: CGFloat = 128
+    private static let thumbRange = 6
+    private let thumbs: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 24
+        return cache
+    }()
+    private var thumbLoading: Set<String> = []
+    private var thumbVersion: [String: Int] = [:]
+    private var thumbColored: String?
+    private var thumbsScheduled = false
+    private var thumbFailures = 0
+    private var thumbsReady = false
     /// 캔버스 도구의 잉크 역할. 바뀔 때만 도구를 다시 정한다.
     private var toolRole: Role?
     /// 지금 실제로 펜이 캔버스에 닿아 획을 만드는 중인가. PencilKit이 잉크에 쓰는 바로 그 제스처 인식기의
@@ -272,6 +287,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 present(alert, animated: true)
                 return
             }
+            thumbsReady = true
             refresh()
             requestRedraw()
         }
@@ -454,6 +470,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         strip.show(chars: samples.map(\.character), written: written, index: session.sampleIndex, animate: isViewLoaded && view.window != nil)
         titleLabel.text = FontLibrary.shared.entry(fontId)?.name ?? "작성"
         updateSub()
+        scheduleThumbs()
         cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
         notice.text = session.rolesFitBar ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
         showRoles()
@@ -508,10 +525,83 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         applyInputState()
     }
 
+    /// 획 확정·되돌리기·경계 변경이 몰려도 저장소를 한 번만 읽도록 잠깐 모은다.
+    private func scheduleThumbs() {
+        guard !thumbsScheduled, thumbsReady else { return }
+        thumbsScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            self?.thumbsScheduled = false
+            self?.refreshThumbs()
+        }
+    }
+
+    /// 보이는 범위(지금 칸 ±6)의 쓴 칸 썸네일을 저장소에서 읽어 원고지 줄에 넣는다. 지금 칸은 늘 다시 읽고
+    /// 나머지는 없을 때(또는 역할 색이던 것)만 읽는다. 저장을 기다리는 획이 있어 읽지 못하면 빈 칸으로 두고 다시 시도한다.
+    private func refreshThumbs() {
+        let samples = session.samples
+        let index = session.sampleIndex
+        let writtenIds = Set(session.writtenSamples.map(\.sampleId))
+        let currentId = session.currentSample.sampleId
+        for i in (index - Self.thumbRange) ... (index + Self.thumbRange) {
+            guard samples.indices.contains(i) else { continue }
+            let id = samples[i].sampleId
+            let current = id == currentId
+            guard writtenIds.contains(id) else {
+                // 진행 중인 읽기가 있어도 옛 그림이 캐시에 다시 들어가지 않게 무효화한다.
+                thumbVersion[id, default: 0] += 1
+                thumbLoading.remove(id)
+                if thumbs.object(forKey: id as NSString) != nil {
+                    thumbs.removeObject(forKey: id as NSString)
+                    strip.setThumb(i, nil)
+                }
+                continue
+            }
+            let stale = thumbs.object(forKey: id as NSString) == nil || (id == thumbColored && !current)
+            if current || (stale && !thumbLoading.contains(id)) { loadThumb(i, id, current: current) }
+        }
+    }
+
+    private func loadThumb(_ index: Int, _ id: String, current: Bool) {
+        let version = (thumbVersion[id] ?? 0) + 1
+        thumbVersion[id] = version
+        thumbLoading.insert(id)
+        let rect = CGRect(x: 0, y: 0, width: Self.thumbPx, height: Self.thumbPx)
+        saveQueue.loadSample(id, transform: { saved in
+            // 원본 PencilKit 획은 저장 당시 임시 색을 지니므로 지금 역할(또는 잉크색)로 다시 칠한다.
+            let strokes = saved.compactMap { s -> PKStroke? in
+                let color = current ? (Self.roleColors[s.stroke.role] ?? Theme.ink) : Theme.ink
+                let ink = PKInk(.pen, color: color)
+                guard var stroke = StrokeRestorer.restore(s, into: rect, ink: ink) else { return nil }
+                stroke.ink = ink
+                return stroke
+            }
+            // 칸 사각형만 그리므로 칸 밖으로 나간 획은 잘린다.
+            return PKDrawing(strokes: strokes).image(from: rect, scale: 1)
+        }, completion: { [weak self] result in
+            guard let self else { return }
+            if thumbVersion[id] == version { thumbLoading.remove(id) }
+            switch result {
+            case let .success(image):
+                guard thumbVersion[id] == version else { return }
+                thumbs.setObject(image, forKey: id as NSString)
+                if current { thumbColored = id } else if thumbColored == id { thumbColored = nil }
+                strip.setThumb(index, image)
+                thumbFailures = 0
+                // 읽는 동안 지금 칸이 바뀌었으면 색이 어긋난 썸네일이므로 다시 읽는다.
+                if current != (id == session.currentSample.sampleId) { scheduleThumbs() }
+            case .failure:
+                thumbFailures += 1
+                guard thumbFailures <= 5 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshThumbs() }
+            }
+        })
+    }
+
     /// 확정 획 오버레이와 경계 막대를 세션의 현재 역할로 칠하고, 다음 획의 잉크를 임시 역할 색으로 맞춘다.
     /// 색은 `confirmedOverlay`에만 그리고 `canvas.drawing`은 안 건드린다(위 프로퍼티 주석 참고) — 그래서 펜이
     /// 닿아 있어도 안전하며, 예전처럼 `isStrokeActive`/`isSettled`로 미룰 필요가 없다.
     private func showRoles() {
+        scheduleThumbs()
         let roles = session.currentRoles
         let roleOf = Dictionary(uniqueKeysWithValues: zip(session.currentStrokeIds, roles))
         var changed = false

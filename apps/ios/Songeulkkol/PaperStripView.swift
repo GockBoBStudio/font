@@ -7,6 +7,8 @@ final class PaperStripView: UIView {
     private var chars: [String] = []
     private var written: Set<Int> = []
     private var index = 0
+    /// 쓴 칸의 획 썸네일(칸 번호별). 쓴 칸인데 아직 없으면 빈 칸으로 둔다.
+    private var thumbs: [Int: UIImage] = [:]
     /// 화면에 그리는 위치(애니메이션 중에는 소수).
     private var pos: CGFloat = 0
     private var link: CADisplayLink?
@@ -33,6 +35,8 @@ final class PaperStripView: UIView {
         self.written = written
         let moved = index != self.index
         self.index = index
+        // 멀어진 칸의 이미지는 놓는다(보이는 범위만 다시 읽는다).
+        thumbs = thumbs.filter { abs($0.key - index) <= 8 }
         if !moved {
             if link == nil { pos = CGFloat(index) }
             setNeedsDisplay()
@@ -47,6 +51,12 @@ final class PaperStripView: UIView {
         } else {
             pos = CGFloat(index)
         }
+        setNeedsDisplay()
+    }
+
+    /// `image`가 `nil`이면 그 칸의 썸네일을 지운다.
+    func setThumb(_ index: Int, _ image: UIImage?) {
+        thumbs[index] = image
         setNeedsDisplay()
     }
 
@@ -76,12 +86,16 @@ final class PaperStripView: UIView {
             ctx.setLineWidth(0.5)
             ctx.stroke(rect)
             guard chars.indices.contains(i) else { continue }
-            let isWritten = written.contains(i) && i != index
-            let font = isWritten ? Theme.batang(c * 0.72) : Theme.dodum(c * 0.72)
-            let alpha = isWritten ? fade : fade * (i == index ? 0.25 : 0.3)
-            let text = NSAttributedString(string: chars[i], attributes: [.font: font, .foregroundColor: Theme.ink.withAlphaComponent(alpha)])
+            let thumb = written.contains(i) ? thumbs[i] : nil
+            // 쓴 칸은 획 썸네일로, 읽기 전이면 빈 칸으로 둔다. 지금 칸은 흐린 글자 위에 겹쳐 그린다.
+            if written.contains(i), i != index {
+                drawThumb(thumb, in: rect, alpha: fade)
+                continue
+            }
+            let text = NSAttributedString(string: chars[i], attributes: [.font: Theme.dodum(c * 0.72), .foregroundColor: Theme.ink.withAlphaComponent(fade * (i == index ? 0.25 : 0.3))])
             let size = text.size()
             text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+            drawThumb(thumb, in: rect, alpha: fade)
         }
         let mark = CGRect(x: cx - c / 2, y: top, width: c, height: c)
         ctx.setStrokeColor(Theme.accent.withAlphaComponent(0.15).cgColor)
@@ -90,5 +104,10 @@ final class PaperStripView: UIView {
         ctx.setStrokeColor(Theme.accent.cgColor)
         ctx.setLineWidth(2)
         ctx.stroke(mark)
+    }
+
+    /// 칸 안쪽에 썸네일을 그린다. 가장자리 10%는 비워 칸 선과 겹치지 않게 한다.
+    private func drawThumb(_ image: UIImage?, in rect: CGRect, alpha: CGFloat) {
+        image?.draw(in: rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1), blendMode: .normal, alpha: alpha)
     }
 }

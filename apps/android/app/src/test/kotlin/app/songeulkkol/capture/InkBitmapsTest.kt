@@ -24,4 +24,12 @@ class InkBitmapsTest {
     fun brushSizeIsTheCanvasPixelsTheStrokeWasWrittenWith() {
         assertEquals(6.0, InkBitmaps.brushSize(stroke).toDouble(), 1e-4)
     }
+
+    @Test
+    fun thumbnailMapsTheCellCornersToTheBitmapCorners() {
+        val m = InkBitmaps.thumbnailPixels(stroke.canvasToCell, 128)
+        val first = affineApply(m, stroke.samples[0].x, stroke.samples[0].y)
+        val last = affineApply(m, stroke.samples[1].x, stroke.samples[1].y)
+        assertEquals(listOf(0.0, 0.0, 128.0, 128.0), listOf(first.x, first.y, last.x, last.y).map { Math.round(it * 1e6) / 1e6 })
+    }
 }

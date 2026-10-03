@@ -35,23 +35,50 @@ object InkBitmaps {
     /** 렌더러는 한 번만 만든다(생성 스레드 하나에서 차례로 부른다). */
     private val renderer by lazy { CanvasStrokeRenderer.create() }
 
+    /** 썸네일 전용 렌더러. 저장 스레드에서만 쓰므로 생성용 렌더러와 스레드가 겹치지 않게 따로 둔다. */
+    private val thumbRenderer by lazy { CanvasStrokeRenderer.create() }
+
     /** `roles`에 든 역할의 획만 그려 회색조 바이트(행 우선, 0 검정)로 돌려준다. 그릴 획이 없으면 모두 흰색이다. */
     fun render(saved: List<SavedStroke>, roles: Set<Role>): ByteArray {
         val size = FRAME_SIZE
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
-            for (s in saved) {
-                if (s.stroke.role !in roles) continue
-                val ink = InkStrokes.stroke(s, InkStrokes.brush(Color.BLACK, brushSize(s.stroke))) ?: continue
-                val m = InkStrokes.matrix(toPixels(s.stroke.canvasToCell))
-                canvas.withMatrix(m) { renderer.draw(this, ink, m) }
-            }
+            draw(canvas, renderer, saved.filter { it.stroke.role in roles }, ::toPixels) { Color.BLACK }
             val pixels = IntArray(size * size)
             bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
             return ByteArray(size * size) { Color.red(pixels[it]).toByte() }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /**
+     * 원고지 줄용 썸네일: 칸 [0,1]²만 `sizePx`² 투명 비트맵에 그린다(칸 밖으로 나간 획은 잘린다).
+     * 저장 획이 칸 기준이라 칸 크기·배율·회전과 무관하다. 색은 획의 역할로 정한다.
+     */
+    fun thumbnail(saved: List<SavedStroke>, sizePx: Int, colorOf: (Role) -> Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        draw(Canvas(bitmap), thumbRenderer, saved, { thumbnailPixels(it, sizePx) }, colorOf)
+        return bitmap
+    }
+
+    /** 저장 당시 캔버스 좌표 → 썸네일 픽셀(칸 한 변이 `sizePx`). */
+    fun thumbnailPixels(canvasToCell: Affine2D, sizePx: Int): Affine2D = canvasToCell.run {
+        Affine2D(a = a * sizePx, b = b * sizePx, c = c * sizePx, d = d * sizePx, tx = tx * sizePx, ty = ty * sizePx)
+    }
+
+    private fun draw(
+        canvas: Canvas,
+        renderer: CanvasStrokeRenderer,
+        saved: List<SavedStroke>,
+        pixelsOf: (Affine2D) -> Affine2D,
+        colorOf: (Role) -> Int,
+    ) {
+        for (s in saved) {
+            val ink = InkStrokes.stroke(s, InkStrokes.brush(colorOf(s.stroke.role), brushSize(s.stroke))) ?: continue
+            val m = InkStrokes.matrix(pixelsOf(s.stroke.canvasToCell))
+            canvas.withMatrix(m) { renderer.draw(this, ink, m) }
         }
     }
 }
