@@ -4,13 +4,17 @@ plugins {
     id("com.android.application")
 }
 
-// 보상형 광고(AdMob) ID. 실제 값은 local.properties(`admob.appId`, `admob.rewardedUnitId`)에 둔다.
-// 없으면 구글 공개 테스트 ID를 쓴다: 테스트 광고만 나오고 수익이 없으므로 출시 전에 실제 ID로 바꿔야 한다.
+// 보상형 광고(AdMob) ID. debug는 항상 구글 공개 테스트 ID(실제 광고를 개발 중에 누르면 계정이 정지될 수 있다).
+// release는 local.properties(`admob.appId`, `admob.rewardedUnitId`)의 실제 값을 쓰고, 없으면 테스트 ID로 두고 경고한다.
 val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(::load) }
 val testAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewardedUnitId = "ca-app-pub-3940256099942544/5224354917"
-val admobAppId = localProps.getProperty("admob.appId") ?: testAppId
-val admobRewardedUnitId = localProps.getProperty("admob.rewardedUnitId") ?: testRewardedUnitId
+// 둘 중 하나만 있으면 실제 ID와 테스트 ID가 섞이므로 둘 다 있을 때만 실제 값을 쓴다.
+val realAppId = localProps.getProperty("admob.appId")
+val realRewardedUnitId = localProps.getProperty("admob.rewardedUnitId")
+val hasRealAdmob = realAppId != null && realRewardedUnitId != null
+val admobAppId = if (hasRealAdmob) realAppId!! else testAppId
+val admobRewardedUnitId = if (hasRealAdmob) realRewardedUnitId!! else testRewardedUnitId
 
 android {
     namespace = "app.songeulkkol"
@@ -25,8 +29,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        manifestPlaceholders["admobAppId"] = admobAppId
-        buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
     }
 
     androidResources {
@@ -40,10 +42,14 @@ android {
 
     buildTypes {
         debug {
+            manifestPlaceholders["admobAppId"] = testAppId
+            buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$testRewardedUnitId\"")
             // 서버 생성 비교(debug 전용 `AiServer`). 개발 Mac을 `adb reverse tcp:8765 tcp:8765`로 잇는다(ml/server/dmfont_server.py).
             buildConfigField("String", "AI_SERVER_URL", "\"http://127.0.0.1:8765\"")
         }
         release {
+            manifestPlaceholders["admobAppId"] = admobAppId
+            buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
             isMinifyEnabled = false
             // 입력 기준선 측정은 release 빌드로 한다. 서명은 로컬 debug 키를 쓴다.
             signingConfig = signingConfigs.getByName("debug")
@@ -80,8 +86,8 @@ android {
 
 // release에서 테스트 ID가 그대로면 알린다(빌드는 막지 않는다: 입력 기준선 측정도 release로 한다).
 gradle.taskGraph.whenReady {
-    if (allTasks.any { it.name.contains("Release") } && (admobAppId == testAppId || admobRewardedUnitId == testRewardedUnitId)) {
-        logger.warn("경고: release 빌드가 AdMob 테스트 ID를 쓴다. local.properties에 admob.appId·admob.rewardedUnitId를 넣어야 한다.")
+    if (allTasks.any { it.name.contains("Release") } && !hasRealAdmob) {
+        logger.warn("경고: release 빌드가 AdMob 테스트 ID를 쓴다. local.properties에 admob.appId·admob.rewardedUnitId를 둘 다 넣어야 한다.")
     }
 }
 
