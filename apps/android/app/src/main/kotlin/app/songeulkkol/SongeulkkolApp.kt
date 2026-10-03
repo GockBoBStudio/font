@@ -2,6 +2,8 @@ package app.songeulkkol
 
 import android.app.Application
 import androidx.core.content.ContextCompat
+import com.google.android.gms.ads.MobileAds
+import app.songeulkkol.ads.RewardedAdLoader
 import app.songeulkkol.capture.CaptureProject
 
 import app.songeulkkol.capture.GeneratedFont
@@ -10,6 +12,12 @@ import java.io.File
 
 /** 저장 큐·세션은 화면이 아니라 프로젝트 단위로 산다. 작성 화면을 다시 열어도 저장소를 다시 열지 않는다. */
 class SongeulkkolApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // 광고 SDK는 첫 화면을 막지 않게 백그라운드에서 초기화한다. 초기화가 끝난 뒤에야 광고를 불러올 수 있다(콜백은 메인 스레드).
+        Thread { MobileAds.initialize(this) { ads.onSdkReady() } }.start()
+    }
+
     /** 예전 단일 프로젝트(첫 글씨체로 목록에 오른다, [FontLibrary.migrate]). 폴더는 `filesDir/ai` 그대로다. debug 도구도 이 프로젝트를 쓴다. */
     val ai: CaptureProject by lazy {
         CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
@@ -19,6 +27,9 @@ class SongeulkkolApp : Application() {
     val project: CaptureProject by lazy {
         CaptureProject(File(filesDir, "projects"), "prototype", "프로토타입", ContextCompat.getMainExecutor(this))
     }
+
+    /** AI 생성 중에 보여 주는 보상형 광고. 화면이 바뀌어도 미리 불러 둔 광고를 이어 쓰려고 앱이 들고 있는다. */
+    val ads: RewardedAdLoader by lazy { RewardedAdLoader(this) }
 
     /** 홈에 보이는 글씨체 목록. */
     val library: FontLibrary by lazy { FontLibrary(this) }

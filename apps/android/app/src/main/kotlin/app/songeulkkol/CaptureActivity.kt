@@ -290,6 +290,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
         root = FrameLayout(this).apply { addView(content, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
+        // 「AI로 만들기」를 누르면 바로 광고를 보여 줄 수 있게 미리 불러 둔다.
+        if (isAiProject || aiButton != null) (application as SongeulkkolApp).ads.preload()
         saveQueue.onStatus = ::show
         onBackPressedDispatcher.addCallback(this, deferBack)
         onBackPressedDispatcher.addCallback(this, blockBack)
@@ -391,6 +393,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         session.endStroke()
         // 고치던 글자를 마치지 않고 화면을 닫으면 원래 작성 세션으로 돌아간다(회전 같은 재생성은 유지).
         if (isFinishing && project.isFixing) project.endFix()
+        aiGate?.onDestroy()
         hideGenerating()
         saveQueue.onStatus = null
         inkView.removeFinishedStrokesListener(this)
@@ -873,6 +876,15 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         }
     }
 
+    /**
+     * 보상을 받은 뒤 생성이 실패하면 다시 만들 때 광고를 또 보게 하지 않는다(성공하면 소진). 화면을 떠나면 사라진다.
+     * 보상 전에 광고를 닫아 취소한 경우에는 받은 적이 없으니 켜지지 않는다.
+     */
+    private var rewardCredit = false
+
+    /** 이 화면에서 진행 중인 AI 생성과 광고의 결과 처리. 화면이 사라질 때 취소하려고 들고 있는다. */
+    private var aiGate: GenerationGate<Result<app.songeulkkol.capture.GeneratedFont>>? = null
+
     /** AI 만들기 확인(시안 1d). 쓴 글자가 없으면 만들 수 없으니 먼저 알린다. */
     private fun confirmGenerateAi() {
         val written = session.writtenSamples.size
@@ -881,25 +893,60 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             return
         }
         showTopDialog(
-            "쓰신 ${written}자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요. 만드는 동안 화면을 켜 두세요.",
+            "쓰신 ${written}자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요.\n\n" +
+                "① AI가 생성하기: 휴대폰 안에서 글자를 만들어요.\n" +
+                "② 생성하는 동안 광고 보기: 광고를 끝까지 봐야 결과를 받을 수 있고, 광고가 끝나도 남은 진행 상황을 보여 드려요.",
             title = "AI로 나머지 글자 만들기",
             negative = "나중에",
-            positive = "만들기",
-        ) { generateAi() }
+            positive = "광고 보고 만들기",
+        ) { startAiWithAd() }
+    }
+
+    /**
+     * 광고가 준비됐을 때만 AI 생성을 시작하고 곧바로 광고를 보여 준다. 준비가 안 됐으면 생성은 시작하지 않고 알린다.
+     * 앞서 보상을 받았다면(생성 실패 뒤 다시 만들기) 광고 없이 바로 만든다.
+     */
+    private fun startAiWithAd() {
+        val ads = (application as SongeulkkolApp).ads
+        if (!rewardCredit && !ads.isReady) {
+            val loading = ads.isLoading
+            ads.preload()
+            showTopDialog(
+                if (loading) "광고를 준비하고 있어요. 잠시 뒤에 다시 눌러 주세요."
+                else "광고를 불러오지 못해 지금은 AI로 만들 수 없어요. 인터넷 연결을 확인하고 다시 눌러 주세요.",
+            )
+            return
+        }
+        generateAi(showAd = !rewardCredit)
     }
 
     /**
      * AI 생성(TODO 0단계): 쓴 음절을 TTF로 만들어 기기 안 모델([DmFontGenerator])로 글자 이미지를 만들고, 폰트로 바꿔 미리보기로 넘어간다.
      * 입력을 막는 이유는 [generate]와 같다. 생성이 걸리는 동안(GPU 약 30초, GPU를 못 쓰는 기기는 몇 분) 단계와 경과 시간을 전체 화면으로 보여 준다.
+     * `showAd`이면 생성과 나란히 보상형 광고를 보여 준다. 결과는 보상을 받은 뒤에만 쓰고([GenerationGate]), 보상 없이 닫으면 생성을 멈춘다.
      */
-    private fun generateAi() {
+    private fun generateAi(showAd: Boolean) {
         isGenerating = true
         setInputEnabled(false)
-        val screen = showGenerating("AI가 글자를 만들고 있어요", AI_STEPS)
+        val screen = showGenerating("AI가 글자를 만들고 있어요", AI_STEPS, note = "광고는 끝났어요. 화면을 켜 둔 채 조금만 기다려 주세요.")
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
+        // 취소 정리는 생성이 끝난 뒤(완료 콜백) 한 번만 한다: 도는 중이면 그 콜백이, 이미 끝났으면 게이트가 바로 부른다.
+        fun stopGenerating() {
+            setInputEnabled(true)
+            hideGenerating()
+        }
+        val gate = GenerationGate<Result<app.songeulkkol.capture.GeneratedFont>>(
+            deliver = { result -> onAiResult(result, screen) },
+            cancel = { if (!isGenerating && !isDestroyed) stopGenerating() },
+        )
+        aiGate = gate
         // 진행은 생성 스레드에서 오므로 메인으로 넘긴다. 단계가 이미 바뀐 뒤 늦게 온 값은 그 단계 막대를 흔들지 않게 무시한다.
-        fun progress(stage: Int): (Int, Int) -> Unit = { done, total -> runOnUiThread { if (overlay === screen && screen.stage == stage) screen.setProgress(done, total) } }
+        // 취소는 다음 진행 보고 때 예외로 알려 모델이 자원을 닫고 멈추게 한다.
+        fun progress(stage: Int): (Int, Int) -> Unit = { done, total ->
+            gate.throwIfCancelled()
+            runOnUiThread { if (overlay === screen && screen.stage == stage) screen.setProgress(done, total) }
+        }
         // 원고지에는 처음 만든 글자만 채운다(칸 수만큼). 세는 것은 생성 스레드 하나만 한다.
         var shownGlyphs = 0
         val onGlyph = { gray: ByteArray ->
@@ -913,39 +960,71 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         // 모델 호출 직전이 실제 단계 경계다(생성 스레드에서 오므로 화면 갱신은 메인으로 넘긴다).
         saveQueue.generateComposedSeg(
             fontFamily,
-            { input -> runOnUiThread { screen.setStage(1) }; dm.generate(input) },
-            { response, codepoints -> runOnUiThread { screen.setStage(2) }; seg.run(response, codepoints) },
+            { input ->
+                gate.throwIfCancelled()
+                runOnUiThread { screen.setStage(1) }
+                dm.generate(input)
+            },
+            { response, codepoints ->
+                gate.throwIfCancelled()
+                runOnUiThread { screen.setStage(2) }
+                seg.run(response, codepoints)
+            },
         ) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
             if (isDestroyed) return@generateComposedSeg
-            setInputEnabled(true)
-            result
-                .onSuccess { font ->
-                    screen.setStage(3)
-                    font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
-                    if (font.askSlots.isNotEmpty()) Log.i(LOG_TAG, "조각을 떼지 못한 슬롯 ${font.askSlots.size}개: ${font.askSlots}")
-                    (application as SongeulkkolApp).preview = font
-                    rememberBuilt(font)
-                    // 조각을 새로 맞춘 검수 글자를 보여 준다. 글자를 못 구하면 바로 미리보기로 간다.
-                    saveQueue.reviewChars { chars ->
-                        if (isDestroyed) return@reviewChars
-                        val app = application as SongeulkkolApp
-                        val review = chars.getOrNull()?.takeIf { it.isNotEmpty() }
-                        app.reviewChars = review
-                        startActivity(
-                            Intent(this, if (review != null) ReviewActivity::class.java else PreviewActivity::class.java)
-                                .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
-                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
-                        )
-                        hideGenerating()
-                    }
-                }
-                .onFailure {
-                    hideGenerating()
-                    showGenerationError(it, ai = true)
-                }
+            if (gate.isCancelled) stopGenerating() else gate.onResult(result)
         }
+        if (!showAd) {
+            gate.onEarned()
+            return
+        }
+        (application as SongeulkkolApp).ads.show(
+            this,
+            onEarned = {
+                rewardCredit = true
+                gate.onEarned()
+            },
+            onClosed = { failed ->
+                gate.onAdClosed()
+                if (gate.isCancelled && !isDestroyed) {
+                    if (failed) showTopDialog("광고를 보여 주지 못해 만들지 못했어요. 잠시 뒤에 다시 눌러 주세요.")
+                    else Toast.makeText(this, "광고를 끝까지 봐야 AI로 만들 수 있어요.", Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
+
+    /** 보상을 받은 뒤 도착한(또는 붙들어 둔) 생성 결과를 쓴다. */
+    private fun onAiResult(result: Result<app.songeulkkol.capture.GeneratedFont>, screen: GeneratingOverlay) {
+        setInputEnabled(true)
+        result
+            .onSuccess { font ->
+                rewardCredit = false
+                screen.setStage(3)
+                font.ai?.let { Log.i(LOG_TAG, "AI 폰트 ${it.mapped.length}자, ${"%.1f".format(it.seconds)}초") }
+                if (font.askSlots.isNotEmpty()) Log.i(LOG_TAG, "조각을 떼지 못한 슬롯 ${font.askSlots.size}개: ${font.askSlots}")
+                (application as SongeulkkolApp).preview = font
+                rememberBuilt(font)
+                // 조각을 새로 맞춘 검수 글자를 보여 준다. 글자를 못 구하면 바로 미리보기로 간다.
+                saveQueue.reviewChars { chars ->
+                    if (isDestroyed) return@reviewChars
+                    val app = application as SongeulkkolApp
+                    val review = chars.getOrNull()?.takeIf { it.isNotEmpty() }
+                    app.reviewChars = review
+                    startActivity(
+                        Intent(this, if (review != null) ReviewActivity::class.java else PreviewActivity::class.java)
+                            .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
+                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
+                    )
+                    hideGenerating()
+                }
+            }
+            .onFailure {
+                hideGenerating()
+                showGenerationError(it, ai = true)
+            }
     }
 
     /** 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다. */
@@ -1038,9 +1117,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
 
     /** 생성 중 전체 화면을 올린다. 끝나면 [hideGenerating]. 그동안 뒤로 가기는 막는다. */
-    private fun showGenerating(heading: String, steps: List<String>, showGlyphs: Boolean = true): GeneratingOverlay {
+    private fun showGenerating(heading: String, steps: List<String>, showGlyphs: Boolean = true, note: String = GeneratingOverlay.DEFAULT_NOTE): GeneratingOverlay {
         hideGenerating()
-        val screen = GeneratingOverlay(this, titleText(), heading, steps, showGlyphs).apply { padForSystemBars() }
+        val screen = GeneratingOverlay(this, titleText(), heading, steps, showGlyphs, note).apply { padForSystemBars() }
         overlay = screen
         blockBack.isEnabled = true
         root.addView(screen, FrameLayout.LayoutParams(-1, -1))
@@ -1069,7 +1148,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             else -> "폰트를 만들지 못했어요. (${error.javaClass.simpleName})" to true
         }
         if (retry) {
-            showTopDialog(message, negative = "취소", positive = "다시 만들기") { if (ai) generateAi() else generate() }
+            showTopDialog(message, negative = "취소", positive = "다시 만들기") { if (ai) startAiWithAd() else generate() }
         } else {
             showTopDialog(message)
         }

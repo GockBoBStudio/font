@@ -43,6 +43,8 @@ class GeneratingOverlay(
     private val steps: List<String>,
     /** 만들어지는 글자를 채울 원고지를 보여 준다(글자를 새로 만들지 않는 단계에는 끈다). */
     showGlyphs: Boolean = true,
+    /** 제목 아래 안내 문장. */
+    note: String = DEFAULT_NOTE,
 ) : FrameLayout(context) {
     private val marks = mutableListOf<FrameLayout>()
     private val names = mutableListOf<TextView>()
@@ -105,7 +107,7 @@ class GeneratingOverlay(
             orientation = LinearLayout.VERTICAL
             setPadding(pad, context.dp(tablet(64, 36)), pad, 0)
             addView(context.label(heading, tablet(36f, 28f), serif = true, bold = true).apply { setLineSpacing(0f, 1.2f) })
-            addView(context.label("화면을 켜 둔 채 조금만 기다려 주세요. 다른 앱으로 나가면 멈출 수 있어요.", 16f, Theme.SUB), LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(12) })
+            addView(context.label(note, 16f, Theme.SUB), LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(12) })
             addView(
                 LinearLayout(context).apply {
                     gravity = Gravity.BOTTOM
@@ -255,5 +257,6 @@ class GeneratingOverlay(
         /** 원고지 칸 수. */
         const val CELLS = COLUMNS * ROWS
         private const val MIN_SECONDS_FOR_ETA = 3
+        const val DEFAULT_NOTE = "화면을 켜 둔 채 조금만 기다려 주세요. 다른 앱으로 나가면 멈출 수 있어요."
     }
 }

@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// 보상형 광고(AdMob) ID. 실제 값은 local.properties(`admob.appId`, `admob.rewardedUnitId`)에 둔다.
+// 없으면 구글 공개 테스트 ID를 쓴다: 테스트 광고만 나오고 수익이 없으므로 출시 전에 실제 ID로 바꿔야 한다.
+val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(::load) }
+val testAppId = "ca-app-pub-3940256099942544~3347511713"
+val testRewardedUnitId = "ca-app-pub-3940256099942544/5224354917"
+val admobAppId = localProps.getProperty("admob.appId") ?: testAppId
+val admobRewardedUnitId = localProps.getProperty("admob.rewardedUnitId") ?: testRewardedUnitId
 
 android {
     namespace = "app.songeulkkol"
@@ -15,6 +25,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
     }
 
     androidResources {
@@ -66,6 +78,13 @@ android {
     }
 }
 
+// release에서 테스트 ID가 그대로면 알린다(빌드는 막지 않는다: 입력 기준선 측정도 release로 한다).
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.name.contains("Release") } && (admobAppId == testAppId || admobRewardedUnitId == testRewardedUnitId)) {
+        logger.warn("경고: release 빌드가 AdMob 테스트 ID를 쓴다. local.properties에 admob.appId·admob.rewardedUnitId를 넣어야 한다.")
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
@@ -81,6 +100,9 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
+
+    // 보상형 광고(AI 생성 중 보여 준다)
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
 
     testImplementation("junit:junit:4.13.2")
     // 호스트 JVM용 JNA(aar에는 데스크톱 네이티브가 없다)

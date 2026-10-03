@@ -10,6 +10,10 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Songeulkkol">
+        <!-- AdMob 앱 ID(build.gradle.kts의 manifestPlaceholders). 없으면 앱이 시작할 때 죽는다. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
