@@ -144,7 +144,7 @@ class PreviewActivity : ComponentActivity() {
         applySize()
 
         val back = outlineButton("‹ 홈") { goHome() }
-        val (titleBox, _, sub) = titleBlock(name, "✓ 저장됨 · ${glyphs}자", Theme.OK)
+        val (titleBox, _, sub) = titleBlock(name, if (tablet) "✓ 저장됨 · ${"%,d".format(glyphs)}자" else "✓ 저장됨", Theme.OK)
         titleBox.setOnClickListener { renameFont() }
         val rewrite = outlineButton(if (tablet) "글자 다시 쓰기" else "다시 쓰기") {}
         val export = outlineButton("내보내기") {}

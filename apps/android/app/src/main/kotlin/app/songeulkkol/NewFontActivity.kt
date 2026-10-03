@@ -2,6 +2,9 @@ package app.songeulkkol
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -60,9 +63,10 @@ class NewFontActivity : ComponentActivity() {
         counter = label("", 14f, Theme.SUB)
         val refs = SampleSpec.aiReferences.map { it.character }
         val total = refs.size
-        val shown = refs.take(12)
-        // 참고 글자 칸: 한 줄에 다 들어가게 화면 폭에서 정한다(칸 12개 + 「외 N자」).
-        val refCell = minOf(dp(40), (resources.displayMetrics.widthPixels - pad - dp(24) - dp(48) - dp(80)) / shown.size.coerceAtLeast(1))
+        // 참고 글자 칸은 시안 크기(40dp)로 두고, 한 줄에 들어가는 만큼만 보여 준다(남은 글자는 「외 N자」).
+        val refCell = dp(40)
+        val cardInner = resources.displayMetrics.widthPixels - pad - dp(24) - dp(48)
+        val shown = refs.take(((cardInner - dp(72)) / (refCell + dp(4))).coerceIn(1, 12))
         val refRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             shown.forEach { c ->
@@ -115,6 +119,16 @@ class NewFontActivity : ComponentActivity() {
         getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(input, 0)
     }
 
+    /** 커서 칸(시안 1b): 칸 테두리 안쪽에 얇은 빨간 세로 막대만 둔다. */
+    private fun cursorCell(outline: Drawable, cell: Int): Drawable {
+        val barHeight = (cell * CURSOR_HEIGHT).toInt()
+        val inset = (cell * CURSOR_INSET).toInt()
+        val bar = ColorDrawable(Theme.ACCENT)
+        return LayerDrawable(arrayOf(outline, bar)).apply {
+            setLayerInset(1, inset, (cell - barHeight) / 2, cell - inset - dp(3), (cell - barHeight) / 2)
+        }
+    }
+
     private fun refresh() {
         val max = FontLibrary.MAX_NAME
         val typed = input.text.toString()
@@ -132,7 +146,8 @@ class NewFontActivity : ComponentActivity() {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 34f)
                 setTextColor(Theme.INK)
                 text = chars.getOrNull(i) ?: ""
-                background = if (i == chars.size) roundRect(Theme.SELECTED_BG, 0f, Theme.ACCENT, 2f) else roundRect(Color.TRANSPARENT, 0f, Theme.GRID_SOFT, 1f)
+                val outline = roundRect(Color.TRANSPARENT, 0f, Theme.GRID_SOFT, 1f)
+                background = if (i == chars.size) cursorCell(outline, cell) else outline
             }
             cellsRow.addView(box, LinearLayout.LayoutParams(cell, cell))
         }
@@ -148,3 +163,7 @@ class NewFontActivity : ComponentActivity() {
         finish()
     }
 }
+
+// 시안 1b의 84dp 칸 안에서 커서 막대의 높이(52)와 왼쪽 여백(14) 비율.
+private const val CURSOR_HEIGHT = 52f / 84
+private const val CURSOR_INSET = 14f / 84

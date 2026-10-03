@@ -255,7 +255,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             addView(strip, LinearLayout.LayoutParams(0, -2, 1f))
             addView(nextButton, LinearLayout.LayoutParams(w, dp(74)).apply { marginStart = dp(8) })
         }
-        val guide = label("아래 칸에 펜으로 쓰세요 · 가운데 빨간 칸의 글자가 지금 쓸 글자예요", if (tablet) 13f else 12f, Theme.SUB).apply {
+        val guide = label(if (tablet) "가운데 빨간 칸에 쓰세요 · 이전/다음을 누르면 글자가 가운데로 옮겨 와요" else "가운데 빨간 칸에 쓰세요", if (tablet) 13f else 12f, Theme.SUB).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(12), dp(12), dp(8))
         }
@@ -839,6 +839,19 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 이 화면에서 진행 중인 AI 생성과 광고의 결과 처리. 화면이 사라질 때 취소하려고 들고 있는다. */
     private var aiGate: GenerationGate<Result<app.songeulkkol.capture.GeneratedFont>>? = null
 
+    /** 확인 대화상자의 단계 카드(시안 1d): 번호 원 + 제목 + 설명. */
+    private fun stepCard(number: Int, title: String, sub: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundRect(Theme.BG, 16f, Theme.LINE)
+        setPadding(dp(18), dp(18), dp(18), dp(18))
+        addView(
+            label("$number", 14f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; background = roundRect(Theme.INK, 14f) },
+            LinearLayout.LayoutParams(dp(28), dp(28)).apply { bottomMargin = dp(8) },
+        )
+        addView(label(title, 17f, bold = true).apply { setPadding(0, 0, 0, dp(8)) })
+        addView(label(sub, 14f, Theme.SUB).apply { setLineSpacing(0f, 1.2f) })
+    }
+
     /** AI 만들기 확인(시안 1d). 쓴 글자가 없으면 만들 수 없으니 먼저 알린다. */
     private fun confirmGenerateAi() {
         val written = session.writtenSamples.size
@@ -847,12 +860,14 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             return
         }
         showTopDialog(
-            "쓰신 ${written}자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요.\n\n" +
-                "① AI가 생성하기: 휴대폰 안에서 글자를 만들어요.\n" +
-                "② 생성하는 동안 광고 보기: 광고를 끝까지 봐야 결과를 받을 수 있고, 광고가 끝나도 남은 진행 상황을 보여 드려요.",
+            "쓰신 ${written}자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요.",
             title = "AI로 나머지 글자 만들기",
             negative = "나중에",
             positive = "광고 보고 만들기",
+            extra = LinearLayout(this).apply {
+                addView(stepCard(1, "AI가 생성하기", "휴대폰 안에서 글자를 만들어요"), LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) })
+                addView(stepCard(2, "생성하는 동안 광고 보기", "광고가 끝나도 남은 진행 상황을 보여 드려요"), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(6) })
+            },
         ) { startAiWithAd() }
     }
 

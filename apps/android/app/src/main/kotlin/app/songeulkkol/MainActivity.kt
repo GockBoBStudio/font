@@ -98,7 +98,9 @@ class MainActivity : ComponentActivity() {
         val status = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (f.isDone) {
-                addView(label("완성 · ${"%,d".format(f.glyphs)}자 · ${SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(f.builtAt))}", 14f, Theme.SUB))
+                val built = SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(f.builtAt))
+                // 글자 수는 태블릿 카드에만 둔다(시안 1a·2a).
+                addView(label(if (tablet) "완성 · ${"%,d".format(f.glyphs)}자 · $built" else "완성 · $built", 14f, Theme.SUB))
             } else {
                 addView(label("작성 중 · ${f.written} / ${total}자", 14f, Theme.SUB))
                 val bar = View(context).apply { background = roundRect(Theme.TRACK, 3f) }
