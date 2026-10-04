@@ -27,6 +27,10 @@ data class FontEntry(
     val aiSlots: Int = 0,
     val unmapped: List<String> = emptyList(),
     val seconds: Double = 0.0,
+    /** 앱이 종료돼도 이어 할 수 있게 저장소에 적은 단계의 사본(`capture.Stage.code`). 홈 카드가 「검수 중」 같은 상태를 보인다. */
+    val stage: String = "",
+    /** 다시 쓰기 중일 때 글자 수(카드의 「다시 쓰기 N자」용). */
+    val fixCount: Int = 0,
 ) {
     val isDone get() = glyphs > 0
 }
@@ -109,7 +113,8 @@ class FontLibrary(private val context: Context) {
                 JSONObject()
                     .put("id", e.id).put("name", e.name).put("createdAt", e.createdAt).put("dir", e.dir)
                     .put("projectId", e.projectId).put("written", e.written).put("glyphs", e.glyphs).put("builtAt", e.builtAt)
-                    .put("summarized", e.summarized).put("aiSlots", e.aiSlots).put("unmapped", JSONArray(e.unmapped)).put("seconds", e.seconds),
+                    .put("summarized", e.summarized).put("aiSlots", e.aiSlots).put("unmapped", JSONArray(e.unmapped)).put("seconds", e.seconds)
+                    .put("stage", e.stage).put("fixCount", e.fixCount),
             )
         }
         prefs.edit().putString(KEY, array.toString()).apply()
@@ -124,6 +129,7 @@ class FontLibrary(private val context: Context) {
                 o.optInt("written"), o.optInt("glyphs"), o.optLong("builtAt"),
                 o.optBoolean("summarized"), o.optInt("aiSlots"),
                 o.optJSONArray("unmapped")?.let { u -> List(u.length()) { i -> u.getString(i) } }.orEmpty(), o.optDouble("seconds", 0.0),
+                o.optString("stage"), o.optInt("fixCount"),
             )
         }
     }

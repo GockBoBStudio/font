@@ -47,6 +47,16 @@ class PendingStrokes<K> {
         entries.remove(key)
     }
 
+    /**
+     * 펜을 뗐는데 Ink 확정이 끝내 오지 않는 획을 버리고 그 키를 돌려준다. 먼저 `commitLifted`로 저장해 둔 뒤 부른다.
+     * 이래야 확정을 기다리느라 입력이 영영 막히지 않는다. 뒤늦게 온 Ink 획은 모르는 획이라 무시된다(그림은 저장소에서 다시 그린다).
+     */
+    fun dropLifted(): List<K> {
+        val keys = entries.filterValues { it.lifted }.keys.toList()
+        keys.forEach(entries::remove)
+        return keys
+    }
+
     /** Ink 확정 콜백. 모르는 획(이미 취소됨)이면 `null`. */
     fun takeForInk(key: K): Finished? {
         val entry = entries.remove(key) ?: return null

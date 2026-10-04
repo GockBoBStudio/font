@@ -70,6 +70,8 @@ public final class SaveQueue: @unchecked Sendable {
     private let retryInterval: TimeInterval
     // 아래는 queue 안에서만 접근한다.
     private var retryScheduled = false
+    /// 아직 저장소에 쓰지 못한 가장 최근 진행 상태. 쓰는 데 성공할 때까지 다음 재시도에서 다시 쓴다.
+    private var pendingProgress: Progress?
     private var store: StoreHandle?
     private var revision: UInt64 = 0
     private var batches: [PendingBatch] = []
@@ -231,6 +233,27 @@ public final class SaveQueue: @unchecked Sendable {
         read({ store, projectId in Self.string(try store.rewriteChars(projectId: projectId, touched: cps)) }, completion: completion)
     }
 
+    /// 진행 상태를 저장한다(`Progress`). 저장 큐에서 차례로 쓰므로 호출한 순서대로 남는다. 실패해도 하던 일은 막지 않는다.
+    public func saveProgress(_ progress: Progress) {
+        queue.async { [self] in
+            pendingProgress = progress
+            writeProgress()
+            scheduleRetry()
+        }
+    }
+
+    /// 보관한 진행 상태를 쓴다. 저장소만 열려 있으면 되므로(대기 중인 획 명령이 남아 있어도) `settledStore`가 아니라 열기만 한다.
+    /// 실패하면 값을 남겨 두어 재시도(`scheduleRetry`)가 다시 쓴다. 더 새 값이 그사이 들어왔으면 그것을 남긴다. queue 안에서만 부른다.
+    private func writeProgress() {
+        guard let progress = pendingProgress, let store = openStoreIfNeeded() else { return }
+        if (try? store.setProgress(projectId: projectId, body: progress.encode())) != nil, pendingProgress == progress { pendingProgress = nil }
+    }
+
+    /// 저장한 진행 상태. 없거나 못 읽으면 아무것도 하지 않던 상태다.
+    public func loadProgress(completion: @escaping (Progress) -> Void) {
+        read({ store, projectId in Progress.decode(try store.progress(projectId: projectId)) }, completion: { completion((try? $0.get()) ?? Progress()) })
+    }
+
     /// 검수에서 고른 조각(`slotIds`, `slotIdsOf`의 번호)만 만든 글자, 곧 다시 쓸 글자(`StoreHandle.rewriteSlots`). 고르지 않은 부분의 출처는 넣지 않는다.
     public func rewriteSlots(_ slotIds: [Int32], completion: @escaping (Result<String, Error>) -> Void) {
         read({ store, projectId in Self.string(try store.rewriteSlots(projectId: projectId, slotIds: slotIds.map(UInt32.init))) }, completion: completion)
@@ -276,6 +299,7 @@ public final class SaveQueue: @unchecked Sendable {
     private func drain() {
         defer {
             report()
+            writeProgress()
             scheduleRetry()
         }
         guard let store = openStoreIfNeeded() else { return }
@@ -307,7 +331,7 @@ public final class SaveQueue: @unchecked Sendable {
 
     /// 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다.
     private func scheduleRetry() {
-        guard !retryScheduled, !batches.isEmpty || !attachments.isEmpty else { return }
+        guard !retryScheduled, !batches.isEmpty || !attachments.isEmpty || pendingProgress != nil else { return }
         retryScheduled = true
         queue.asyncAfter(deadline: .now() + retryInterval) { [weak self] in
             guard let self else { return }

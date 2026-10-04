@@ -735,6 +735,29 @@ final class SaveQueueIntegrationTests: XCTestCase {
         XCTAssertEqual(attempts, 2)
     }
 
+    /// 진행 상태 저장이 한 번 실패해도 버려지지 않고, 저장소가 돌아오면 스스로 다시 써서 같은 값이 남는다(가장 최근 값만).
+    func testFailedProgressWriteIsRetriedWithTheLatestValue() throws {
+        let failing = LockedFlag(true)
+        let queue = self.queue(retryInterval: 0.05, openStore: { path in
+            if failing.value { throw BridgeError.Store(detail: "locked") }
+            return try StoreHandle.open(rootDir: path)
+        })
+        queue.saveProgress(Progress(stage: .generating))
+        let fix = FixPlan(characters: "뇨봐", sampleIds: ["fix-1", "fix-2"], groupLabel: "다시 쓰기")
+        queue.saveProgress(Progress(stage: .fixing, fix: fix))
+        failing.value = false
+        let done = expectation(description: "progress persisted")
+        func poll(_ left: Int) {
+            queue.loadProgress { p in
+                if p.stage == .fixing { XCTAssertEqual(p.fix, fix); return done.fulfill() }
+                if left == 0 { XCTFail("진행 상태가 저장되지 않음: \(p)"); return done.fulfill() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(left - 1) }
+            }
+        }
+        poll(40)
+        wait(for: [done], timeout: 20)
+    }
+
     /// 한도를 넘겨도 획은 버리지 않고, 저장소가 돌아오면 `enqueue`·`flush` 없이 스스로 비워 막힘이 풀린다.
     func testBacklogBlocksThenDrainsByItself() throws {
         let failing = LockedFlag(true)

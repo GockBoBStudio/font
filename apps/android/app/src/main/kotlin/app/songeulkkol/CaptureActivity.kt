@@ -27,9 +27,11 @@ import app.songeulkkol.capture.InkBitmaps
 import app.songeulkkol.capture.InkStrokes
 import app.songeulkkol.capture.InputPoint
 import app.songeulkkol.capture.PendingStrokes
+import app.songeulkkol.capture.Progress
 import app.songeulkkol.capture.RoleGuide
 import app.songeulkkol.capture.SaveQueue
 import app.songeulkkol.capture.SaveQueueException
+import app.songeulkkol.capture.Stage
 import app.songeulkkol.capture.StrokeConverter
 import app.songeulkkol.ui.GeneratingOverlay
 import app.songeulkkol.ui.PaperStrip
@@ -88,6 +90,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         const val DEFAULT_SCALE_INDEX = 1
         const val PREFS = "ui"
         const val PREF_SCALE = "cellScaleIndex"
+        /** 펜을 뗀 뒤 Ink 확정을 기다리는 최대 시간. 정상이면 수십 ms 안에 온다. */
+        const val INK_CONFIRM_TIMEOUT_MS = 1500L
         val AI_STEPS = listOf("쓰신 글자 읽기", "글자 모양 만들기", "조각 맞추기", "검수할 글자 고르기")
     }
 
@@ -281,6 +285,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         // 「AI로 만들기」를 누르면 바로 광고를 보여 줄 수 있게 미리 불러 둔다.
         (application as SongeulkkolApp).ads.preload()
         saveQueue.onStatus = ::show
+        // 나중에 등록한 것이 먼저 받는다: 획을 쓰는 중(deferBack)·생성 중(blockBack)이 다시 쓰기 확인보다 앞선다.
+        onBackPressedDispatcher.addCallback(this, fixBack)
         onBackPressedDispatcher.addCallback(this, deferBack)
         onBackPressedDispatcher.addCallback(this, blockBack)
         shownSession = session
@@ -339,6 +345,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     /** 고치는 동안은 AI 버튼을 숨기고 만들기 버튼을 「고치기 완료」로 바꾼다. 글자 하나만 쓰면 표본 이동도 막고, 「써 주세요」처럼 여러 글자면 둔다. */
     private fun applyMode() {
         val fixing = project.isFixing
+        fixBack.isEnabled = fixing
         val moves = !fixing || session.samples.size > 1
         generateButton.text = generateLabel()
         titleView.text = titleText()
@@ -373,9 +380,9 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     override fun onDestroy() {
         // 세션은 화면보다 오래 산다. 이 화면에서 시작한 획 상태를 끝내야 다시 열었을 때 버튼이 막혀 있지 않다.
+        inkView.removeCallbacks(confirmWatchdog)
         session.endStroke()
-        // 고치던 글자를 마치지 않고 화면을 닫으면 원래 작성 세션으로 돌아간다(회전 같은 재생성은 유지).
-        if (isFinishing && project.isFixing) project.endFix()
+        // 다시 쓰던 글자는 화면을 닫아도 남긴다: 목록은 저장소에 있어서 홈 카드로 다시 들어오면 이어 쓴다(`Progress.fix`).
         aiGate?.onDestroy()
         hideGenerating()
         saveQueue.onStatus = null
@@ -411,6 +418,32 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     }
     private var finishWhenSettled = false
 
+    /** 다시 쓰는 중 뒤로 가면 나갈 방법을 묻는다: 계속 쓰기 / 나중에 이어서(목록이 남는다) / 다시 쓰기 취소(폰트는 그대로). */
+    private val fixBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            android.app.AlertDialog.Builder(this@CaptureActivity)
+                .setTitle("다시 쓰기")
+                .setMessage("나중에 이어서 쓸 수 있어요. 그만두면 지금까지 쓴 글자는 남고, 폰트는 이전 그대로예요.")
+                .setNegativeButton("계속 쓰기", null)
+                .setNeutralButton("나중에 이어서") { _, _ -> leaveFix() }
+                .setPositiveButton("다시 쓰기 취소") { _, _ -> cancelFix() }
+                .show()
+        }
+    }
+
+    private fun leaveFix() {
+        fixBack.isEnabled = false
+        onBackPressedDispatcher.onBackPressed()
+    }
+
+    /** 다시 쓰기를 그만둔다. 이미 만든 폰트가 있으면 완성 상태로, 없으면 작성 상태로 돌아간다. */
+    private fun cancelFix() {
+        project.endFix()
+        val built = (application as SongeulkkolApp).library[key]?.isDone == true
+        project.setProgress(Progress(if (built) Stage.DONE else Stage.WRITING))
+        leaveFix()
+    }
+
     /** 세션을 복원한 뒤 현재 표본을 다시 그린다. 그동안 입력을 막는다. */
     private fun restore() {
         setInputEnabled(false)
@@ -421,8 +454,33 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 return@restoreIfNeeded
             }
             isRestored = true
-            refresh()
-            requestRedraw()
+            // 다시 쓰기 도중 종료됐다면 복원이 세션을 다시 쓰기 세션으로 바꿨으므로 화면도 그 모드로 맞춘다(버튼·제목·뒤로 가기 확인).
+            if (shownSession !== session) syncMode() else {
+                refresh()
+                requestRedraw()
+            }
+            resumeInterruptedWork()
+        }
+    }
+
+    /**
+     * 앱이 종료되기 전에 하던 일을 이어 한다. 생성 중이었으면 다시 생성하고(광고를 끝까지 봤으면 광고 없이), 고치기 조합 중이었으면
+     * 조합을 다시 한다. 한 번만 하려고 시작 전에 저장된 단계를 되돌려 놓는다.
+     */
+    private fun resumeInterruptedWork() {
+        // 앱을 다시 켠 뒤 한 번만 이어 한다: 회전처럼 화면만 다시 만들어질 때는 저장된 단계가 같아도 생성·조합을 또 돌리지 않는다.
+        val saved = project.takeResumable() ?: return
+        if (saved.stage == Stage.WRITING && saved.adEarned) rewardCredit = true
+        if (isGenerating) return
+        when (saved.stage) {
+            Stage.GENERATING -> {
+                // 광고가 준비되지 않아 시작하지 못해도 다음에 또 자동으로 시작하지 않도록 먼저 되돌려 둔다.
+                rewardCredit = saved.adEarned
+                project.setProgress(Progress(Stage.WRITING, adEarned = saved.adEarned))
+                startAiWithAd()
+            }
+            Stage.FINISHING -> if (project.isFixing) rebuildAfterFix()
+            else -> Unit
         }
     }
 
@@ -478,6 +536,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     record(it, event, withHistory = true)
                     pending.lift(it)
                     inkView.finishStroke(event, currentPointer, it)
+                    inkView.removeCallbacks(confirmWatchdog)
+                    inkView.postDelayed(confirmWatchdog, INK_CONFIRM_TIMEOUT_MS)
                 }
             }
             MotionEvent.ACTION_CANCEL -> currentStroke?.let { cancel(it, event) }
@@ -545,6 +605,21 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             Log.i(LOG_TAG, "Ink 확정 전 예비 저장: ${count}획")
             showRoles()
         }
+    }
+
+    /**
+     * 펜을 뗀 뒤 Ink 확정이 [INK_CONFIRM_TIMEOUT_MS] 안에 오지 않으면, 이미 모은 점으로 먼저 저장하고 기다리기를 그만둔다. 확정을
+     * 기다리는 동안은 편집·입력이 막혀 있어서, 확정이 끝내 안 오면 화면이 영영 멈춘다(기기에서 본 증상). 저장한 획은 저장소에서 다시 그린다.
+     */
+    private val confirmWatchdog = Runnable {
+        if (isDestroyed) return@Runnable
+        commitLifted()
+        val dropped = pending.dropLifted()
+        if (dropped.isEmpty()) return@Runnable
+        Log.w(LOG_TAG, "Ink 확정이 ${INK_CONFIRM_TIMEOUT_MS}ms 안에 오지 않아 예비 저장하고 입력을 풂: ${dropped.size}획")
+        dropped.forEach { runCatching { inkView.cancelStroke(it) } }
+        endStrokeIfIdle()
+        requestRedraw()
     }
 
     /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
@@ -897,6 +972,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun generateAi(showAd: Boolean) {
         isGenerating = true
         setInputEnabled(false)
+        // 앱이 종료돼도 이어서 만들 수 있게 적어 둔다. 광고를 이미 끝까지 봤으면 이어서 만들 때 광고를 다시 보지 않는다.
+        project.setProgress(Progress(Stage.GENERATING, adEarned = !showAd))
         val screen = showGenerating("AI가 글자를 만들고 있어요", AI_STEPS, note = "광고는 끝났어요. 화면을 켜 둔 채 조금만 기다려 주세요.")
         val cookie = System.identityHashCode(this) + 1
         Trace.beginAsyncSection("generateAi", cookie)
@@ -904,6 +981,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         fun stopGenerating() {
             setInputEnabled(true)
             hideGenerating()
+            project.setProgress(Progress(Stage.WRITING, adEarned = rewardCredit))
         }
         val gate = GenerationGate<Result<app.songeulkkol.capture.GeneratedFont>>(
             deliver = { result -> onAiResult(result, screen) },
@@ -942,7 +1020,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         ) { result ->
             Trace.endAsyncSection("generateAi", cookie)
             isGenerating = false
-            if (isDestroyed) return@generateComposedSeg
+            // 화면이 먼저 닫혀도 단계가 「생성 중」으로 남지 않게 한다(결과는 쓰지 못하니 다시 만들어야 한다. 보상은 이미 받았으면 유지).
+            if (isDestroyed) {
+                project.setProgress(Progress(Stage.WRITING, adEarned = rewardCredit))
+                return@generateComposedSeg
+            }
             if (gate.isCancelled) stopGenerating() else gate.onResult(result)
         }
         if (!showAd) {
@@ -953,6 +1035,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             this,
             onEarned = {
                 rewardCredit = true
+                project.setProgress(Progress(Stage.GENERATING, adEarned = true))
                 gate.onEarned()
             },
             onClosed = { failed ->
@@ -981,6 +1064,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     val app = application as SongeulkkolApp
                     val review = chars.getOrNull()?.takeIf { it.isNotEmpty() }
                     app.reviewChars = review
+                    project.setProgress(Progress(if (review != null) Stage.REVIEW else Stage.DONE))
                     startActivity(
                         Intent(this, if (review != null) ReviewActivity::class.java else PreviewActivity::class.java)
                             .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
@@ -991,6 +1075,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             }
             .onFailure {
                 hideGenerating()
+                // 보상은 이미 받았으니 다시 만들 때는 광고 없이 바로 만든다(`rewardCredit`).
+                project.setProgress(Progress(Stage.WRITING, adEarned = rewardCredit))
                 showGenerationError(it)
             }
     }
@@ -1039,6 +1125,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun rebuildAfterFix() {
         // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
         val fixed = session.writtenSamples.ifEmpty { listOf(session.currentSample) }
+        // 조합은 다시 해도 같은 결과라, 이 동안 앱이 종료되면 이어서 다시 한다.
+        project.setProgress(project.progress.copy(stage = Stage.FINISHING))
         isGenerating = true
         setInputEnabled(false)
         showGenerating("글자를 다시 맞추고 있어요", listOf("조각 다시 맞추기"), showGlyphs = false)
@@ -1058,6 +1146,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     val affected = fixed.flatMap { affectedGlyphs(it.syllable)?.samples.orEmpty() }.distinct().take(MAX_CHANGED_SHOWN)
                     val changed = fixed.joinToString("") { it.character } + affected.joinToString("") { String(Character.toChars(it.toInt())) }
                     project.endFix()
+                    project.setProgress(Progress(Stage.DONE))
                     startActivity(
                         Intent(this, PreviewActivity::class.java)
                             .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)

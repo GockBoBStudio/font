@@ -12,8 +12,8 @@ import UIKit
 final class ReviewViewController: UIViewController {
     private static let roleNames = ["초성", "중성", "종성"]
 
-    private let font: PreviewInfo
-    private let chars: [String]
+    private var font: PreviewInfo
+    private var chars: [String]
     private let family: String
     private let fontId: String
     /// 고른 조각의 슬롯 번호(`slotIdsOf`). 같은 조각이면 글자가 달라도 번호가 같다.
@@ -38,12 +38,68 @@ final class ReviewViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
     }
 
+    /// 앱이 종료됐다 다시 켜졌을 때: 저장소에서 폰트·검수 글자·고른 조각을 스스로 불러온다(`FontLibrary.preview`, `reviewChars`, `Progress.selected`).
+    /// 글자를 못 구하면(폰트·검수 글자 없음) 열지 않고 홈으로 돌아간다.
+    convenience init(resuming project: CaptureProject, family: String, fontId: String) {
+        self.init(font: PreviewInfo(data: Data(), revision: 0, glyphs: 0, mapped: nil, aiSlots: 0, unmapped: [], seconds: 0), chars: "", family: family, fontId: fontId)
+        resumeFrom = project
+    }
+
+    private var resumeFrom: CaptureProject?
+
     @available(*, unavailable)
     required init?(coder _: NSCoder) { fatalError("코드로만 만든다") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.bg
+        guard let project = resumeFrom else { return build() }
+        project.restoreIfNeeded { [weak self] _ in self?.loadSaved(project) }
+    }
+
+    /// 앱이 종료됐다 돌아왔을 때 저장소에서 폰트와 검수 글자를 불러온다. 폰트 요약이 없으면(저장에 실패했거나 옛 글씨체) 저장소에서
+    /// 다시 조합한다. 읽기가 실패하면 검수 단계를 그대로 두고 닫는다(홈 카드를 다시 누르면 다시 시도한다): 실패를 「검수할 글자 없음」으로
+    /// 읽어 미리보기로 넘기지 않는다.
+    private func loadSaved(_ project: CaptureProject) {
+        func withFont(_ onReady: @escaping (PreviewInfo) -> Void) {
+            if let saved = FontLibrary.shared.preview(fontId) { return onReady(saved) }
+            project.saveQueue.rebuildComposed(family: family, render: InkBitmaps.render) { [weak self] result in
+                guard let self else { return }
+                guard case let .success(font) = result else { return fail() }
+                onReady(FontLibrary.shared.saveBuilt(fontId, font, firstBuild: false))
+            }
+        }
+        withFont { [weak self] saved in
+            guard let self else { return }
+            project.saveQueue.reviewChars { [weak self] result in
+                guard let self else { return }
+                guard let chars = try? result.get() else { return fail() }
+                if chars.isEmpty {
+                    // 읽기가 성공했고 검수할 글자가 없을 때만 미리보기로 간다.
+                    project.setProgress(Progress(stage: .done))
+                    return navigationController?.setViewControllers([navigationController!.viewControllers[0], PreviewViewController(font: saved, family: family, fontId: fontId)], animated: false) ?? ()
+                }
+                // 저장해 둔 요약에는 만든 글자가 없어서, 만들지 못한 글자를 가려내려고 폰트에서 읽는다. TTF 전체를 검증하므로 메인 스레드 밖에서 한다.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let inFont = String(String.UnicodeScalarView(fontChars(ttf: saved.data).compactMap(Unicode.Scalar.init)))
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        font = saved.with(mapped: inFont)
+                        self.chars = chars.unicodeScalars.map { String($0) }
+                        build()
+                    }
+                }
+            }
+        }
+    }
+
+    private func fail() {
+        Theme.presentDialog(on: self, message: "검수 화면을 열지 못했어요. 홈에서 다시 눌러 주세요.") { [weak self] in self?.leave() }
+    }
+
+    private func leave() { navigationController?.popViewController(animated: false) }
+
+    private func build() {
         // 만든 폰트를 못 읽으면 시스템 글꼴이 멀쩡한 글자처럼 보여 검수가 무의미해진다. 승인하지 못하게 닫는다.
         guard let face = try? FontPreview.makeFont(data: font.data, size: 46) else {
             DispatchQueue.main.async { [self] in
@@ -56,7 +112,12 @@ final class ReviewViewController: UIViewController {
         if let mapped = font.mapped { missing = Set(chars.filter { !mapped.contains($0) }) }
         let ids = slotIdsOf(codepoints: chars.map { $0.unicodeScalars.first!.value })
         for (i, c) in chars.enumerated() { slotsOf[c] = Array(ids[3 * i ..< 3 * i + 3]) }
-        for c in missing { selected.formUnion(slotsOf[c, default: []].filter { $0 >= 0 }) }
+        // 고른 조각: 앱이 종료됐다 돌아왔으면 저장소 값, 처음이면 만들지 못한 글자의 조각이다.
+        if let project = FontLibrary.shared.project(fontId), project.progress.stage == .review, project.progress.touched {
+            selected = Set(project.progress.selected.map(Int32.init))
+        } else {
+            for c in missing { selected.formUnion(slotsOf[c, default: []].filter { $0 >= 0 }) }
+        }
         FontLibrary.shared.project(fontId)?.saveQueue.reviewRoleFonts { [weak self] result in
             guard let self else { return }
             if let fonts = try? result.get(), fonts.count == 3 {
@@ -129,8 +190,13 @@ final class ReviewViewController: UIViewController {
     }
 
     /// 칩을 누를 때마다 바로 적용한다. 같은 조각을 가진 모든 칸과 열려 있는 큰 글자를 함께 다시 칠한다.
+    private func saveSelection() {
+        FontLibrary.shared.project(fontId)?.setProgress(Progress(stage: .review, selected: selected.map(Int.init).sorted(), touched: true))
+    }
+
     private func toggleSlot(_ id: Int32) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+        saveSelection()
         chars.forEach(paint)
         openChips?.reload()
         refresh()
@@ -150,6 +216,7 @@ final class ReviewViewController: UIViewController {
 
     private func clearAll() {
         selected = []
+        saveSelection()
         chars.forEach(paint)
         openChips?.reload()
         refresh()
@@ -172,6 +239,7 @@ final class ReviewViewController: UIViewController {
 
     /// 지금 폰트가 최종본이다. 미리보기·내보내기로 간다. 만들지 못한 글자는 시스템 글꼴로 보인다.
     private func showPreview() {
+        FontLibrary.shared.project(fontId)?.setProgress(Progress(stage: .done))
         guard let nav = navigationController else { return }
         nav.setViewControllers([nav.viewControllers[0], PreviewViewController(font: font, family: family, fontId: fontId)], animated: true)
     }

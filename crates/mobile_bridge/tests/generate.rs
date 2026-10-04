@@ -326,6 +326,10 @@ fn composed_font_publishes_role_fonts_for_the_review_screen() {
     assert_eq!(store.review_role_fonts("fixture-project".into()).unwrap().len(), 3);
     store.generate("fixture-project".into(), "테스트".into()).unwrap();
     assert!(store.review_role_fonts("fixture-project".into()).unwrap().is_empty(), "같은 리비전의 다른 TTF");
+    // 폰트에 든 글자를 읽는다.
+    let chars = mobile_bridge::font_chars(store.generate("fixture-project".into(), "테스트".into()).unwrap().ttf);
+    assert!(chars.contains(&('가' as u32)));
+    assert!(mobile_bridge::font_chars(vec![1, 2, 3]).is_empty());
     // 같은 슬롯이면 글자가 달라도 번호가 같다(갂·낚의 ㄲ). 완성형이 아닌 글자는 세 칸 모두 -1이다.
     let ids = mobile_bridge::slot_ids_of(vec!['갂' as u32, '낚' as u32, 'a' as u32]);
     assert_eq!(ids.len(), 9);

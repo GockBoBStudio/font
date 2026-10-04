@@ -69,8 +69,9 @@ class PreviewActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 프로세스가 다시 시작돼 결과가 없으면 닫는다. 작성 화면에서 다시 만들면 된다.
-        font = (application as SongeulkkolApp).preview ?: return finish()
+        // 프로세스가 다시 시작돼 메모리에 결과가 없으면 저장해 둔 폰트와 요약으로 연다. 그것도 없으면 닫는다(홈에서 다시 연다).
+        val app = application as SongeulkkolApp
+        font = app.preview ?: app.library.preview(key)?.also { app.preview = it } ?: return finish()
         family = intent.getStringExtra(EXTRA_FAMILY) ?: "font"
         sizeIndex = savedInstanceState?.getInt(STATE_SIZE) ?: 1
 

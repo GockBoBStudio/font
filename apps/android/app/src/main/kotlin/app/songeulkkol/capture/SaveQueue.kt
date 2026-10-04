@@ -80,6 +80,9 @@ class SaveQueue(
 
     // 아래는 queue 안에서만 접근한다.
     private var retry: ScheduledFuture<*>? = null
+
+    /** 아직 저장소에 쓰지 못한 가장 최근 진행 상태. 쓰는 데 성공할 때까지 다음 재시도에서 다시 쓴다. */
+    private var pendingProgress: Progress? = null
     private var store: StoreHandle? = null
     private var revision: ULong = 0u
     private val batches = ArrayDeque<PendingBatch>()
@@ -121,6 +124,29 @@ class SaveQueue(
             completion?.let { main.execute { it(pending) } }
         }
     }
+
+    /** 진행 상태를 저장한다(`Progress`). 저장 큐에서 차례로 쓰므로 호출한 순서대로 남는다. 실패해도 하던 일은 막지 않는다. */
+    fun saveProgress(progress: Progress) {
+        queue.execute {
+            pendingProgress = progress
+            writeProgress()
+            scheduleRetry()
+        }
+    }
+
+    /**
+     * 보관한 진행 상태를 쓴다. 저장소만 열려 있으면 되므로(대기 중인 획 명령이 남아 있어도) `settledStore`가 아니라 열기만 한다.
+     * 실패하면 값을 남겨 두어 재시도(`scheduleRetry`)가 다시 쓴다. 더 새 값이 그사이 들어왔으면 그것을 남긴다. queue 안에서만 부른다.
+     */
+    private fun writeProgress() {
+        val progress = pendingProgress ?: return
+        val store = openStoreIfNeeded() ?: return
+        if (runCatching { store.setProgress(projectId, progress.encode()) }.isSuccess && pendingProgress === progress) pendingProgress = null
+    }
+
+    /** 저장한 진행 상태. 없거나 못 읽으면 아무것도 하지 않던 상태다. */
+    fun loadProgress(completion: (Progress) -> Unit) =
+        read({ store -> Progress.decode(store.progress(projectId)) }, { completion(it.getOrDefault(Progress())) })
 
     /** 대기 작업을 먼저 처리한 뒤 이어 쓰기 상태를 읽는다. */
     fun loadResumeState(completion: (Result<ResumeState>) -> Unit) =
@@ -385,6 +411,7 @@ class SaveQueue(
         queue.submit {
             retry?.cancel(false)
             retry = null
+            writeProgress()
             store?.close()
             store = null
         }.get()
@@ -424,13 +451,14 @@ class SaveQueue(
             retryAttachments(store)
         } finally {
             report()
+            writeProgress()
             scheduleRetry()
         }
     }
 
     /** 남은 작업이 있으면 한 번만 예약한다. queue 안에서만 부른다. */
     private fun scheduleRetry() {
-        if (retry != null || (batches.isEmpty() && attachments.isEmpty())) return
+        if (retry != null || (batches.isEmpty() && attachments.isEmpty() && pendingProgress == null)) return
         retry = queue.schedule({
             retry = null
             drain()

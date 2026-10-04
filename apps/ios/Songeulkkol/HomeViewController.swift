@@ -61,7 +61,10 @@ final class HomeViewController: UIViewController {
         let sample = own("다람쥐 헌 쳇바퀴에 타고파", 26, UIColor(hex: 0x5A5047))
         let total = SampleSpec.aiReferences.count
         let status: UIView
-        if f.isDone, let at = f.builtAt {
+        if let resume = Self.resumeLabel(f) {
+            // 앱이 종료되기 전에 하던 일이 있으면 그것부터 보인다. 카드를 누르면 마지막 화면으로 간다.
+            status = Theme.label(resume, size: 14, color: Theme.accent, bold: true)
+        } else if f.isDone, let at = f.builtAt {
             let df = DateFormatter()
             df.locale = Locale(identifier: "ko_KR")
             df.dateFormat = "M월 d일"
@@ -94,8 +97,9 @@ final class HomeViewController: UIViewController {
         texts.alignment = .leading
         texts.spacing = 4
         texts.setCustomSpacing(10, after: sample)
-        let action = Theme.outlineButton(f.isDone ? "내보내기" : "이어 쓰기") { [weak self] in
-            if f.isDone { self?.share(f) } else { self?.openWriting(f) }
+        let resuming = Self.resumeLabel(f) != nil
+        let action = Theme.outlineButton(resuming ? "이어서 하기" : f.isDone ? "내보내기" : "이어 쓰기") { [weak self] in
+            if !resuming, f.isDone { self?.share(f) } else { self?.openLast(f) }
         }
         let row = UIStackView(arrangedSubviews: [texts, action])
         row.alignment = .center
@@ -115,7 +119,7 @@ final class HomeViewController: UIViewController {
             row.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             row.trailingAnchor.constraint(equalTo: box.trailingAnchor),
         ])
-        box.addGestureRecognizer(TapGesture { [weak self] in if f.isDone { self?.openDone(f) } else { self?.openWriting(f) } })
+        box.addGestureRecognizer(TapGesture { [weak self] in self?.openLast(f) })
         return SwipeCardView(card: box) { [weak self] in self?.confirmDelete(f) }
     }
 
@@ -147,6 +151,29 @@ final class HomeViewController: UIViewController {
             self?.navigationController?.pushViewController(NewFontViewController(), animated: true)
         })
         return box
+    }
+
+    /// 앱이 종료되기 전에 하던 일이 있으면 카드에 보일 한 줄. 없으면 nil.
+    private static func resumeLabel(_ f: FontEntry) -> String? {
+        switch Stage(rawValue: f.stage) {
+        case .generating: "AI로 만드는 중 · 이어서 만들기"
+        case .review: "검수 중 · 이어서 하기"
+        case .fixing, .finishing: "다시 쓰기 \(f.fixCount)자 · 이어서 하기"
+        default: nil
+        }
+    }
+
+    /// 마지막으로 하던 화면으로 간다: 검수는 검수 화면, 생성·다시 쓰기는 작성 화면(거기서 이어 한다), 그 밖에는 완성·작성 화면.
+    private func openLast(_ f: FontEntry) {
+        switch Stage(rawValue: f.stage) {
+        case .review:
+            guard let project = FontLibrary.shared.project(f.id) else { return }
+            navigationController?.pushViewController(ReviewViewController(resuming: project, family: f.name, fontId: f.id), animated: true)
+        case .generating, .fixing, .finishing:
+            openWriting(f)
+        default:
+            if f.isDone { openDone(f) } else { openWriting(f) }
+        }
     }
 
     private func openWriting(_ f: FontEntry) {

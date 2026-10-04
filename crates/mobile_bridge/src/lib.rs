@@ -199,6 +199,13 @@ pub struct Decomposed {
     pub t_char: Option<String>,
 }
 
+/// 폰트가 글자를 가진(cmap) 글자들의 코드 포인트(순서 있음). 읽을 수 없는 폰트면 빈 목록이다.
+/// 검수 화면이 앱을 다시 켠 뒤에도 어느 글자를 만들지 못했는지 알아내는 데 쓴다.
+#[uniffi::export]
+pub fn font_chars(ttf: Vec<u8>) -> Vec<u32> {
+    font_core::ttf::validate(&ttf).map(|v| v.mapped.into_iter().map(|c| c as u32).collect()).unwrap_or_default()
+}
+
 /// 글자의 초·중·종성 슬롯 번호(글자마다 세 칸씩 이어 붙이고, 없으면 -1). 같은 슬롯이면 글자가 달라도 번호가 같다.
 /// 완성형 음절이 아닌 글자는 세 칸 모두 -1이다.
 #[uniffi::export]
@@ -637,6 +644,16 @@ impl StoreHandle {
     ) -> Result<(), BridgeError> {
         self.lock().attach_native_original(&project_id, &stroke_id, &bytes)?;
         Ok(())
+    }
+
+    /// 진행 상태(호스트가 정한 문자열)를 저장한다. 앱이 종료돼도 하던 화면·선택·위치로 이어 가는 데 쓴다.
+    pub fn set_progress(&self, project_id: String, body: String) -> Result<(), BridgeError> {
+        Ok(self.lock().set_progress(&project_id, &body)?)
+    }
+
+    /// 저장한 진행 상태. 없으면 `None`.
+    pub fn progress(&self, project_id: String) -> Result<Option<String>, BridgeError> {
+        Ok(self.lock().progress(&project_id)?)
     }
 
     /// 작성 화면 이어 쓰기 상태(원본 없음).

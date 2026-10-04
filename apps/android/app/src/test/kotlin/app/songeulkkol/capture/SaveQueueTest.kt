@@ -364,6 +364,25 @@ class SaveQueueTest {
         assertTrue(await<List<ByteArray>> { queue.reviewRoleFonts(it) }.isEmpty())
     }
 
+    /** 진행 상태 저장이 한 번 실패해도 버려지지 않고, 저장소가 돌아오면 스스로 다시 써서 가장 최근 값이 남는다. */
+    @Test
+    fun failedProgressWriteIsRetriedWithTheLatestValue() {
+        val failing = AtomicBoolean(true)
+        val queue = queue(openStore = { if (failing.get()) throw BridgeException.Store("locked") else StoreHandle.open(it) }, retryMillis = 50)
+        queue.saveProgress(Progress(Stage.GENERATING))
+        val fix = FixPlan("뇨봐", listOf("fix-1", "fix-2"), "다시 쓰기")
+        queue.saveProgress(Progress(Stage.FIXING, fix = fix))
+        failing.set(false)
+        var saved = Progress()
+        for (i in 0 until 40) {
+            saved = await<Progress> { done -> queue.loadProgress { done(Result.success(it)) } }
+            if (saved.stage == Stage.FIXING) break
+            Thread.sleep(100)
+        }
+        assertEquals(Stage.FIXING, saved.stage)
+        assertEquals(fix, saved.fix)
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

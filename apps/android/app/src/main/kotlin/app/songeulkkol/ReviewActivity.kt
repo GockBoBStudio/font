@@ -15,6 +15,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import app.songeulkkol.capture.Progress
+import app.songeulkkol.capture.Stage
 import app.songeulkkol.ui.Theme
 import app.songeulkkol.ui.Toolbar
 import app.songeulkkol.ui.dp
@@ -29,6 +31,7 @@ import app.songeulkkol.ui.squareButton
 import app.songeulkkol.ui.textButton
 import app.songeulkkol.ui.titleBlock
 import java.io.File
+import uniffi.mobile_bridge.fontChars
 import uniffi.mobile_bridge.slotIdsOf
 
 /** 가로 폭에 맞춰 정사각형이 되는 칸. */
@@ -69,16 +72,80 @@ class ReviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as SongeulkkolApp
-        // 프로세스가 다시 시작돼 결과가 없으면 닫는다. 작성 화면에서 다시 만들면 된다.
-        font = app.preview ?: return finish()
-        val text = app.reviewChars ?: return finish()
+        val project = app.project(key)
+        // 방금 만든 결과가 메모리에 있으면 그대로 쓰고, 앱이 종료됐다 다시 켜졌으면 저장소에서 스스로 불러온다(고른 조각도 저장돼 있다).
+        val cachedFont = app.preview
+        val cachedChars = app.reviewChars
+        project.restoreIfNeeded {
+            if (cachedFont != null && cachedChars != null) build(savedInstanceState, cachedFont, cachedChars, project)
+            else loadSaved(savedInstanceState, app, project)
+        }
+    }
+
+    /**
+     * 앱이 종료됐다 돌아왔을 때 저장소에서 폰트와 검수 글자를 불러온다. 폰트 요약이 없으면(저장에 실패했거나 옛 글씨체) 저장소에서
+     * 다시 조합한다. 읽기가 실패하면 검수 단계를 그대로 두고 닫는다(홈 카드를 다시 누르면 다시 시도한다): 실패를 「검수할 글자 없음」으로
+     * 읽어 미리보기로 넘기지 않는다.
+     */
+    private fun loadSaved(savedInstanceState: Bundle?, app: SongeulkkolApp, project: app.songeulkkol.capture.CaptureProject) {
+        fun fail() {
+            Toast.makeText(this, "검수 화면을 열지 못했어요. 홈에서 다시 눌러 주세요.", Toast.LENGTH_LONG).show()
+            finish()
+        }
+        fun withFont(onReady: (PreviewInfo) -> Unit) {
+            app.library.preview(key)?.let { return onReady(it) }
+            project.saveQueue.rebuildComposed(app.library[key]?.name ?: "font") { result ->
+                if (isDestroyed) return@rebuildComposed
+                result.onSuccess { onReady(app.library.saveBuilt(key, it, firstBuild = false)) }.onFailure { fail() }
+            }
+        }
+        withFont { saved ->
+            // 저장해 둔 요약에는 만든 글자가 없어서, 만들지 못한 글자를 가려내려고 폰트에서 읽는다. TTF 전체를 검증하므로 메인 스레드 밖에서 한다.
+            Thread {
+                val inFont = fontChars(saved.data).map { it.toInt() }.toIntArray()
+                val info = saved.copy(mapped = String(inFont, 0, inFont.size))
+                runOnUiThread { if (!isDestroyed) loadReviewChars(savedInstanceState, app, project, info) }
+            }.start()
+        }
+    }
+
+    private fun loadReviewChars(savedInstanceState: Bundle?, app: SongeulkkolApp, project: app.songeulkkol.capture.CaptureProject, info: PreviewInfo) {
+        fun fail() {
+            Toast.makeText(this, "검수 화면을 열지 못했어요. 홈에서 다시 눌러 주세요.", Toast.LENGTH_LONG).show()
+            finish()
+        }
+        project.saveQueue.reviewChars { result ->
+            if (isDestroyed) return@reviewChars
+            val chars = result.getOrNull() ?: return@reviewChars fail()
+            if (chars.isEmpty()) {
+                // 읽기가 성공했고 검수할 글자가 없을 때만 미리보기로 간다.
+                project.setProgress(Progress(Stage.DONE))
+                startActivity(
+                    Intent(this, PreviewActivity::class.java)
+                        .putExtra(PreviewActivity.EXTRA_FAMILY, intent.getStringExtra(PreviewActivity.EXTRA_FAMILY) ?: "font")
+                        .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
+                )
+                return@reviewChars finish()
+            }
+            app.preview = info
+            app.reviewChars = chars
+            build(savedInstanceState, info, chars, project)
+        }
+    }
+
+    private fun build(savedInstanceState: Bundle?, info: PreviewInfo, text: String, project: app.songeulkkol.capture.CaptureProject) {
+        if (isDestroyed) return
+        val app = application as SongeulkkolApp
+        font = info
         chars = text.codePoints().toArray().map { String(Character.toChars(it)) }
         // 조각을 못 떼 만들지 못한 글자는 시스템 글꼴로 멀쩡히 보이므로 처음부터 표시해 둔다. 수정하기가 그 조각의 출처 글자를 다시 쓰게 한다.
         val mapped = font.mapped
         if (mapped != null) missing.addAll(chars.filter { it !in mapped })
         val ids = slotIdsOf(chars.map { it.codePointAt(0).toUInt() })
         chars.forEachIndexed { i, c -> slotsOf[c] = intArrayOf(ids[3 * i], ids[3 * i + 1], ids[3 * i + 2]) }
+        // 고른 조각: 화면이 다시 만들어졌으면 그 값, 앱이 종료됐다 돌아왔으면 저장소 값, 처음이면 만들지 못한 글자의 조각이다.
         val saved = savedInstanceState?.getIntegerArrayList(STATE_SELECTED)
+            ?: project.progress.takeIf { it.stage == Stage.REVIEW && it.touched }?.selected
         if (saved != null) selected.addAll(saved) else missing.forEach { selected.addAll(slotsOf.getValue(it).filter { id -> id >= 0 }) }
 
         val typeface = runCatching {
@@ -92,7 +159,7 @@ class ReviewActivity : ComponentActivity() {
             return finish()
         }
         fullFace = typeface
-        (application as SongeulkkolApp).project(key).saveQueue.reviewRoleFonts { result ->
+        project.saveQueue.reviewRoleFonts { result ->
             if (isDestroyed) return@reviewRoleFonts
             roleFaces = result.getOrNull()?.takeIf { it.size == 3 }?.let { fonts ->
                 runCatching {
@@ -179,6 +246,11 @@ class ReviewActivity : ComponentActivity() {
 
     private val roleNames = listOf("초성", "중성", "종성")
 
+    /** 고른 조각을 저장소에 적는다. 앱이 종료돼도 같은 선택으로 검수 화면이 다시 열린다. */
+    private fun saveSelection() {
+        (application as SongeulkkolApp).project(key).setProgress(Progress(Stage.REVIEW, selected = selected.toList(), touched = true))
+    }
+
     /** 글자 하나를 같은 칸에 겹쳐 그릴 글자판 4장: 글자 전체 1장, 초·중·종성 3장. 어느 쪽을 보일지는 [paintLayers]가 정한다. */
     private fun glyphLayers(c: String, sp: Float): List<TextView> = List(4) {
         TextView(this).apply {
@@ -210,6 +282,7 @@ class ReviewActivity : ComponentActivity() {
     /** 칩을 누를 때마다 바로 적용한다. 같은 조각을 가진 모든 칸과 열려 있는 큰 글자를 함께 다시 칠한다. */
     private fun toggleSlot(id: Int) {
         if (!selected.remove(id)) selected.add(id)
+        saveSelection()
         cells.keys.forEach(::paint)
         openGlyph?.let { (c, layers) -> paintLayers(c, layers) }
         refresh()
@@ -252,6 +325,7 @@ class ReviewActivity : ComponentActivity() {
 
     private fun clearAll() {
         selected.clear()
+        saveSelection()
         cells.keys.forEach(::paint)
         openGlyph?.let { (c, layers) -> paintLayers(c, layers) }
         refresh()
@@ -290,6 +364,7 @@ class ReviewActivity : ComponentActivity() {
 
     /** 지금 폰트가 최종본이다. 미리보기·내보내기로 간다. 만들지 못한 글자는 시스템 글꼴로 보인다. */
     private fun makeFont() {
+        (application as SongeulkkolApp).project(key).setProgress(Progress(Stage.DONE))
         startActivity(
             Intent(this, PreviewActivity::class.java)
                 .putExtra(PreviewActivity.EXTRA_FAMILY, intent.getStringExtra(PreviewActivity.EXTRA_FAMILY) ?: "font")
@@ -311,6 +386,12 @@ class ReviewActivity : ComponentActivity() {
                 Toast.makeText(this, "다시 쓸 글자를 정하지 못했어요. 잠시 뒤 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
                 return@rewriteSlots
             }
+            // 홈에서 바로 검수를 열었으면 아래에 작성 화면이 없으므로 새로 연다(있으면 그 화면으로 돌아간다. 미리보기의 `openCapture`와 같다).
+            startActivity(
+                Intent(this, CaptureActivity::class.java)
+                    .putExtra(SongeulkkolApp.EXTRA_PROJECT, key)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
             finish()
         }
     }

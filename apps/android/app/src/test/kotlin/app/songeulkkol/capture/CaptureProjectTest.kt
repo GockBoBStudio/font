@@ -51,4 +51,58 @@ class CaptureProjectTest {
         assertEquals(1, project.session.samples.size)
         assertEquals("fix-B1E8-5", project.session.currentSample.sampleId)
     }
+
+    /** 진행 상태는 두 앱이 같은 한 줄로 저장하고, 못 알아보면 아무것도 하지 않던 상태다. */
+    @Test
+    fun progressRoundTripsAndFallsBackWhenUnreadable() {
+        val p = Progress(Stage.FIXING, adEarned = true, selected = listOf(3, 40), fix = FixPlan("뇨봐", listOf("fix-1", "fix-2"), "다시 쓰기"))
+        assertEquals(p, Progress.decode(p.encode()))
+        // 모두 해제한 빈 선택도 저장한 것이라 처음 상태와 구분된다.
+        assertEquals(Progress(Stage.REVIEW, touched = true), Progress.decode(Progress(Stage.REVIEW, touched = true).encode()))
+        assertFalse(Progress.decode(Progress(Stage.REVIEW).encode()).touched)
+        assertEquals(Progress(), Progress.decode(null))
+        assertEquals(Progress(), Progress.decode("garbage"))
+        assertEquals(Progress(Stage.REVIEW, selected = listOf(7)), Progress.decode(Progress(Stage.REVIEW, selected = listOf(7)).encode()))
+        // 글자 수와 표본 ID 수가 다르면 다시 쓰기 목록은 버린다.
+        assertEquals(null, Progress.decode("v1\tfixing\t0\t\t다시 쓰기\t뇨봐\tfix-1").fix)
+    }
+
+    /** 다시 쓰기 중에 앱이 종료돼도 같은 글자·표본 ID로 다시 쓰기 세션이 돌아오고, 이미 쓴 획은 이어받는다. */
+    @Test
+    fun fixSessionSurvivesRestart() {
+        assertTrue(project.beginFix(listOf('뇨', '봐'), "다시 쓰기", now = 77))
+        val ids = project.session.samples.map { it.sampleId }
+        project.saveQueue.flush()
+        project.saveQueue.close()
+
+        val again = CaptureProject(root, "prototype", "테스트", Executor { it.run() })
+        // 저장 큐가 따로 돌므로 완료를 기다린다.
+        val done = java.util.concurrent.CompletableFuture<Boolean>()
+        again.restoreIfNeeded { done.complete(it.isSuccess) }
+        assertTrue(done.get(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(again.isFixing)
+        assertEquals("뇨봐", again.session.samples.joinToString("") { it.character })
+        assertEquals(ids, again.session.samples.map { it.sampleId })
+        assertEquals(Stage.FIXING, again.progress.stage)
+        again.endFix()
+        again.setProgress(Progress(Stage.DONE))
+        again.saveQueue.close()
+    }
+
+    /** 이어 할 단계는 한 번만 나온다(화면이 다시 만들어져도 생성·조합이 또 돌지 않는다). 복원하지 못한 다시 쓰기는 단계를 되돌린다. */
+    @Test
+    fun resumableIsTakenOnceAndBrokenFixIsReset() {
+        project.setProgress(Progress(Stage.FIXING, fix = FixPlan("뇨봐", listOf("only-one"), "다시 쓰기")))
+        project.saveQueue.flush()
+        project.saveQueue.close()
+        val again = CaptureProject(root, "prototype", "테스트", Executor { it.run() })
+        val done = java.util.concurrent.CompletableFuture<Boolean>()
+        again.restoreIfNeeded { done.complete(it.isSuccess) }
+        assertTrue(done.get(10, java.util.concurrent.TimeUnit.SECONDS))
+        // 글자 수와 표본 ID 수가 달라 복원하지 못했으므로 단계가 되돌려졌고 이어 할 것이 없다.
+        assertFalse(again.isFixing)
+        assertEquals(Stage.WRITING, again.progress.stage)
+        assertEquals(null, again.takeResumable())
+        again.saveQueue.close()
+    }
 }

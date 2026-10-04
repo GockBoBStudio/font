@@ -5,6 +5,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.ads.MobileAds
 import app.songeulkkol.ads.RewardedAdLoader
 import app.songeulkkol.capture.CaptureProject
+import app.songeulkkol.capture.Progress
 
 import app.songeulkkol.capture.SampleSpec
 import java.io.File
@@ -19,7 +20,7 @@ class SongeulkkolApp : Application() {
 
     /** 예전 단일 프로젝트(첫 글씨체로 목록에 오른다, [FontLibrary.migrate]). 폴더는 `filesDir/ai` 그대로다. */
     val ai: CaptureProject by lazy {
-        CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
+        CaptureProject(File(filesDir, "ai"), "ai36", "AI 36자", ContextCompat.getMainExecutor(this), SampleSpec.aiReferences) { mirror(FontLibrary.LEGACY_ID, it) }
     }
 
     /** AI 생성 중에 보여 주는 보상형 광고. 화면이 바뀌어도 미리 불러 둔 광고를 이어 쓰려고 앱이 들고 있는다. */
@@ -39,8 +40,13 @@ class SongeulkkolApp : Application() {
         FontLibrary.LEGACY_ID -> ai
         else -> opened.getOrPut(key) {
             val entry = checkNotNull(library[key]) { "없는 글씨체: $key" }
-            CaptureProject(File(filesDir, entry.dir), entry.projectId, entry.name, ContextCompat.getMainExecutor(this), SampleSpec.aiReferences)
+            CaptureProject(File(filesDir, entry.dir), entry.projectId, entry.name, ContextCompat.getMainExecutor(this), SampleSpec.aiReferences) { mirror(key, it) }
         }
+    }
+
+    /** 홈 카드가 보일 단계 사본을 목록에 적는다. */
+    private fun mirror(id: String, progress: Progress) {
+        library.update(id) { it.copy(stage = progress.stage.code, fixCount = progress.fix?.characters?.length ?: 0) }
     }
 
     /**

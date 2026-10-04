@@ -19,7 +19,8 @@ const DB_FILE: &str = "store.sqlite3";
 const FILES_DIR: &str = "files";
 
 /// 순서대로 적용하는 스키마 마이그레이션. 인덱스 + 1 = `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -52,7 +53,15 @@ CREATE TABLE artifacts (
     revision INTEGER NOT NULL,
     PRIMARY KEY (project_id, kind)
 );
-"#];
+"#,
+    // 단계마다 앱이 종료돼도 하던 것을 이어 하려는 진행 상태. 본문은 호스트가 정하는 불투명한 문자열이다.
+    r#"
+CREATE TABLE progress (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+);
+"#,
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -288,6 +297,25 @@ impl ProjectStore {
     /// 생성 입력. 연결이 하나뿐이고 쓰기는 `&mut self`라 두 읽기 사이에 명령이 끼어들지 않는다.
     pub fn generation_snapshot(&self, project_id: &str) -> Result<Snapshot> {
         Ok(Snapshot { revision: self.revision(project_id)?, strokes: self.active_strokes(project_id)? })
+    }
+
+    /// 진행 상태(호스트가 정한 문자열)를 저장한다. 앱이 어느 단계에서 종료돼도 하던 화면·선택·위치로 돌아가는 데 쓴다.
+    pub fn set_progress(&mut self, project_id: &str, body: &str) -> Result<()> {
+        self.revision(project_id)?;
+        self.conn.execute(
+            "INSERT INTO progress (project_id, body) VALUES (?1, ?2)
+             ON CONFLICT(project_id) DO UPDATE SET body = excluded.body",
+            params![project_id, body],
+        )?;
+        Ok(())
+    }
+
+    /// 저장한 진행 상태. 없으면 `None`.
+    pub fn progress(&self, project_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT body FROM progress WHERE project_id = ?1", params![project_id], |r| r.get(0))
+            .optional()?)
     }
 
     /// 이어 쓰기 상태. 원본 파일은 읽지 않는다.
@@ -623,17 +651,43 @@ mod tests {
         store.apply(&fixture("no_pressure.json")[0]).unwrap();
 
         // 두 번째 단계가 테이블을 만든 뒤 실패한다. 그 단계 전체가 되돌려져야 한다.
-        let broken = [MIGRATIONS[0], "CREATE TABLE added (a); INSERT INTO missing VALUES (1);"];
+        let broken = [MIGRATIONS[0], MIGRATIONS[1], "CREATE TABLE added (a); INSERT INTO missing VALUES (1);"];
         assert!(migrate_with(&mut store.conn, &broken).is_err());
         let version: u32 = store.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         let added: i64 =
             store.conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'added'", [], |r| r.get(0)).unwrap();
-        assert_eq!((version, added), (1, 0));
+        assert_eq!((version, added), (2, 0));
         drop(store);
 
         let store = ProjectStore::open(dir.path()).unwrap();
         assert_eq!(store.revision(PROJECT).unwrap(), 1);
         assert_eq!(store.active_strokes(PROJECT).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn progress_is_saved_overwritten_and_survives_reopen() {
+        let (dir, mut store) = open_with_project();
+        assert_eq!(store.progress(PROJECT).unwrap(), None);
+        store.set_progress(PROJECT, r#"{"stage":"review"}"#).unwrap();
+        store.set_progress(PROJECT, r#"{"stage":"fixing"}"#).unwrap();
+        assert!(store.set_progress("없는-프로젝트", "x").is_err());
+        drop(store);
+        let store = ProjectStore::open(dir.path()).unwrap();
+        assert_eq!(store.progress(PROJECT).unwrap().as_deref(), Some(r#"{"stage":"fixing"}"#));
+    }
+
+    #[test]
+    fn version_one_store_opens_and_gains_the_progress_table() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let mut conn = Connection::open(dir.path().join(DB_FILE)).unwrap();
+            migrate_with(&mut conn, &MIGRATIONS[..1]).unwrap();
+            conn.execute("INSERT INTO projects (id, name) VALUES ('p', 'n')", []).unwrap();
+        }
+        fs::create_dir_all(dir.path().join(FILES_DIR)).unwrap();
+        let mut store = ProjectStore::open(dir.path()).unwrap();
+        store.set_progress("p", "{}").unwrap();
+        assert_eq!(store.progress("p").unwrap().as_deref(), Some("{}"));
     }
 
     #[test]
@@ -645,7 +699,7 @@ mod tests {
 
         assert!(matches!(
             ProjectStore::open(dir.path()),
-            Err(StoreError::UnsupportedSchema { found: 99, supported: 1 })
+            Err(StoreError::UnsupportedSchema { found: 99, supported: 2 })
         ));
         let conn = Connection::open(dir.path().join(DB_FILE)).unwrap();
         let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();

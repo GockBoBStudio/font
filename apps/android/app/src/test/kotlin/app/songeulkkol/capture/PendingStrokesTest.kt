@@ -64,4 +64,20 @@ class PendingStrokesTest {
         assertTrue(pending.commitLifted().isEmpty())
         assertNull(pending.takeForInk(1))
     }
+
+    @Test
+    fun droppingLiftedUnconfirmedStrokesFreesThePendingList() {
+        val pending = PendingStrokes<Int>().apply {
+            begin(1, context); append(1, point); lift(1)
+            begin(2, context); append(2, point) // 펜이 닿아 있는 획은 건드리지 않는다.
+        }
+        assertEquals(listOf(0 to 1), pending.commitLifted())
+        assertEquals(listOf(1), pending.dropLifted())
+        assertTrue(!pending.isEmpty)
+        // 버린 획의 뒤늦은 Ink 확정은 모르는 획이라 무시된다(이미 저장했으므로 다시 저장하지 않는다).
+        assertNull(pending.takeForInk(1))
+        pending.cancel(2)
+        assertTrue(pending.isEmpty)
+        assertTrue(pending.dropLifted().isEmpty())
+    }
 }

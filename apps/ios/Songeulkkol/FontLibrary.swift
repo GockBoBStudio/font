@@ -20,6 +20,10 @@ struct FontEntry: Codable, Equatable {
     var aiSlots = 0
     var unmapped: [String] = []
     var seconds = 0.0
+    /// 앱이 종료돼도 이어 할 수 있게 저장소에 적은 단계의 사본(`CaptureKit.Stage.rawValue`). 홈 카드가 「검수 중」 같은 상태를 보인다.
+    var stage = ""
+    /// 다시 쓰기 중일 때 글자 수(카드의 「다시 쓰기 N자」용).
+    var fixCount = 0
 
     var isDone: Bool { glyphs > 0 }
 }
@@ -40,6 +44,8 @@ extension FontEntry {
         aiSlots = try c.decodeIfPresent(Int.self, forKey: .aiSlots) ?? 0
         unmapped = try c.decodeIfPresent([String].self, forKey: .unmapped) ?? []
         seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+        stage = try c.decodeIfPresent(String.self, forKey: .stage) ?? ""
+        fixCount = try c.decodeIfPresent(Int.self, forKey: .fixCount) ?? 0
     }
 }
 
@@ -83,7 +89,10 @@ final class FontLibrary {
     func project(_ id: String) -> CaptureProject? {
         if let p = opened[id] { return p }
         guard let e = entry(id) else { return nil }
-        let p = CaptureProject(rootDir: Self.support(e.dir), projectId: e.projectId, projectName: e.name, samples: SampleSpec.aiReferences)
+        let p = CaptureProject(rootDir: Self.support(e.dir), projectId: e.projectId, projectName: e.name, samples: SampleSpec.aiReferences) { [weak self] progress in
+            // 홈 카드가 보일 단계 사본을 목록에 적는다.
+            self?.update(id) { $0.stage = progress.stage.rawValue; $0.fixCount = progress.fix?.characters.count ?? 0 }
+        }
         opened[id] = p
         return p
     }

@@ -9,25 +9,73 @@ public final class CaptureProject {
     public var isFixing: Bool { session !== mainSession }
     public let saveQueue: SaveQueue
     private var isRestored = false
+    /// 진행 상태가 바뀔 때마다 부른다(홈 카드가 「검수 중」 같은 상태를 보이려고 미러한다).
+    private let onProgress: (Progress) -> Void
 
-    public init(rootDir: URL, projectId: String, projectName: String, samples: [SampleSpec] = SampleSpec.standard) {
+    /// 앱이 종료돼도 이어 할 수 있게 저장소에 적어 둔 단계(`Progress`). 복원이 끝나면 저장된 값이다.
+    public private(set) var progress = Progress()
+
+    /// 앱을 다시 켠 뒤 처음 복원에서 읽은, 아직 이어 하지 않은 단계. 화면이 다시 만들어져도 한 번만 이어 하게 `takeResumable`이 비운다.
+    private var resumable: Progress?
+
+    /// 이어 할 단계를 한 번만 돌려준다(화면 재생성에서 생성·조합이 또 돌지 않게). 없으면 nil.
+    public func takeResumable() -> Progress? {
+        defer { resumable = nil }
+        return resumable
+    }
+
+    public init(rootDir: URL, projectId: String, projectName: String, samples: [SampleSpec] = SampleSpec.standard,
+                onProgress: @escaping (Progress) -> Void = { _ in }) {
         mainSession = CaptureSession(samples: samples)
         session = mainSession
         saveQueue = SaveQueue(rootDir: rootDir, projectId: projectId, projectName: projectName)
+        self.onProgress = onProgress
+    }
+
+    /// 단계를 바꾸고 저장한다. 저장 큐에서 차례로 쓴다.
+    public func setProgress(_ next: Progress) {
+        progress = next
+        saveQueue.saveProgress(next)
+        onProgress(next)
     }
 
     /// 앱 실행 후 처음 한 번 저장소에서 세션을 복원한다. 이후 호출은 바로 완료된다.
+    /// 다시 쓰기 중에 종료됐으면 같은 표본 ID로 다시 쓰기 세션도 되살린다(이미 쓴 획은 저장소에 있다).
     public func restoreIfNeeded(completion: @escaping (Result<Void, Error>) -> Void) {
         guard !isRestored else { return completion(.success(())) }
         saveQueue.loadResumeState { [weak self] result in
             guard let self else { return }
-            completion(result.map { state in
-                if !self.isRestored {
-                    self.mainSession.restore(from: state)
-                    self.isRestored = true
-                }
-            })
+            saveQueue.loadProgress { [weak self] saved in
+                guard let self else { return }
+                completion(result.map { state in
+                    if !self.isRestored {
+                        self.mainSession.restore(from: state)
+                        self.progress = saved
+                        self.resumable = saved
+                        // 다시 쓰기 목록을 되살리지 못하면 홈 카드가 계속 「이어서 하기」로 남지 않게 단계를 되돌린다.
+                        let fixing = saved.stage == .fixing || saved.stage == .finishing
+                        if fixing, !(saved.fix.map { self.restoreFix($0, state) } ?? false) {
+                            self.resumable = nil
+                            self.setProgress(Progress())
+                        }
+                        self.isRestored = true
+                    }
+                })
+            }
         }
+    }
+
+    private func restoreFix(_ fix: FixPlan, _ state: ResumeState) -> Bool {
+        let chars = Array(fix.characters)
+        let specs = chars.enumerated().compactMap { i, c -> SampleSpec? in
+            guard i < fix.sampleIds.count else { return nil }
+            return SampleSpec(character: c, groupLabel: fix.groupLabel)?.withSampleId(fix.sampleIds[i])
+        }
+        guard specs.count == fix.sampleIds.count else { return false }
+        let restored = CaptureSession(samples: specs)
+        restored.restore(from: state)
+        session = restored
+        return true
     }
 
     /// 글자 고치기: `character`를 새 표본 ID로 다시 쓰는 세션으로 바꾼다. 이전에 쓴 표본은 그대로 남고, 슬롯마다 가장 나중에 쓴 표본이 조합에 쓰인다.
@@ -48,6 +96,8 @@ public final class CaptureProject {
         }
         guard !specs.isEmpty else { return false }
         session = CaptureSession(samples: specs)
+        // 앱이 종료돼도 같은 글자·표본 ID로 이어 쓰게 목록을 저장한다.
+        setProgress(Progress(stage: .fixing, fix: FixPlan(characters: specs.map(\.character).joined(), sampleIds: specs.map(\.sampleId), groupLabel: groupLabel)))
         return true
     }
 

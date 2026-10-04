@@ -17,6 +17,10 @@ struct PreviewInfo {
     /// 처음 AI로 만드는 데 걸린 시간(초).
     let seconds: Double
 
+    func with(mapped: String) -> PreviewInfo {
+        PreviewInfo(data: data, revision: revision, glyphs: glyphs, mapped: mapped, aiSlots: aiSlots, unmapped: unmapped, seconds: seconds)
+    }
+
     func with(seconds: Double) -> PreviewInfo {
         PreviewInfo(data: data, revision: revision, glyphs: glyphs, mapped: mapped, aiSlots: aiSlots, unmapped: unmapped, seconds: seconds)
     }

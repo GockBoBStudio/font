@@ -172,7 +172,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             editButtons.append(b)
             return b
         }
-        let back = Theme.squareButton("‹") { [weak self] in self?.navigationController?.popViewController(animated: true) }
+        let back = Theme.squareButton("‹") { [weak self] in self?.goBack() }
         let titleBox = UIStackView(arrangedSubviews: [titleLabel, subLabel])
         titleBox.axis = .vertical
         titleBox.spacing = 2
@@ -305,6 +305,45 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         AppDelegate.ads.preload()
     }
 
+    /// 뒤로 가기. 다시 쓰는 중이면 나갈 방법을 묻는다: 계속 쓰기 / 나중에 이어서(목록이 남는다) / 다시 쓰기 취소(폰트는 그대로).
+    private func goBack() {
+        guard project.isFixing else { return leave() }
+        let sheet = UIAlertController(title: "다시 쓰기", message: "나중에 이어서 쓸 수 있어요. 그만두면 지금까지 쓴 글자는 남고, 폰트는 이전 그대로예요.", preferredStyle: .alert)
+        sheet.addAction(UIAlertAction(title: "계속 쓰기", style: .cancel))
+        sheet.addAction(UIAlertAction(title: "나중에 이어서", style: .default) { [weak self] _ in self?.leave() })
+        sheet.addAction(UIAlertAction(title: "다시 쓰기 취소", style: .destructive) { [weak self] _ in self?.cancelFix() })
+        present(sheet, animated: true)
+    }
+
+    private func leave() { navigationController?.popViewController(animated: true) }
+
+    /// 다시 쓰기를 그만둔다. 이미 만든 폰트가 있으면 완성 상태로, 없으면 작성 상태로 돌아간다.
+    private func cancelFix() {
+        project.endFix()
+        let built = FontLibrary.shared.entry(fontId)?.isDone == true
+        project.setProgress(Progress(stage: built ? .done : .writing))
+        leave()
+    }
+
+    /// 앱이 종료되기 전에 하던 일을 이어 한다. 생성 중이었으면 다시 생성하고(광고를 끝까지 봤으면 광고 없이), 고치기 조합 중이었으면
+    /// 조합을 다시 한다. 한 번만 하려고 시작 전에 저장된 단계를 되돌려 놓는다.
+    private func resumeInterruptedWork() {
+        // 앱을 다시 켠 뒤 한 번만 이어 한다: 화면만 다시 만들어질 때는 저장된 단계가 같아도 생성·조합을 또 돌리지 않는다.
+        guard let saved = project.takeResumable() else { return }
+        if saved.stage == .writing && saved.adEarned { rewardCredit = true }
+        guard !isGenerating else { return }
+        switch saved.stage {
+        case .generating:
+            // 광고가 준비되지 않아 시작하지 못해도 다음에 또 자동으로 시작하지 않도록 먼저 되돌려 둔다.
+            rewardCredit = saved.adEarned
+            project.setProgress(Progress(stage: .writing, adEarned: saved.adEarned))
+            startAiWithAd()
+        case .finishing:
+            if project.isFixing { rebuildAfterFix() }
+        default: break
+        }
+    }
+
     /// 세션을 복원한 뒤 레이아웃이 끝나면 현재 표본을 다시 그린다. 그동안 입력을 막는다.
     private func restore() {
         setInputEnabled(false)
@@ -319,17 +358,23 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             thumbsReady = true
             refresh()
             requestRedraw()
+            resumeInterruptedWork()
         }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // 다시 쓰는 중에는 스와이프 뒤로 가기를 막는다: 나가기 선택(계속·나중에·취소)을 거치는 ‹ 버튼으로만 나간다.
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = !project.isFixing
     }
 
     /// 홈 카드의 진행 막대용. 홈이 다시 그려지기(viewWillAppear) 전에 갱신해야 해서 viewDidDisappear가 아니라 여기서 한다.
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = true
         if isMovingFromParent { aiGate?.onDestroy() }
-        // 고치는 중에는 세지 않는다. 고치던 글자를 마치지 않고 화면을 떠나면 원래 작성 세션으로 돌아간다.
-        if project.isFixing {
-            if isMovingFromParent { project.endFix() }
-        } else {
+        // 고치는 중에는 세지 않는다. 다시 쓰던 글자는 화면을 떠나도 남긴다: 목록은 저장소에 있어서 홈 카드로 다시 들어오면 이어 쓴다.
+        if !project.isFixing {
             let written = session.writtenSamples.count
             FontLibrary.shared.update(fontId) { $0.written = written }
         }
@@ -529,6 +574,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         titleLabel.text = fixing ? "다시 쓰기" : fontFamily
         let moves = !fixing || session.samples.count > 1
         moveButtons.forEach { $0.isHidden = !moves }
+        // 다시 쓰는 중에는 스와이프 뒤로 가기를 막는다(복원으로 화면이 뜬 뒤에 모드가 바뀌는 경우도 맞춘다).
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = !fixing
     }
 
     private func renameFont() {
@@ -825,6 +872,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let showAd = !rewardCredit
         isGenerating = true
         setInputEnabled(false)
+        // 앱이 종료돼도 이어서 만들 수 있게 적어 둔다. 광고를 이미 끝까지 봤으면 이어서 만들 때 광고를 다시 보지 않는다.
+        project.setProgress(Progress(stage: .generating, adEarned: !showAd))
         let screen = GeneratingViewController(
             title: fontFamily, heading: "AI가 글자를 만들고 있어요", steps: Self.aiSteps,
             note: "화면을 켜 둔 채 조금만 기다려 주세요. 다른 앱으로 나가면 멈출 수 있어요."
@@ -836,6 +885,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         func stopGenerating() {
             aiGate = nil
             setInputEnabled(true)
+            project.setProgress(Progress(stage: .writing, adEarned: rewardCredit))
             screen.dismiss(animated: true) {
                 closeNotice?()
                 closeNotice = nil
@@ -886,9 +936,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 DispatchQueue.main.async { screen.setStage(2) }
                 return try seg.run(response: response, codepoints: codepoints)
             }
-        ) { [weak self] result in
+        ) { [weak self, project] result in
             Self.signposter.endInterval("generateAi", interval)
-            guard let self else { return }
+            // 화면이 먼저 닫혀도 단계가 「생성 중」으로 남지 않게 한다(결과는 쓰지 못하니 다시 만들어야 한다. 보상은 이미 받았으면 유지).
+            guard let self else { return project.setProgress(Progress(stage: .writing, adEarned: earned)) }
             isGenerating = false
             if gate.isCancelled { stopGenerating() } else { gate.onResult(result) }
         }
@@ -901,6 +952,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 onEarned: {
                     earned = true
                     self?.rewardCredit = true
+                    self?.project.setProgress(Progress(stage: .generating, adEarned: true))
                     screen.setNote("광고는 끝났어요. 화면을 켜 둔 채 조금만 기다려 주세요.")
                 },
                 onClosed: { failed in
@@ -938,6 +990,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             saveQueue.reviewChars { [weak self] chars in
                 guard let self else { return }
                 let review = (try? chars.get()).flatMap { $0.isEmpty ? nil : $0 }
+                project.setProgress(Progress(stage: review != nil ? .review : .done))
                 screen.dismiss(animated: true) {
                     let next: UIViewController = review.map { ReviewViewController(font: info, chars: $0, family: self.fontFamily, fontId: self.fontId) }
                         ?? PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId)
@@ -946,6 +999,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             }
         case let .failure(error):
             // 보상은 받았으니 다시 만들 때 광고를 또 보게 하지 않는다(`rewardCredit` 유지).
+            project.setProgress(Progress(stage: .writing, adEarned: rewardCredit))
             screen.dismiss(animated: true) { self.showGenerationError(error) { self.startAiWithAd() } }
         }
     }
@@ -993,6 +1047,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func rebuildAfterFix() {
         // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
         let fixed = session.writtenSamples.isEmpty ? [session.currentSample] : session.writtenSamples
+        // 조합은 다시 해도 같은 결과라, 이 동안 앱이 종료되면 이어서 다시 한다.
+        var finishing = project.progress
+        finishing.stage = .finishing
+        project.setProgress(finishing)
         isGenerating = true
         setInputEnabled(false)
         let screen = GeneratingViewController(
@@ -1012,6 +1070,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 let affected = fixed.flatMap { affectedGlyphs(codepoint: $0.syllable)?.samples ?? [] }.reduce(into: [UInt32]()) { if !$0.contains($1) { $0.append($1) } }.prefix(Self.maxChangedShown)
                 let changed = fixed.map(\.character).joined() + affected.compactMap(Unicode.Scalar.init).map { String($0) }.joined()
                 project.endFix()
+                project.setProgress(Progress(stage: .done))
                 screen.dismiss(animated: true) {
                     guard let nav = self.navigationController else { return }
                     nav.setViewControllers([nav.viewControllers[0], PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId, changed: changed)], animated: true)

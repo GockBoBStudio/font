@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import app.songeulkkol.capture.SampleSpec
+import app.songeulkkol.capture.Stage
 import app.songeulkkol.ui.SwipeCard
 import app.songeulkkol.ui.Theme
 import app.songeulkkol.ui.dodum
@@ -97,7 +98,11 @@ class MainActivity : ComponentActivity() {
         val sample = own("다람쥐 헌 쳇바퀴에 타고파", if (tablet) 26f else 21f, Color.parseColor("#5A5047"))
         val status = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            if (f.isDone) {
+            val resume = resumeLabel(f)
+            if (resume != null) {
+                // 앱이 종료되기 전에 하던 일이 있으면 그것부터 보인다. 카드를 누르면 마지막 화면으로 간다.
+                addView(label(resume, 14f, Theme.ACCENT, bold = true))
+            } else if (f.isDone) {
                 val built = SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(f.builtAt))
                 // 글자 수는 태블릿 카드에만 둔다(시안 1a·2a).
                 addView(label(if (tablet) "완성 · ${"%,d".format(f.glyphs)}자 · $built" else "완성 · $built", 14f, Theme.SUB))
@@ -127,10 +132,11 @@ class MainActivity : ComponentActivity() {
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             // 폰은 폭이 좁아 버튼 없이 카드를 누르면 열린다(시안 2a). 내보내기는 완성 화면에서 한다.
             if (tablet) {
-                val action = outlineButton(if (f.isDone) "내보내기" else "이어 쓰기") { if (f.isDone) share(f) else openWriting(f) }
+                val resuming = resumeLabel(f) != null
+                val action = outlineButton(if (resuming) "이어서 하기" else if (f.isDone) "내보내기" else "이어 쓰기") { if (!resuming && f.isDone) share(f) else openLast(f) }
                 addView(action, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(12) })
             }
-            setOnClickListener { if (f.isDone) openDone(f) else openWriting(f) }
+            setOnClickListener { openLast(f) }
         }
         return SwipeCard(this, row) { confirmDelete(f) }
     }
@@ -145,6 +151,32 @@ class MainActivity : ComponentActivity() {
         addView(label("+", 30f, Theme.FAINT).apply { typeface = dodum(); setPadding(0, 0, dp(14), 0) })
         addView(label("새 글씨체 만들기", if (isTablet) 30f else 24f, Theme.FAINT, bold = true, serif = true))
         setOnClickListener { startActivity(Intent(this@MainActivity, NewFontActivity::class.java)) }
+    }
+
+    /** 앱이 종료되기 전에 하던 일이 있으면 카드에 보일 한 줄. 없으면 `null`. */
+    private fun resumeLabel(f: FontEntry): String? = when (Stage.of(f.stage)) {
+        Stage.GENERATING -> "AI로 만드는 중 · 이어서 만들기"
+        Stage.REVIEW -> "검수 중 · 이어서 하기"
+        Stage.FIXING, Stage.FINISHING -> "다시 쓰기 ${f.fixCount}자 · 이어서 하기"
+        else -> null
+    }
+
+    /** 마지막으로 하던 화면으로 간다: 검수는 검수 화면, 생성·다시 쓰기는 작성 화면(거기서 이어 한다), 그 밖에는 완성·작성 화면. */
+    private fun openLast(f: FontEntry) {
+        when (Stage.of(f.stage)) {
+            Stage.REVIEW -> {
+                // 다른 글씨체의 결과가 남아 있지 않게 비워 두면 검수 화면이 저장소에서 스스로 불러온다.
+                app.preview = null
+                app.reviewChars = null
+                startActivity(
+                    Intent(this, ReviewActivity::class.java)
+                        .putExtra(PreviewActivity.EXTRA_FAMILY, f.name)
+                        .putExtra(SongeulkkolApp.EXTRA_PROJECT, f.id),
+                )
+            }
+            Stage.GENERATING, Stage.FIXING, Stage.FINISHING -> openWriting(f)
+            else -> if (f.isDone) openDone(f) else openWriting(f)
+        }
     }
 
     private fun openWriting(f: FontEntry) {

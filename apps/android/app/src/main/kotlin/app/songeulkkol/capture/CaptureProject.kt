@@ -13,6 +13,8 @@ class CaptureProject(
     projectName: String,
     main: Executor,
     samples: List<SampleSpec> = SampleSpec.standard,
+    /** 진행 상태가 바뀔 때마다 부른다(홈 카드가 「검수 중」 같은 상태를 보이려고 미러한다). */
+    private val onProgress: (Progress) -> Unit = {},
 ) {
     private val mainSession = CaptureSession(samples)
 
@@ -23,19 +25,58 @@ class CaptureProject(
     val saveQueue = SaveQueue(rootDir, projectId, projectName, main)
     private var isRestored = false
 
-    /** 앱 실행 후 처음 한 번 저장소에서 세션을 복원한다. 이후 호출은 바로 완료된다. main에서 부른다. */
+    /** 앱이 종료돼도 이어 할 수 있게 저장소에 적어 둔 단계(`Progress`). 복원이 끝나면 저장된 값이다. */
+    var progress = Progress()
+        private set
+
+    /** 앱을 다시 켠 뒤 처음 복원에서 읽은, 아직 이어 하지 않은 단계. 화면이 다시 만들어져도 한 번만 이어 하게 [takeResumable]이 비운다. */
+    private var resumable: Progress? = null
+
+    /** 이어 할 단계를 한 번만 돌려준다(회전 같은 화면 재생성에서 생성·조합이 또 돌지 않게). 없으면 `null`. */
+    fun takeResumable(): Progress? = resumable.also { resumable = null }
+
+    /** 단계를 바꾸고 저장한다. 저장 큐에서 차례로 쓴다. */
+    fun setProgress(next: Progress) {
+        progress = next
+        saveQueue.saveProgress(next)
+        onProgress(next)
+    }
+
+    /**
+     * 앱 실행 후 처음 한 번 저장소에서 세션을 복원한다. 이후 호출은 바로 완료된다. main에서 부른다.
+     * 다시 쓰기 중에 종료됐으면 같은 표본 ID로 다시 쓰기 세션도 되살린다(이미 쓴 획은 저장소에 있다).
+     */
     fun restoreIfNeeded(completion: (Result<Unit>) -> Unit) {
         if (isRestored) return completion(Result.success(Unit))
         saveQueue.loadResumeState { result ->
-            completion(
-                result.map { state ->
-                    if (!isRestored) {
-                        mainSession.restore(state)
-                        isRestored = true
-                    }
-                },
-            )
+            saveQueue.loadProgress { saved ->
+                completion(
+                    result.map { state ->
+                        if (!isRestored) {
+                            mainSession.restore(state)
+                            progress = saved
+                            resumable = saved
+                            // 다시 쓰기 목록을 되살리지 못하면 홈 카드가 계속 「이어서 하기」로 남지 않게 단계를 되돌린다.
+                            val fixing = saved.stage == Stage.FIXING || saved.stage == Stage.FINISHING
+                            if (fixing && saved.fix?.let { restoreFix(it, state) } != true) {
+                                resumable = null
+                                setProgress(Progress())
+                            }
+                            isRestored = true
+                        }
+                    },
+                )
+            }
         }
+    }
+
+    private fun restoreFix(fix: FixPlan, state: uniffi.mobile_bridge.ResumeState): Boolean {
+        val specs = fix.characters.toList().mapIndexedNotNull { i, c ->
+            SampleSpec.of(c, fix.groupLabel)?.copy(sampleId = fix.sampleIds.getOrNull(i) ?: return false)
+        }
+        if (specs.size != fix.sampleIds.size) return false
+        session = CaptureSession(specs).apply { restore(state) }
+        return true
     }
 
     /**
@@ -55,6 +96,13 @@ class CaptureProject(
         }
         if (specs.isEmpty()) return false
         session = CaptureSession(specs)
+        // 앱이 종료돼도 같은 글자·표본 ID로 이어 쓰게 목록을 저장한다.
+        setProgress(
+            Progress(
+                stage = Stage.FIXING,
+                fix = FixPlan(specs.joinToString("") { it.character }, specs.map { it.sampleId }, groupLabel),
+            ),
+        )
         return true
     }
 

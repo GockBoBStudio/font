@@ -11,6 +11,7 @@ import androidx.core.graphics.withMatrix
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
 import app.songeulkkol.capture.CellRect
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -88,7 +89,13 @@ class CaptureCanvasView(context: Context) : View(context) {
         val side = min(min(width * 0.8f, height * 0.8f), cellPx * scale).toDouble()
         // 버튼이 모두 위쪽 줄에 있으므로 칸은 가운데가 아니라 글자 줄 바로 아래에 붙인다(큰 화면에서 손이 덜 오가게).
         val top = min(CELL_TOP_GAP_DP * resources.displayMetrics.density, ((height - side) / 2).toFloat())
-        cellRect = CellRect((width - side) / 2, top.toDouble(), side, side)
+        val next = CellRect((width - side) / 2, top.toDouble(), side, side)
+        // 칸 아래 영역이 1픽셀씩 흔들려도(상태줄 높이 반올림) 칸이 옮겨진 것이 아니다. 그때마다 입력을 끊고 다시 그리지 않는다.
+        val old = cellRect
+        if (!old.isEmpty && abs(old.left - next.left) < CELL_JITTER_PX && abs(old.top - next.top) < CELL_JITTER_PX &&
+            abs(old.width - next.width) < CELL_JITTER_PX && abs(old.height - next.height) < CELL_JITTER_PX
+        ) return
+        cellRect = next
         invalidate()
         onCellChanged?.invoke()
     }
@@ -136,6 +143,9 @@ class CaptureCanvasView(context: Context) : View(context) {
 
     companion object {
         private const val CELL_TOP_GAP_DP = 16f
+
+        /** 이보다 작은 칸 위치·크기 변화는 흔들림으로 보고 무시한다(px). */
+        private const val CELL_JITTER_PX = 2.0
         const val CELL_MM = 16f
         const val MM_PER_INCH = 25.4f
 
