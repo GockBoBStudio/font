@@ -1045,6 +1045,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private func rebuildAfterFix() {
         // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
         let fixed = session.writtenSamples.isEmpty ? [session.currentSample] : session.writtenSamples
+        // 검수에서 시작했으면 진행 상태에 그때 고른 조각이 남아 있다(touched). 끝나면 검수로 돌아간다.
+        let fromReview = project.progress.touched
         // 조합은 다시 해도 같은 결과라, 이 동안 앱이 종료되면 이어서 다시 한다.
         var finishing = project.progress
         finishing.stage = .finishing
@@ -1068,10 +1070,23 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
                 let affected = fixed.flatMap { affectedGlyphs(codepoint: $0.syllable)?.samples ?? [] }.reduce(into: [UInt32]()) { if !$0.contains($1) { $0.append($1) } }.prefix(Self.maxChangedShown)
                 let changed = fixed.map(\.character).joined() + affected.compactMap(Unicode.Scalar.init).map { String($0) }.joined()
                 project.endFix()
-                project.setProgress(Progress(stage: .done))
-                screen.dismiss(animated: true) {
-                    guard let nav = self.navigationController else { return }
-                    nav.setViewControllers([nav.viewControllers[0], PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId, changed: changed)], animated: true)
+                let toPreview = {
+                    self.project.setProgress(Progress(stage: .done))
+                    screen.dismiss(animated: true) {
+                        guard let nav = self.navigationController else { return }
+                        nav.setViewControllers([nav.viewControllers[0], PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId, changed: changed)], animated: true)
+                    }
+                }
+                guard fromReview else { return toPreview() }
+                // 검수에서 시작한 다시 쓰기는 검수 화면으로 돌아가 다시 맞춘 글자를 최종 검수한다. 고른 조각은 다시 썼으니 비운다.
+                saveQueue.reviewChars { [weak self] chars in
+                    guard let self else { return }
+                    guard let review = (try? chars.get()).flatMap({ $0.isEmpty ? nil : $0 }) else { return toPreview() }
+                    project.setProgress(Progress(stage: .review, touched: true))
+                    screen.dismiss(animated: true) {
+                        guard let nav = self.navigationController else { return }
+                        nav.setViewControllers([nav.viewControllers[0], ReviewViewController(font: info, chars: review, family: self.fontFamily, fontId: self.fontId)], animated: true)
+                    }
                 }
             case let .failure(error):
                 screen.dismiss(animated: true) { self.showGenerationError(error) { self.rebuildAfterFix() } }

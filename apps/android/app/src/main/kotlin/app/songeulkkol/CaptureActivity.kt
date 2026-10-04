@@ -1156,6 +1156,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private fun rebuildAfterFix() {
         // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
         val fixed = session.writtenSamples.ifEmpty { listOf(session.currentSample) }
+        // 검수에서 시작했으면 진행 상태에 그때 고른 조각이 남아 있다(touched). 끝나면 검수로 돌아간다.
+        val fromReview = project.progress.touched
         // 조합은 다시 해도 같은 결과라, 이 동안 앱이 종료되면 이어서 다시 한다.
         project.setProgress(project.progress.copy(stage = Stage.FINISHING))
         isGenerating = true
@@ -1177,13 +1179,28 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     val affected = fixed.flatMap { affectedGlyphs(it.syllable)?.samples.orEmpty() }.distinct().take(MAX_CHANGED_SHOWN)
                     val changed = fixed.joinToString("") { it.character } + affected.joinToString("") { String(Character.toChars(it.toInt())) }
                     project.endFix()
-                    project.setProgress(Progress(Stage.DONE))
-                    startActivity(
-                        Intent(this, PreviewActivity::class.java)
-                            .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
-                            .putExtra(SongeulkkolApp.EXTRA_PROJECT, key)
-                            .putExtra(PreviewActivity.EXTRA_CHANGED, changed),
-                    )
+                    fun toPreview() {
+                        project.setProgress(Progress(Stage.DONE))
+                        startActivity(
+                            Intent(this, PreviewActivity::class.java)
+                                .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
+                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, key)
+                                .putExtra(PreviewActivity.EXTRA_CHANGED, changed),
+                        )
+                    }
+                    if (!fromReview) return@onSuccess toPreview()
+                    // 검수에서 시작한 다시 쓰기는 검수 화면으로 돌아가 다시 맞춘 글자를 최종 검수한다. 고른 조각은 다시 썼으니 비운다.
+                    saveQueue.reviewChars { chars ->
+                        if (isDestroyed) return@reviewChars
+                        val review = chars.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@reviewChars toPreview()
+                        (application as SongeulkkolApp).reviewChars = review
+                        project.setProgress(Progress(Stage.REVIEW, touched = true))
+                        startActivity(
+                            Intent(this, ReviewActivity::class.java)
+                                .putExtra(PreviewActivity.EXTRA_FAMILY, fontFamily)
+                                .putExtra(SongeulkkolApp.EXTRA_PROJECT, key),
+                        )
+                    }
                 }
                 .onFailure { showFixError(it) }
         }
