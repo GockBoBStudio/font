@@ -882,3 +882,58 @@ final class StoreFixtureTests: XCTestCase {
         }
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+
+/// 폰트 굵기의 출처인 PencilKit 비트맵에서 굵기를 정하는 것은 점의 `size`다(필압은 쓰는 순간 PencilKit이 `size`로 환산해 저장한다).
+/// `force`만 바꿔서는 굵기가 달라지지 않으므로, 필압이 폰트에 들어가려면 원본(`nativeOriginal`)의 `size`가 보존돼야 한다.
+final class PressureThicknessTests: XCTestCase {
+    private let frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+
+    private func darkPixels(_ stroke: PKStroke) throws -> Int {
+        let image = PKDrawing(strokes: [stroke]).image(from: frame, scale: 1)
+        let cg = try XCTUnwrap(image.cgImage)
+        var alpha = [UInt8](repeating: 0, count: 400 * 400)
+        try alpha.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 400, height: 400, bitsPerComponent: 8, bytesPerRow: 400, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+            ctx.draw(cg, in: frame)
+        }
+        return alpha.filter { $0 > 127 }.count
+    }
+
+    private func penStroke(force: CGFloat, size: CGFloat) -> PKStroke {
+        let pts = (0...20).map { i in
+            PKStrokePoint(location: CGPoint(x: 50 + CGFloat(i) * 15, y: 200), timeOffset: Double(i) * 0.008,
+                          size: CGSize(width: size, height: size), opacity: 1, force: force, azimuth: 0, altitude: .pi / 2)
+        }
+        return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: pts, creationDate: Date()))
+    }
+
+    func testPointSizeDrivesThicknessButForceAloneDoesNot() throws {
+        XCTAssertEqual(try darkPixels(penStroke(force: 0.1, size: 6)), try darkPixels(penStroke(force: 4, size: 6)))
+        XCTAssertGreaterThan(try darkPixels(penStroke(force: 1, size: 12)), try darkPixels(penStroke(force: 1, size: 6)))
+    }
+
+    /// 원본이 없어도(공통 획 복원) 저장된 필압이 굵기 차이로 남는다.
+    func testCommonRestoreKeepsPressureThickness() throws {
+        func restored(pressure: CGFloat) throws -> Int {
+            let pk = penStroke(force: pressure * StrokeConverter.maxForce, size: 6)
+            let c = StrokeContext(sampleId: "s", role: .l, syllable: 0xAC00, layout: SampleSpec.prototype[0].layout, cellRect: frame, toolWidth: 6)
+            let common = StrokeConverter.convert(pk, context: c, strokeId: "id", order: 0)
+            let s = SavedStroke(stroke: common, nativeOriginal: nil)
+            return try darkPixels(try XCTUnwrap(StrokeRestorer.restore(s, into: frame, ink: PKInk(.pen, color: .black))))
+        }
+        XCTAssertGreaterThan(try restored(pressure: 1), Int(Double(try restored(pressure: 0.1)) * 1.3))
+    }
+
+    /// 원본으로 복원하면 저장된 `size`가 그대로 유지된다.
+    func testNativeOriginalKeepsSize() throws {
+        let pk = penStroke(force: 1, size: 12)
+        let c = StrokeContext(sampleId: "s", role: .l, syllable: 0xAC00, layout: SampleSpec.prototype[0].layout, cellRect: frame, toolWidth: 6)
+        let common = StrokeConverter.convert(pk, context: c, strokeId: "id", order: 0)
+        let native = try XCTUnwrap(StrokeRestorer.restore(SavedStroke(stroke: common, nativeOriginal: StrokeConverter.nativeOriginal(pk)), into: frame, ink: PKInk(.pen, color: .black)))
+        XCTAssertEqual(try darkPixels(native), try darkPixels(pk), accuracy: 50)
+    }
+}
+#endif

@@ -23,14 +23,19 @@ public enum StrokeRestorer {
         saved.stroke.inputSource == .pencilKitStrokePath ? saved.nativeOriginal : nil
     }
 
+    /// PencilKit `.pen`이 필압을 점 굵기(`size`)로 환산하는 비율. 실기기 Apple Pencil 측정(힘 0.3→4.2일 때 굵기 약 3.0→4.4)에 맞춘 근사다.
+    /// 필압이 없는 점은 굵기를 바꾸지 않는다.
+    private static let pressureWidthGain: CGFloat = 0.5
+
     /// 공통 획 → `PKStroke`. `StrokeConverter.convert`의 역변환이며 필압이 없으면 기본 force를 쓴다.
+    /// 원본이 없어도 필압이 굵기에 남도록 점마다 `size`를 필압으로 키운다.
     private static func fromCommon(_ s: Stroke, savedToCurrent: CGAffineTransform, width: CGFloat, ink: PKInk) -> PKStroke? {
         guard !s.samples.isEmpty else { return nil }
         let points = s.samples.map { p in
             PKStrokePoint(
                 location: CGPoint(x: p.x, y: p.y).applying(savedToCurrent),
                 timeOffset: p.tMs / 1000,
-                size: CGSize(width: width, height: width),
+                size: CGSize(width: width * (1 + pressureWidthGain * CGFloat(p.pressure ?? 0)), height: width * (1 + pressureWidthGain * CGFloat(p.pressure ?? 0))),
                 opacity: 1,
                 force: CGFloat(p.pressure ?? 0.25) * StrokeConverter.maxForce,
                 azimuth: CGFloat(p.azimuthRad ?? 0),

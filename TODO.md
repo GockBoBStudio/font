@@ -22,7 +22,7 @@
 
 - [ ] 지원 기기 후보 선정(확인된 기기는 SM-S937N 한 대와 입력 확인용 태블릿 둘)
 - [ ] 네이티브 입력 기준선 측정: 확보한 한 플랫폼에서 시작해 Apple Pencil·S펜 양쪽을 잰다. 입력 지연 정밀 측정(고속 촬영·Perfetto·Instruments)은 사용자 결정으로 보류 중이다
-- [ ] 필압 굵기: AI 프로젝트(Android)는 화면 비트맵(Ink)으로 입력과 윤곽을 만들어 화면 굵기가 폰트에 들어가게 했다([DEVELOPMENT 「화면 비트맵 윤곽」](docs/DEVELOPMENT.md)). 남은 것: S펜으로 쓴 36자로 필압 굵기 변화가 폰트에 실제로 들어가는지 확인, 그림이 칸 밖(여백 1/4)으로 나간 경우, iOS(PencilKit `PKDrawing.image`로 같은 `SampleBitmap` 계약을 채우고 AI 경로를 만든 뒤), 규칙 기반 236자 프로젝트는 고정 굵기 그대로
+- [ ] 필압 굵기: AI 프로젝트는 화면 비트맵(Ink·PencilKit)으로 입력과 윤곽을 만들어 화면 굵기가 폰트에 들어가게 했다([DEVELOPMENT 「화면 비트맵 윤곽」](docs/DEVELOPMENT.md)). iOS는 실기기 Apple Pencil 측정으로 force 0.3~4.17(`maxForce` 맞음)에 점 size 3.0~4.4가 따라가는 것까지 확인했고, 원본 없는 획은 `StrokeRestorer.fromCommon`이 필압으로 size를 키운다(계수 0.5, 근사). 남은 것: 쓴 36자로 만든 TTF에서 굵기 변화 비교(Android S펜 포함), 그림이 칸 밖(여백 1/4)으로 나간 경우, 규칙 기반 236자 프로젝트는 고정 굵기 그대로
 
 다음 단계 조건: 전체 경로가 한 번은 작동해야 한다. 입력 지연 기준선은 병행 측정한다. 측정에서 예산을 넘으면 작성 화면 통합 방식부터 고친다.
 
@@ -127,4 +127,4 @@ AI로 만들기는 생성과 보상형 광고(AdMob)를 나란히 진행하고, 
 - [ ] Play Console 데이터 보안 양식과 광고 ID 선언(광고 SDK가 `AD_ID` 권한을 병합한다), 개인정보 처리방침.
 - [ ] GDPR 지역 출시 시 UMP 동의 화면.
 - [ ] 실기기에서 광고를 보는 동안 AI 생성이 계속 도는지, 생성이 광고보다 먼저 끝나거나 늦게 끝나는 경우를 확인한다(에뮬레이터는 TFLite가 `SIGILL`로 죽어 생성 자체를 돌릴 수 없다).
-- [ ] iOS는 AI 흐름 이식 때 광고를 함께 정한다.
+- [ ] iOS 광고: 보상형 광고는 붙었다(GoogleMobileAds, 테스트 ID). 출시 전: `Local.xcconfig`에 실제 AdMob ID, README·스토어 문구, App Store 선언, ATT/UMP, 광고 흐름 실기기 확인
