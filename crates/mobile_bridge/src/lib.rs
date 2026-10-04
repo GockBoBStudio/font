@@ -168,11 +168,6 @@ pub fn judge_slots(slots: Vec<SlotCandidates>, slot_score: f64, dilate: u32) -> 
         .collect()
 }
 
-#[uniffi::export]
-pub fn core_version() -> String {
-    format!("font_core {} / contract v{}", font_core::ENGINE_VERSION, ink_contract::SCHEMA_VERSION)
-}
-
 /// 호스트가 만드는 `Stroke`·`CommandEnvelope`의 `schema_version`. 리터럴로 쓰지 않는다.
 #[uniffi::export]
 pub fn schema_version() -> u32 {
@@ -354,12 +349,6 @@ pub fn affected_glyphs(codepoint: u32) -> Option<AffectedGlyphs> {
     let all = font_core::coverage::affected(target, font_core::glyphs::MODEL);
     let step = all.len().div_ceil(AFFECTED_SAMPLES).max(1);
     Some(AffectedGlyphs { count: all.len() as u32, samples: all.iter().step_by(step).map(|s| s.codepoint()).collect() })
-}
-
-/// FFI 관통 확인용 TTF(가 = 사각형).
-#[uniffi::export]
-pub fn build_smoke_font() -> Result<Vec<u8>, BridgeError> {
-    Ok(font_core::ttf::smoke_font()?)
 }
 
 #[derive(Debug, Clone, Copy, uniffi::Record)]

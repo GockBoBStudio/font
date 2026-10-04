@@ -63,8 +63,6 @@ Android 에뮬레이터 스모크: debug 빌드는 손가락·마우스 입력�
 
 iPad 실기기 실행은 `apps/ios/Local.xcconfig`에 `DEVELOPMENT_TEAM = <팀 ID>`를 적고 Xcode에서 한다.
 
-앱의 "스모크" 버튼은 Rust가 만든 TTF(가 = 사각형)를 앱 안에서 렌더링해 네이티브→FFI→TTF 경로를 확인한다.
-
 ## 골격 단계의 결정
 
 골격을 만들며 정한 사항이다. **잠정**은 실측·정책 검토 뒤 다시 정하며, 확정할 항목은 [TODO.md 1단계](../TODO.md#1단계--최소-프로토타입)에서 추적한다.
