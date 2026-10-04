@@ -347,6 +347,23 @@ class SaveQueueTest {
         assertEquals("각", await<String> { queue.rewriteChars("각", it) })
     }
 
+    /** 검수 조각: 고른 조각(슬롯 번호)만 다시 쓸 글자가 된다. 고르지 않으면 목록이 없고, 역할별 폰트는 만들기 전에는 없다. */
+    @Test
+    fun rewriteSlotsListsOnlyThePickedPiece() {
+        val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }
+        val queue = queue()
+        session.writeGak(queue)
+        // 같은 조각이면 글자가 달라도 번호가 같다(갂·낚의 ㄲ).
+        val ids = uniffi.mobile_bridge.slotIdsOf(listOf('갂'.code.toUInt(), '낚'.code.toUInt()))
+        assertEquals(ids[2], ids[5])
+        assertEquals("", await<String> { queue.rewriteSlots(emptyList(), it) })
+        // 각의 초성만 고르면 그 조각을 쓴 글자(각)만 다시 쓴다.
+        val gak = uniffi.mobile_bridge.slotIdsOf(listOf('각'.code.toUInt()))
+        assertEquals("각", await<String> { queue.rewriteSlots(listOf(gak[0]), it) })
+        // 만들기 전에는 역할별 폰트가 없다(앱은 글자 전체를 칠한다).
+        assertTrue(await<List<ByteArray>> { queue.reviewRoleFonts(it) }.isEmpty())
+    }
+
     @Test
     fun generateAiPassesServerFailureThrough() {
         val session = CaptureSession(SampleSpec.prototype).apply { skipTo("각") }

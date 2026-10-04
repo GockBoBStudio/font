@@ -13,7 +13,10 @@ use ink_contract::Stroke;
 
 use crate::{
     consensus::{agreement, decide, Decision, Thresholds},
-    coverage::{covered, generation_plan, plan_sources, review_plan, rewrite_list, slots, CandidatePlan, Slot},
+    coverage::{
+        covered, generation_plan, plan_sources, review_plan, rewrite_list, rewrite_slot_list, slot_by_id, slots,
+        CandidatePlan, Slot,
+    },
     glyphs::{slot_samples, taken_slots, AiPiece, MODEL},
     jamo::Syllable,
     outline::{stroke_outline, EmBox, Outline},
@@ -366,14 +369,33 @@ pub fn review_chars(strokes: &[Stroke]) -> Vec<char> {
 /// 검수에서 잘못이라고 고른 글자의 슬롯 조각을 만든 음절, 곧 다시 쓸 글자(`coverage::rewrite_list`).
 pub fn rewrite_chars(strokes: &[Stroke], touched: &[char]) -> Vec<char> {
     let (plan, _) = plan_for(strokes);
+    let touched: Vec<Syllable> = touched.iter().filter_map(|&c| Syllable::decompose(c as u32)).collect();
+    rewrite_list(&touched, &plan_sources(&plan), &written_from(strokes)).into_iter().map(|s| s.to_char()).collect()
+}
+
+/// 검수에서 고른 조각(슬롯 번호, `coverage::slot_id`)만 만든 음절, 곧 다시 쓸 글자. 글자 단위(`rewrite_chars`)와 달리 고르지 않은
+/// 부분의 출처는 넣지 않는다. 출처를 모르는 슬롯은 그 슬롯을 가진 검수 글자 자신을 쓴다.
+pub fn rewrite_chars_for_slots(strokes: &[Stroke], slot_ids: &[u32]) -> Vec<char> {
+    let (plan, written) = plan_for(strokes);
+    let review = review_plan(&plan, &written);
+    let picked: Vec<(Slot, Option<Syllable>)> = slot_ids
+        .iter()
+        .filter_map(|&id| {
+            let slot = slot_by_id(id)?;
+            Some((slot, review.iter().copied().find(|s| slots(*s, MODEL).contains(&slot))))
+        })
+        .collect();
+    rewrite_slot_list(&picked, &plan_sources(&plan), &written_from(strokes)).into_iter().map(|s| s.to_char()).collect()
+}
+
+/// 쓴 슬롯 → 그 슬롯의 윤곽을 낸 표본의 음절.
+fn written_from(strokes: &[Stroke]) -> BTreeMap<Slot, Syllable> {
     let by_sample: BTreeMap<&str, Syllable> =
         strokes.iter().filter_map(|s| Some((s.sample_id.as_str(), Syllable::decompose(s.syllable)?))).collect();
-    let written_from: BTreeMap<Slot, Syllable> = slot_samples(strokes, MODEL)
+    slot_samples(strokes, MODEL)
         .into_iter()
         .filter_map(|(slot, sample)| Some((slot, *by_sample.get(sample.as_str())?)))
-        .collect();
-    let touched: Vec<Syllable> = touched.iter().filter_map(|&c| Syllable::decompose(c as u32)).collect();
-    rewrite_list(&touched, &plan_sources(&plan), &written_from).into_iter().map(|s| s.to_char()).collect()
+        .collect()
 }
 
 const SEG_MAGIC: &[u8; 4] = b"SEGP";

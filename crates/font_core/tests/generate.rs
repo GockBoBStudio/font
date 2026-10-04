@@ -1,8 +1,9 @@
 //! `fixtures/ink/layouts_6.json`(가·고·과·각·국·곽·값)으로 획 → 컴포넌트 → 음절 composite → TTF 경로를 검사한다.
 
 use font_core::{
+    coverage::Rules,
     coverage::Slot,
-    glyphs::{generate, GenerateError},
+    glyphs::{components, generate, role_fonts, GenerateError, MODEL},
     outline::{EmBox, Outline},
     ttf::{build_font, validate, FontSpec, GlyphShape, GlyphSpec, TtfError, BASE_VERSION},
 };
@@ -257,4 +258,32 @@ fn initial_component_is_shared_only_within_a_vowel_group() {
     assert_ne!(initial('가'), initial('각'));
     // ㅗ와 ㅛ는 같은 묶음이라 공유한다.
     assert_eq!(initial('고'), initial('교'));
+}
+
+#[test]
+fn role_fonts_split_each_syllable_into_its_roles_and_stack_to_the_whole_glyph() {
+    let strokes = fixture_strokes();
+    let whole = generate(&strokes, "테스트", 0).unwrap();
+    let chars = ['가', '각', '값'];
+    let fonts = role_fonts(components(&strokes, MODEL, EmBox::DEFAULT), &[], Rules::NONE, &chars, 0).unwrap();
+    assert_eq!(fonts.len(), 3);
+    for (role, ttf) in fonts.iter().enumerate() {
+        let v = validate(ttf).unwrap();
+        // 받침이 없는 `가`는 종성 폰트에 없다. 나머지는 모두 있다.
+        let want: Vec<char> = if role == 2 { vec!['각', '값'] } else { chars.to_vec() };
+        let mut got = v.mapped.clone();
+        got.sort();
+        let mut want = want;
+        want.sort();
+        assert_eq!(got, want, "역할 {role}");
+    }
+    // 세 폰트가 각각 참조한 컴포넌트 수를 합치면 합성 글리프가 참조한 수와 같다.
+    for ch in chars {
+        let parts: usize = fonts
+            .iter()
+            .filter(|f| validate(f).unwrap().mapped.contains(&ch))
+            .map(|f| component_gids(f, ch).len())
+            .sum();
+        assert_eq!(parts, component_gids(&whole.ttf, ch).len(), "{ch}");
+    }
 }

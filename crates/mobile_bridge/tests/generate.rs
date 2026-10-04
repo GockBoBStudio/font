@@ -296,3 +296,39 @@ fn review_chars_and_rewrite_list_follow_the_written_strokes() {
     let list = store.rewrite_chars("fixture-project".into(), vec![review[0]]).unwrap();
     assert!(!list.is_empty() && list.len() <= 3 && list.windows(2).all(|w| w[0] < w[1]));
 }
+
+/// 검수 화면용 역할별 폰트: 조합 폰트를 게시할 때 함께 게시되어 앱이 읽을 수 있고, 폰트가 새 리비전이 되면 옛 것은 쓰지 않는다.
+#[test]
+fn composed_font_publishes_role_fonts_for_the_review_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = StoreHandle::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    store.create_project("fixture-project".into(), "테스트".into()).unwrap();
+    let cmds = ink_contract::fixtures::commands("layouts_6.json");
+    let (last, early) = cmds.split_last().unwrap();
+    for env in early.iter().cloned() {
+        store.apply(env).unwrap();
+    }
+    // 만들기 전에는 역할별 폰트가 없다. 만든 뒤에는 초·중·종성 순 세 개가 있다.
+    assert!(store.review_role_fonts("fixture-project".into()).unwrap().is_empty());
+    store.build_composed_font("fixture-project".into(), "조합".into(), early.len() as u64, golden_response()).unwrap();
+    let roles = store.review_role_fonts("fixture-project".into()).unwrap();
+    assert_eq!(roles.len(), 3);
+    for ttf in &roles {
+        font_core::ttf::validate(ttf).unwrap();
+    }
+    // 획이 더 커밋된 뒤 역할별 폰트 없이 폰트만 새 리비전으로 게시되면, 옛 역할별 폰트는 현재 글자와 어긋나므로 쓰지 않는다.
+    store.apply(last.clone()).unwrap();
+    store.generate("fixture-project".into(), "테스트".into()).unwrap();
+    assert!(store.review_role_fonts("fixture-project".into()).unwrap().is_empty());
+    // 같은 리비전에서 다시 만들어도 마찬가지다: 일반 생성은 역할별 폰트를 만들지 않으므로 이전 묶음과 짝이 맞지 않는다.
+    let revision = cmds.len() as u64;
+    store.build_composed_font("fixture-project".into(), "조합".into(), revision, golden_response()).unwrap();
+    assert_eq!(store.review_role_fonts("fixture-project".into()).unwrap().len(), 3);
+    store.generate("fixture-project".into(), "테스트".into()).unwrap();
+    assert!(store.review_role_fonts("fixture-project".into()).unwrap().is_empty(), "같은 리비전의 다른 TTF");
+    // 같은 슬롯이면 글자가 달라도 번호가 같다(갂·낚의 ㄲ). 완성형이 아닌 글자는 세 칸 모두 -1이다.
+    let ids = mobile_bridge::slot_ids_of(vec!['갂' as u32, '낚' as u32, 'a' as u32]);
+    assert_eq!(ids.len(), 9);
+    assert_eq!(ids[2], ids[5]);
+    assert_eq!(&ids[6..], &[-1, -1, -1]);
+}

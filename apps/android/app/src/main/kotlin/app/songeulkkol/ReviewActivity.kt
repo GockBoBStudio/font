@@ -24,10 +24,12 @@ import app.songeulkkol.ui.label
 import app.songeulkkol.ui.outlineButton
 import app.songeulkkol.ui.primaryButton
 import app.songeulkkol.ui.roundRect
+import app.songeulkkol.ui.showPopover
 import app.songeulkkol.ui.squareButton
 import app.songeulkkol.ui.textButton
 import app.songeulkkol.ui.titleBlock
 import java.io.File
+import uniffi.mobile_bridge.slotIdsOf
 
 /** 가로 폭에 맞춰 정사각형이 되는 칸. */
 private class SquareFrame(context: Context) : FrameLayout(context) {
@@ -35,21 +37,30 @@ private class SquareFrame(context: Context) : FrameLayout(context) {
 }
 
 /**
- * AI가 만든 조각을 새로 맞춘 글자를 한눈에 보고 잘못된 것을 누르는 검수 화면(AI 만들기의 마지막 확인).
+ * AI가 만든 조각을 새로 맞춘 글자를 한눈에 보고 잘못된 조각을 고르는 검수 화면(AI 만들기의 마지막 확인).
  *
  * 글자는 AI가 만든 음절 그대로가 아니라 초·중·종성 조각을 다른 글자의 것과 맞춘 것이라, 조각 분리가 틀리면 어색하게 보인다.
- * 위쪽 도구줄에 「N자 다시 쓰기」(표시한 글자의 초·중·종성 조각을 만든 글자를 다시 쓰게 한다, `SaveQueue.rewriteChars`)와
+ * 글자를 누르면 큰 글자와 「초·중·종」 칩이 뜬다. 칩은 여럿 고를 수 있고 누르는 즉시 적용된다(바깥을 누르면 닫힐 뿐 선택은 그대로다).
+ * 고른 조각은 같은 조각을 가진 다른 글자에서도 그 부분의 획만 칠해져(역할별 폰트를 겹쳐 그린다) 이미 표시한 줄 알 수 있고, 나머지 부분은 따로 본다.
+ * 위쪽 도구줄에 「N조각 다시 쓰기」(고른 조각의 출처 글자만 다시 쓰게 한다, `SaveQueue.rewriteSlots`)와
  * 「다음 단계」(지금 폰트로 미리보기·내보내기)가 있다. 다 쓰고 나면 다시 검수하지 않고 곧바로 폰트를 만든다(`CaptureActivity.finishFix`).
- * 만들지 못한 글자는 처음부터 표시하고 「못 만듦」이라고 적는다.
+ * 만들지 못한 글자는 처음부터 모든 조각을 표시하고 「못 만듦」이라고 적는다. 역할별 폰트가 없으면 글자 전체를 칠한다.
  */
 class ReviewActivity : ComponentActivity() {
     private lateinit var font: PreviewInfo
     private lateinit var chars: List<String>
-    private val touched = linkedSetOf<String>()
+    /** 고른 조각의 슬롯 번호(`slotIdsOf`). 같은 조각이면 글자가 달라도 번호가 같다. */
+    private val selected = linkedSetOf<Int>()
+    /** 글자마다 초·중·종성 슬롯 번호(없으면 -1). */
+    private val slotsOf = mutableMapOf<String, IntArray>()
+    /** 초·중·종성 순 역할별 폰트. 읽기 전·없으면 `null`이라 글자 전체로 그린다. */
+    private var roleFaces: List<Typeface>? = null
+    private lateinit var fullFace: Typeface
+    private var openGlyph: Pair<String, List<TextView>>? = null
     private lateinit var rewriteButton: Button
     private lateinit var nextButton: Button
     private lateinit var subView: TextView
-    private val cells = mutableMapOf<String, Pair<FrameLayout, TextView>>()
+    private val cells = mutableMapOf<String, Pair<FrameLayout, List<TextView>>>()
     private val badges = mutableMapOf<String, TextView>()
     private val missing = mutableSetOf<String>()
     private val key by lazy { intent.getStringExtra(SongeulkkolApp.EXTRA_PROJECT) ?: FontLibrary.LEGACY_ID }
@@ -65,8 +76,10 @@ class ReviewActivity : ComponentActivity() {
         // 조각을 못 떼 만들지 못한 글자는 시스템 글꼴로 멀쩡히 보이므로 처음부터 표시해 둔다. 수정하기가 그 조각의 출처 글자를 다시 쓰게 한다.
         val mapped = font.mapped
         if (mapped != null) missing.addAll(chars.filter { it !in mapped })
-        val saved = savedInstanceState?.getStringArrayList(STATE_TOUCHED)
-        if (saved != null) touched.addAll(saved) else touched.addAll(missing)
+        val ids = slotIdsOf(chars.map { it.codePointAt(0).toUInt() })
+        chars.forEachIndexed { i, c -> slotsOf[c] = intArrayOf(ids[3 * i], ids[3 * i + 1], ids[3 * i + 2]) }
+        val saved = savedInstanceState?.getIntegerArrayList(STATE_SELECTED)
+        if (saved != null) selected.addAll(saved) else missing.forEach { selected.addAll(slotsOf.getValue(it).filter { id -> id >= 0 }) }
 
         val typeface = runCatching {
             reviewDir.deleteRecursively()
@@ -77,6 +90,19 @@ class ReviewActivity : ComponentActivity() {
         if (typeface == null) {
             Toast.makeText(this, "만든 폰트를 읽지 못했어요. 작성 화면에서 다시 만들어 주세요.", Toast.LENGTH_LONG).show()
             return finish()
+        }
+        fullFace = typeface
+        (application as SongeulkkolApp).project(key).saveQueue.reviewRoleFonts { result ->
+            if (isDestroyed) return@reviewRoleFonts
+            roleFaces = result.getOrNull()?.takeIf { it.size == 3 }?.let { fonts ->
+                runCatching {
+                    fonts.mapIndexed { role, bytes ->
+                        Typeface.Builder(File(reviewDir, "review-role$role-r${font.revision}.ttf").apply { writeBytes(bytes) }).build()
+                    }
+                }.getOrNull()
+            }
+            // 역할별 폰트가 있으면 칸마다 글자 전체 대신 세 겹으로 바꿔 그린다.
+            cells.keys.forEach(::paint)
         }
 
         val tablet = isTablet
@@ -108,23 +134,16 @@ class ReviewActivity : ComponentActivity() {
 
         val grid = GridLayout(this).apply { columnCount = columns }
         for (c in chars) {
-            val glyph = TextView(this).apply {
-                this.text = c
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (tablet) 46f else 30f)
-                setTextColor(Theme.INK)
-                this.typeface = typeface
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-            }
+            val glyph = glyphLayers(c, if (tablet) 46f else 30f)
             val badge = TextView(this).apply {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (tablet) 12f else 10f)
                 setTextColor(Theme.ACCENT)
                 gravity = Gravity.CENTER
             }
             val cell = SquareFrame(this).apply {
-                addView(glyph, FrameLayout.LayoutParams(-1, -1))
+                glyph.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) }
                 addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(4), dp(6), 0) })
-                setOnClickListener { toggle(c) }
+                setOnClickListener { showChips(c) }
             }
             cells[c] = cell to glyph
             badges[c] = badge
@@ -155,25 +174,94 @@ class ReviewActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList(STATE_TOUCHED, ArrayList(touched))
+        outState.putIntegerArrayList(STATE_SELECTED, ArrayList(selected))
     }
 
-    private fun toggle(c: String) {
-        if (!touched.remove(c)) touched.add(c)
-        paint(c)
+    private val roleNames = listOf("초성", "중성", "종성")
+
+    /** 글자 하나를 같은 칸에 겹쳐 그릴 글자판 4장: 글자 전체 1장, 초·중·종성 3장. 어느 쪽을 보일지는 [paintLayers]가 정한다. */
+    private fun glyphLayers(c: String, sp: Float): List<TextView> = List(4) {
+        TextView(this).apply {
+            text = c
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+            setTextColor(Theme.INK)
+            typeface = fullFace
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+    }
+
+    /** 역할별 폰트가 있으면 세 겹을 조각마다 칠하고, 없으면 글자 전체를 하나라도 골랐을 때 칠한다. */
+    private fun paintLayers(c: String, layers: List<TextView>) {
+        val ids = slotsOf[c] ?: return
+        // 만들지 못한 글자는 역할별 폰트에 없어 세 겹이 모두 시스템 글꼴로 글자 전체를 덧그리므로 글자 전체로 칠한다.
+        val faces = if (c in missing) null else roleFaces
+        layers[0].visibility = if (faces == null) View.VISIBLE else View.INVISIBLE
+        layers[0].setTextColor(if (ids.any { it in selected }) Theme.ACCENT else Theme.INK)
+        for (role in 0..2) {
+            val layer = layers[role + 1]
+            // 그 역할이 없는 글자(받침 없는 음절의 종성)는 폰트에 없어 시스템 글꼴이 글자 전체를 덧그리므로 숨긴다.
+            layer.visibility = if (faces == null || ids[role] < 0) View.INVISIBLE else View.VISIBLE
+            if (faces != null) layer.typeface = faces[role]
+            layer.setTextColor(if (ids[role] in selected) Theme.ACCENT else Theme.INK)
+        }
+    }
+
+    /** 칩을 누를 때마다 바로 적용한다. 같은 조각을 가진 모든 칸과 열려 있는 큰 글자를 함께 다시 칠한다. */
+    private fun toggleSlot(id: Int) {
+        if (!selected.remove(id)) selected.add(id)
+        cells.keys.forEach(::paint)
+        openGlyph?.let { (c, layers) -> paintLayers(c, layers) }
         refresh()
     }
 
+    /** 칸을 누르면 큰 글자와 초·중·종성 칩을 띄운다. 확인 버튼은 없고, 바깥을 누르면 닫히며 선택은 그대로다. */
+    private fun showChips(c: String) {
+        val ids = slotsOf[c] ?: return
+        val big = glyphLayers(c, 96f)
+        val frame = FrameLayout(this).apply { big.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+        val chips = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        val chipViews = mutableListOf<TextView>()
+        fun paintChips() = chipViews.forEachIndexed { k, chip ->
+            val role = (0..2).filter { ids[it] >= 0 }[k]
+            val on = ids[role] in selected
+            chip.background = if (on) roundRect(Theme.SELECTED_BG, 12f, Theme.ACCENT, 2f) else roundRect(Theme.SURFACE, 12f, Theme.LINE)
+            chip.setTextColor(if (on) Theme.ACCENT else Theme.INK)
+        }
+        for (role in 0..2) {
+            if (ids[role] < 0) continue
+            val chip = label(roleNames[role], 16f, Theme.INK, bold = true).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { toggleSlot(ids[role]); paintChips() }
+            }
+            chipViews += chip
+            chips.addView(chip, LinearLayout.LayoutParams(dp(72), dp(44)).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(frame, LinearLayout.LayoutParams(dp(140), dp(140)))
+            addView(label("이상한 부분을 모두 눌러 표시하세요", 14f, Theme.SUB), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(chips, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        }
+        openGlyph = c to big
+        paintLayers(c, big)
+        paintChips()
+        showPopover(content, cells[c]?.first, 300).setOnDismissListener { openGlyph = null }
+    }
+
     private fun clearAll() {
-        val old = touched.toList()
-        touched.clear()
-        old.forEach(::paint)
+        selected.clear()
+        cells.keys.forEach(::paint)
+        openGlyph?.let { (c, layers) -> paintLayers(c, layers) }
         refresh()
     }
 
     private fun paint(c: String) {
-        val on = c in touched
-        val (cell, _) = cells[c] ?: return
+        val ids = slotsOf[c] ?: return
+        val on = ids.any { it in selected }
+        val (cell, layers) = cells[c] ?: return
+        paintLayers(c, layers)
         cell.background = if (on) roundRect(Theme.SELECTED_BG, 10f, Theme.ACCENT, 3f) else roundRect(Theme.SURFACE, 10f, Theme.LINE)
         badges[c]?.apply {
             visibility = if (on) View.VISIBLE else View.GONE
@@ -181,20 +269,22 @@ class ReviewActivity : ComponentActivity() {
                 text = "못 만듦"
                 background = null
             } else {
-                text = "✓"
+                // 어느 조각을 골랐는지 적는다(초·종 …).
+                text = (0..2).filter { ids[it] in selected }.joinToString("·") { roleNames[it].take(1) }
                 setTextColor(Color.WHITE)
                 background = roundRect(Theme.ACCENT, 11f)
                 minWidth = dp(22)
                 minHeight = dp(22)
+                setPadding(dp(6), 0, dp(6), 0)
             }
         }
     }
 
     private fun refresh() {
-        val n = touched.size
-        subView.text = if (isTablet) "${chars.size}자" else "${chars.size}자 중 ${n}자 표시"
-        rewriteButton.text = if (isTablet) (if (n == 0) "다시 쓰기" else "표시한 ${n}자 다시 쓰기") else "${n}자 다시 쓰기"
-        // 표시한 글자가 없으면 다시 쓸 것이 없다. 그대로 쓰려면 「다음 단계」.
+        val n = selected.size
+        subView.text = if (isTablet) "${chars.size}자" else "${chars.size}자 · ${n}조각 표시"
+        rewriteButton.text = if (isTablet) (if (n == 0) "다시 쓰기" else "표시한 ${n}조각 다시 쓰기") else "${n}조각 다시 쓰기"
+        // 표시한 조각이 없으면 다시 쓸 것이 없다. 그대로 쓰려면 「다음 단계」.
         rewriteButton.enabledLook(n > 0)
     }
 
@@ -208,18 +298,18 @@ class ReviewActivity : ComponentActivity() {
         finish()
     }
 
-    /** 표시한 글자의 조각을 만든 글자를 다시 쓰러 간다. 다 쓰면 작성 화면이 바로 폰트를 다시 조합해 미리보기로 보낸다. */
+    /** 표시한 조각의 출처 글자만 다시 쓰러 간다. 다 쓰면 작성 화면이 바로 폰트를 다시 조합해 미리보기로 보낸다. */
     private fun rewrite() {
         rewriteButton.enabledLook(false)
         val app = application as SongeulkkolApp
         val project = app.project(key)
-        project.saveQueue.rewriteChars(touched.joinToString("")) { result ->
-            rewriteButton.enabledLook(touched.isNotEmpty())
-            if (isDestroyed) return@rewriteChars
+        project.saveQueue.rewriteSlots(selected.toList()) { result ->
+            rewriteButton.enabledLook(selected.isNotEmpty())
+            if (isDestroyed) return@rewriteSlots
             val list = result.getOrNull()?.toList().orEmpty()
             if (list.isEmpty() || !project.beginFix(list, "다시 쓰기")) {
                 Toast.makeText(this, "다시 쓸 글자를 정하지 못했어요. 잠시 뒤 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
-                return@rewriteChars
+                return@rewriteSlots
             }
             finish()
         }
@@ -231,6 +321,6 @@ class ReviewActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val STATE_TOUCHED = "touched"
+        const val STATE_SELECTED = "selected"
     }
 }

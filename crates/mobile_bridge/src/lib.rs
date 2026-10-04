@@ -199,6 +199,21 @@ pub struct Decomposed {
     pub t_char: Option<String>,
 }
 
+/// 글자의 초·중·종성 슬롯 번호(글자마다 세 칸씩 이어 붙이고, 없으면 -1). 같은 슬롯이면 글자가 달라도 번호가 같다.
+/// 완성형 음절이 아닌 글자는 세 칸 모두 -1이다.
+#[uniffi::export]
+pub fn slot_ids_of(codepoints: Vec<u32>) -> Vec<i32> {
+    codepoints
+        .into_iter()
+        .flat_map(|cp| {
+            let ids = font_core::jamo::Syllable::decompose(cp)
+                .map(font_core::coverage::syllable_slot_ids)
+                .unwrap_or_default();
+            ids.map(|id| id.map_or(-1, |i| i as i32))
+        })
+        .collect()
+}
+
 /// 완성형 음절이 아니면 `None`.
 #[uniffi::export]
 pub fn decompose(codepoint: u32) -> Option<Decomposed> {
@@ -338,6 +353,37 @@ pub struct AffectedGlyphs {
 const AI_RESPONSE_KIND: &str = "ai_response";
 /// 분할 모델 판이 고른 조각(`font_core::ai_font::encode_choices`). 같은 응답의 것일 때만 쓴다.
 const AI_SEG_KIND: &str = "ai_seg";
+/// 검수 화면용 역할별 폰트 묶음(초·중·종성). 한 파일이라 한 번에 게시되고, 머리에 짝인 TTF의 해시가 있어 그 TTF와 같을 때만 쓴다.
+const REVIEW_ROLES_KIND: &str = "review_roles";
+const REVIEW_ROLES_MAGIC: &[u8; 4] = b"RVRF";
+
+/// `RVRF`, 짝인 TTF 해시(u64), 폰트 3개마다 길이(u32)와 바이트. little-endian.
+fn pack_role_fonts(ttf: &[u8], fonts: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = REVIEW_ROLES_MAGIC.to_vec();
+    out.extend_from_slice(&font_core::ai_font::response_hash(ttf).to_le_bytes());
+    for font in fonts {
+        out.extend_from_slice(&(font.len() as u32).to_le_bytes());
+        out.extend_from_slice(font);
+    }
+    out
+}
+
+/// `pack_role_fonts`의 역. 짝인 TTF가 `ttf`가 아니거나 형식이 맞지 않으면 `None`.
+fn unpack_role_fonts(bytes: &[u8], ttf: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let rest = bytes.strip_prefix(REVIEW_ROLES_MAGIC)?;
+    let (hash, mut rest) = rest.split_at_checked(8)?;
+    if u64::from_le_bytes(hash.try_into().ok()?) != font_core::ai_font::response_hash(ttf) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for _ in 0..3 {
+        let (len, tail) = rest.split_at_checked(4)?;
+        let (font, tail) = tail.split_at_checked(u32::from_le_bytes(len.try_into().ok()?) as usize)?;
+        out.push(font.to_vec());
+        rest = tail;
+    }
+    rest.is_empty().then_some(out)
+}
 
 /// 미리보기에 보여 줄 대표 글자 수의 상한.
 const AFFECTED_SAMPLES: usize = 8;
@@ -717,6 +763,29 @@ impl StoreHandle {
         Ok(font_core::ai_font::rewrite_chars(&snapshot.strokes, &touched).into_iter().map(|c| c as u32).collect())
     }
 
+    /// 검수에서 고른 조각(`slot_ids`, `slot_ids_of`가 준 번호)만 만든 글자, 곧 다시 쓸 글자(코드 포인트 순, 중복 없음).
+    /// `rewrite_chars`와 달리 고르지 않은 초·중·종성의 출처는 넣지 않는다.
+    pub fn rewrite_slots(&self, project_id: String, slot_ids: Vec<u32>) -> Result<Vec<u32>, BridgeError> {
+        let snapshot = self.lock().generation_snapshot(&project_id)?;
+        Ok(font_core::ai_font::rewrite_chars_for_slots(&snapshot.strokes, &slot_ids)
+            .into_iter()
+            .map(|c| c as u32)
+            .collect())
+    }
+
+    /// 마지막으로 게시한 검수용 역할별 폰트(초성·중성·종성 순 TTF). 없으면 빈 목록이다(앱은 글자 통째 표시로 보인다).
+    /// 지금 게시된 TTF와 짝인 묶음일 때만 돌려준다. 같은 리비전에서 다시 만들었거나 새 리비전에서 묶음을 만들지·게시하지 못했으면
+    /// 옛 묶음이 남아 있어도 빈 목록이다(검수 글자·조각이 바뀌었는데 옛 폰트로 그리면 현재 폰트와 어긋난다).
+    pub fn review_role_fonts(&self, project_id: String) -> Result<Vec<Vec<u8>>, BridgeError> {
+        let (ttf, roles) = {
+            let store = self.lock();
+            (store.artifact_path(&project_id, "ttf")?, store.artifact_path(&project_id, REVIEW_ROLES_KIND)?)
+        };
+        let read = |path: Option<std::path::PathBuf>| path.and_then(|p| std::fs::read(p).ok());
+        let (Some(ttf), Some(roles)) = (read(ttf), read(roles)) else { return Ok(Vec::new()) };
+        Ok(unpack_role_fonts(&roles, &ttf).unwrap_or_default())
+    }
+
     /// 보관한 AI 응답과 현재 활성 획으로 조합만 다시 해 게시한다. AI 모델은 돌리지 않는다.
     /// 보관본이 없으면 쓴 획만으로 만든다. `bitmaps`는 `build_composed_font_seg`와 같다. 생성끼리는 `generate`와 같은 순서 규칙을 따른다.
     pub fn rebuild_composed_font(
@@ -806,14 +875,24 @@ fn compose(
         font_core::glyphs::MODEL,
         font_core::outline::EmBox::DEFAULT,
     );
-    Ok(font_core::glyphs::generate_with_components(
+    // 검수 글자만 역할별로 칠할 수 있게 한 벌 더 만든다. 못 만들어도 폰트 생성은 성공이고, 앱은 글자 통째 표시로 돌아간다.
+    // AI 조각이 없는 조합(규칙 기반 236자 등)은 검수 화면이 없으므로 만들지 않는다.
+    let role_ttfs = if pieces.is_empty() {
+        Vec::new()
+    } else {
+        let review: Vec<char> = font_core::ai_font::review_chars(&snapshot.strokes);
+        font_core::glyphs::role_fonts(components.clone(), pieces, rules, &review, snapshot.revision).unwrap_or_default()
+    };
+    let mut generated = font_core::glyphs::generate_with_components(
         &snapshot.strokes,
         components,
         pieces,
         family,
         snapshot.revision,
         rules,
-    )?)
+    )?;
+    generated.role_ttfs = role_ttfs;
+    Ok(generated)
 }
 
 impl StoreHandle {
@@ -853,13 +932,23 @@ impl StoreHandle {
         revision: u64,
         generated: font_core::glyphs::Generated,
     ) -> Result<GenerationResult, BridgeError> {
-        match self.lock().publish_file(project_id, "ttf", revision, &generated.ttf)? {
-            project_store::PublishOutcome::Published(path) => Ok(GenerationResult {
-                ttf_path: path.to_string_lossy().into_owned(),
-                revision,
-                report: generated.report.into(),
-                ttf: generated.ttf,
-            }),
+        // `match` 대상의 잠금은 분기가 끝날 때까지 살아 있으므로, 안에서 다시 잠그지 않게 결과를 먼저 받는다.
+        let outcome = self.lock().publish_file(project_id, "ttf", revision, &generated.ttf)?;
+        match outcome {
+            project_store::PublishOutcome::Published(path) => {
+                // 역할별 폰트는 부가 산출물이라 게시에 실패해도 이번 생성은 성공이다. 묶음이 한 파일이고 짝인 TTF의 해시를 담아,
+                // 게시에 실패하면 옛 묶음이 남아도 `review_role_fonts`가 거른다(없으면 앱이 글자 통째 표시로 보인다).
+                if generated.role_ttfs.len() == 3 {
+                    let bundle = pack_role_fonts(&generated.ttf, &generated.role_ttfs);
+                    let _ = self.lock().publish_file(project_id, REVIEW_ROLES_KIND, revision, &bundle);
+                }
+                Ok(GenerationResult {
+                    ttf_path: path.to_string_lossy().into_owned(),
+                    revision,
+                    report: generated.report.into(),
+                    ttf: generated.ttf,
+                })
+            }
             project_store::PublishOutcome::Superseded { current } => Err(BridgeError::Superseded { current }),
         }
     }

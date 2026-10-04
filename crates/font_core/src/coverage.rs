@@ -2,8 +2,10 @@
 //! `fixtures/jamo/`의 골든 데이터로 동일성을 검증한다.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     fmt,
+    sync::OnceLock,
 };
 
 use ink_contract::VowelLayout;
@@ -357,36 +359,59 @@ pub fn plan_sources(plan: &CandidatePlan) -> BTreeMap<Slot, Syllable> {
 /// 뺀 음절 중에서 고른다. 한 글자 안에서 AI 조각의 출처(만든 음절)가 모두 달라야 하고(같은 음절의 조각이 한 글자에 모이면
 /// 원본처럼 보인다), 모든 AI 슬롯이 어느 검수 글자에든 한 번은 들어가야 한다. 덮는 슬롯이 가장 많은 글자부터 탐욕으로 뽑는다.
 ///
+/// 덮는 슬롯 수가 같으면 받침이 덜 나온 글자를 먼저 고른다. 받침 슬롯의 조각은 하나라서 같은 받침이 든 글자마다 같은 조각이
+/// 보이고, 반복해 보면 같은 잘못된 받침을 여러 번 고르게 된다. 덮는 수만으로는 동점이 많아(초성 슬롯 하나씩 덮는 구간) 코드
+/// 포인트가 앞선 받침 하나에 몰리기 때문이다: 같은 받침 슬롯이 나온 횟수, 같은 종성이 나온 횟수 순으로 적은 쪽이 먼저다.
+///
 /// 그렇게 덮을 수 없는 슬롯(ㅡ 모음의 받침 없는 칸처럼 그 슬롯을 가진 음절이 만든 음절뿐인 경우)은 출처 음절을 그대로 넣는다.
 /// 결과는 코드 포인트 순이다.
 pub fn review_plan(plan: &CandidatePlan, written: &[Syllable]) -> Vec<Syllable> {
     let sources = plan_sources(plan);
     let excluded: BTreeSet<u32> = plan.syllables.iter().chain(written).map(|s| s.codepoint()).collect();
-    // 후보: 출처가 서로 다른 AI 슬롯을 하나 이상 가진 음절. 값은 그 AI 슬롯들.
-    let candidates: Vec<(Syllable, Vec<Slot>)> = Syllable::all()
+    // 후보: 출처가 서로 다른 AI 슬롯을 하나 이상 가진 음절. 값은 그 AI 슬롯들과 받침 슬롯(받침 반복을 세는 데 쓴다).
+    let candidates: Vec<(Syllable, Vec<Slot>, Option<Slot>)> = Syllable::all()
         .filter(|s| !excluded.contains(&s.codepoint()))
+        // 안내 글꼴이 덮어야 하므로(`guide_syllables`) 생성 계획의 풀과 같이 역할 구역을 구할 수 있는 글자만 쓴다.
+        .filter(|s| crate::split::role_layout(s.to_char()).is_some())
         .filter_map(|s| {
-            let ai: Vec<Slot> =
-                slots(s, FinalModel::PerLayout).into_iter().filter(|x| sources.contains_key(x)).collect();
+            let all = slots(s, FinalModel::PerLayout);
+            let last = all.iter().find(|x| matches!(x, Slot::Final { .. })).cloned();
+            let ai: Vec<Slot> = all.into_iter().filter(|x| sources.contains_key(x)).collect();
             let from: BTreeSet<u32> = ai.iter().map(|x| sources[x].codepoint()).collect();
-            (!ai.is_empty() && from.len() == ai.len()).then_some((s, ai))
+            (!ai.is_empty() && from.len() == ai.len()).then_some((s, ai, last))
         })
         .collect();
     let mut left: BTreeSet<Slot> = sources.keys().copied().collect();
     let mut out: Vec<Syllable> = Vec::new();
+    // 지금까지 고른 글자에서 받침 슬롯·종성이 나온 횟수.
+    let mut final_slot_seen: BTreeMap<Slot, usize> = BTreeMap::new();
+    let mut final_seen: BTreeMap<u8, usize> = BTreeMap::new();
     loop {
-        let mut best: Option<(usize, usize)> = None;
-        for (i, (_, ai)) in candidates.iter().enumerate() {
+        // 덮는 슬롯 수가 많을수록, 같으면 받침이 덜 나왔을수록 좋다. 그래도 같으면 앞선 후보(`>`)가 남는다.
+        let mut best: Option<((usize, Reverse<(usize, usize)>), usize)> = None;
+        for (i, (s, ai, last)) in candidates.iter().enumerate() {
             let gain = ai.iter().filter(|x| left.contains(x)).count();
-            if gain > best.map_or(0, |(g, _)| g) {
-                best = Some((gain, i));
+            if gain == 0 {
+                continue;
+            }
+            let seen = last.as_ref().map_or((0, 0), |f| {
+                (final_slot_seen.get(f).copied().unwrap_or(0), final_seen.get(&s.t).copied().unwrap_or(0))
+            });
+            let key = (gain, Reverse(seen));
+            if best.as_ref().is_none_or(|(k, _)| key > *k) {
+                best = Some((key, i));
             }
         }
         let Some((_, i)) = best else { break };
-        for x in &candidates[i].1 {
+        let (s, ai, last) = &candidates[i];
+        for x in ai {
             left.remove(x);
         }
-        out.push(candidates[i].0);
+        if let Some(f) = last.clone() {
+            *final_slot_seen.entry(f).or_default() += 1;
+            *final_seen.entry(s.t).or_default() += 1;
+        }
+        out.push(*s);
     }
     for slot in left {
         out.push(sources[&slot]);
@@ -403,12 +428,53 @@ pub fn rewrite_list(
     sources: &BTreeMap<Slot, Syllable>,
     written_from: &BTreeMap<Slot, Syllable>,
 ) -> Vec<Syllable> {
+    let picked: Vec<(Slot, Option<Syllable>)> = touched
+        .iter()
+        .flat_map(|&s| slots(s, FinalModel::PerLayout).into_iter().map(move |slot| (slot, Some(s))))
+        .collect();
+    rewrite_slot_list(&picked, sources, written_from)
+}
+
+/// `rewrite_list`의 슬롯 단위 버전: 고른 슬롯마다 조각을 만든 음절만 낸다. `holder`는 출처를 모를 때 대신 쓸, 그 슬롯을 가진 글자다.
+/// 출처도 `holder`도 없는 슬롯은 건너뛴다. 코드 포인트 순이고 중복이 없다.
+pub fn rewrite_slot_list(
+    picked: &[(Slot, Option<Syllable>)],
+    sources: &BTreeMap<Slot, Syllable>,
+    written_from: &BTreeMap<Slot, Syllable>,
+) -> Vec<Syllable> {
     let mut out: BTreeMap<u32, Syllable> = BTreeMap::new();
-    for &s in touched {
-        for slot in slots(s, FinalModel::PerLayout) {
-            let from = written_from.get(&slot).or_else(|| sources.get(&slot)).copied().unwrap_or(s);
+    for &(slot, holder) in picked {
+        if let Some(from) = written_from.get(&slot).or_else(|| sources.get(&slot)).copied().or(holder) {
             out.insert(from.codepoint(), from);
         }
     }
     out.into_values().collect()
+}
+
+fn slot_table() -> &'static [Slot] {
+    static TABLE: OnceLock<Vec<Slot>> = OnceLock::new();
+    TABLE.get_or_init(|| universe(FinalModel::PerLayout).into_iter().collect())
+}
+
+/// 슬롯 번호: 전체 슬롯 집합(`universe`) 안의 순서다. 같은 슬롯이면 글자가 달라도 같아서 검수 화면이 같은 조각을 찾는 데 쓴다.
+pub fn slot_id(slot: Slot) -> Option<u32> {
+    slot_table().binary_search(&slot).ok().map(|i| i as u32)
+}
+
+pub fn slot_by_id(id: u32) -> Option<Slot> {
+    slot_table().get(id as usize).copied()
+}
+
+/// 글자의 초·중·종성 슬롯 번호. 받침이 없으면 종성은 `None`.
+pub fn syllable_slot_ids(s: Syllable) -> [Option<u32>; 3] {
+    let mut out = [None; 3];
+    for slot in slots(s, FinalModel::PerLayout) {
+        let role = match slot {
+            Slot::Initial { .. } => 0,
+            Slot::Medial { .. } => 1,
+            Slot::Final { .. } => 2,
+        };
+        out[role] = slot_id(slot);
+    }
+    out
 }

@@ -359,6 +359,14 @@ class SaveQueue(
         store.rewriteChars(projectId, cps).joinToString("") { String(Character.toChars(it.toInt())) }
     }, completion)
 
+    /** 검수에서 고른 조각([slotIds], `slotIdsOf`의 번호)만 만든 글자, 곧 다시 쓸 글자(`StoreHandle.rewriteSlots`). 고르지 않은 부분의 출처는 넣지 않는다. */
+    fun rewriteSlots(slotIds: List<Int>, completion: (Result<String>) -> Unit) = read({ store ->
+        store.rewriteSlots(projectId, slotIds.map { it.toUInt() }).joinToString("") { String(Character.toChars(it.toInt())) }
+    }, completion)
+
+    /** 검수용 역할별 폰트(초성·중성·종성 순 TTF). 없으면 빈 목록이다(`StoreHandle.reviewRoleFonts`). */
+    fun reviewRoleFonts(completion: (Result<List<ByteArray>>) -> Unit) = read({ store -> store.reviewRoleFonts(projectId) }, completion)
+
     /** 모든 명령이 커밋된 저장소. queue 안에서만 부른다. */
     private fun settledStore(): StoreHandle {
         val store = store ?: throw SaveQueueException.StoreUnavailable()

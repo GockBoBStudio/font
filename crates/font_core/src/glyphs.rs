@@ -124,7 +124,55 @@ pub enum GenerateError {
 
 pub struct Generated {
     pub ttf: Vec<u8>,
+    /// 검수 화면용 역할별 폰트(`role_fonts`). 호출 쪽이 채우며 만들지 않았으면 비어 있다.
+    pub role_ttfs: Vec<Vec<u8>>,
     pub report: GenerationReport,
+}
+
+/// 검수 화면용 역할별 폰트(초성·중성·종성 순). 각 폰트는 `chars` 글자의 composite에서 그 역할의 컴포넌트만 참조해, 세 폰트를
+/// 같은 자리에 겹치면 `generate_with_components`가 만든 글자와 같다. 역할별로 다른 색을 줄 수 있게 한다.
+/// 조합하지 못하는 글자와 그 역할이 없는 글자(받침 없는 음절의 종성)는 해당 폰트에 넣지 않는다.
+pub fn role_fonts(
+    components: BTreeMap<Slot, Component>,
+    ai: &[AiPiece],
+    rules: Rules,
+    chars: &[char],
+    revision: u64,
+) -> Result<Vec<Vec<u8>>, GenerateError> {
+    let em = EmBox::DEFAULT;
+    let slot_glyphs = slot_glyphs_from(components, ai, rules);
+    let role_of = |slot: &Slot| match slot {
+        Slot::Initial { .. } => 0,
+        Slot::Medial { .. } => 1,
+        Slot::Final { .. } => 2,
+    };
+    (0..3)
+        .map(|role| {
+            let mut glyphs: Vec<GlyphSpec> = slot_glyphs
+                .outlines
+                .iter()
+                .map(|outline| GlyphSpec {
+                    ch: None,
+                    advance: em.units_per_em,
+                    shape: GlyphShape::Simple(outline.clone()),
+                })
+                .collect();
+            for &ch in chars {
+                let Some(refs) = Syllable::decompose(ch as u32).and_then(|s| slot_glyphs.refs(s)) else { continue };
+                let part: Vec<usize> =
+                    refs.into_iter().filter(|(slot, _)| role_of(slot) == role).map(|(_, g)| g).collect();
+                if !part.is_empty() {
+                    glyphs.push(GlyphSpec {
+                        ch: Some(ch),
+                        advance: em.units_per_em,
+                        shape: GlyphShape::Composite(part),
+                    });
+                }
+            }
+            let family = ["Review-L", "Review-V", "Review-T"][role];
+            Ok(build_font(&FontSpec { family: family.to_owned(), version: version_string(revision), em, glyphs })?)
+        })
+        .collect()
 }
 
 /// 확정 획으로 TTF를 만들고 검증한다. 검증을 통과한 바이트만 돌려준다. 규칙은 쓰지 않는다(`Rules::NONE`).
@@ -264,6 +312,7 @@ pub fn generate_with_components(
     }
     Ok(Generated {
         ttf,
+        role_ttfs: Vec::new(),
         report: GenerationReport {
             mapped,
             written_unmapped,

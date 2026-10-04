@@ -3,8 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use font_core::{
-    ai_font::{ai_pieces_plan, plan_seg_chars, review_chars, rewrite_chars, GlyphImages, Placement},
-    coverage::{ai_reference_samples, covered, generation_plan, plan_sources, review_plan, slots, Slot},
+    ai_font::{
+        ai_pieces_plan, plan_seg_chars, review_chars, rewrite_chars, rewrite_chars_for_slots, GlyphImages, Placement,
+    },
+    coverage::{
+        ai_reference_samples, covered, generation_plan, plan_sources, review_plan, slot_by_id, slot_id, slots,
+        syllable_slot_ids, Slot,
+    },
     glyphs::MODEL,
     jamo::Syllable,
 };
@@ -74,6 +79,25 @@ fn review_chars_cover_every_ai_slot_without_showing_the_source_glyph() {
 }
 
 #[test]
+fn review_chars_do_not_pile_up_on_one_final() {
+    // 받침 슬롯의 조각은 하나라서, 같은 받침이 든 글자가 많으면 같은 잘못된 받침을 여러 번 고르게 된다.
+    let plan = plan();
+    let review = review_plan(&plan, &ai_reference_samples());
+    let mut by_slot: BTreeMap<Slot, usize> = BTreeMap::new();
+    let mut by_final: BTreeMap<u8, usize> = BTreeMap::new();
+    for s in review.iter().filter(|s| s.has_final()) {
+        *by_final.entry(s.t).or_default() += 1;
+        for slot in slots(*s, MODEL).into_iter().filter(|x| matches!(x, Slot::Final { .. })) {
+            *by_slot.entry(slot).or_default() += 1;
+        }
+    }
+    let (slot, n) = by_slot.iter().max_by_key(|(_, n)| **n).unwrap();
+    assert!(*n <= 3, "{slot}가 검수 글자에 {n}번 나옴");
+    let (t, n) = by_final.iter().max_by_key(|(_, n)| **n).unwrap();
+    assert!(*n <= 6, "종성 {t}가 검수 글자에 {n}번 나옴");
+}
+
+#[test]
 fn plan_pieces_come_from_the_planned_source_only() {
     let strokes = written();
     let plan = plan();
@@ -124,4 +148,42 @@ fn touching_a_review_char_lists_the_syllables_behind_its_pieces() {
     assert!(list.windows(2).all(|w| w[0] < w[1]));
     // 아무것도 안 고르면 다시 쓸 글자도 없다.
     assert!(rewrite_chars(&strokes, &[]).is_empty());
+}
+
+#[test]
+fn slot_ids_round_trip_and_are_shared_between_syllables() {
+    // 같은 받침 슬롯(ㄲ, 같은 배치)이면 글자가 달라도 번호가 같다. 글자마다 초·중·종성 순이고 받침이 없으면 종성이 없다.
+    let a = syllable_slot_ids(syllable('갂'));
+    let b = syllable_slot_ids(syllable('낚'));
+    assert_eq!(a[2], b[2], "같은 ㄲ 슬롯");
+    assert_ne!(a[0], b[0]);
+    assert!(syllable_slot_ids(syllable('가'))[2].is_none());
+    for slot in slots(syllable('갂'), MODEL) {
+        assert_eq!(slot_by_id(slot_id(slot).unwrap()), Some(slot));
+    }
+}
+
+#[test]
+fn rewriting_one_slot_lists_only_its_source() {
+    let strokes = written();
+    let plan = plan();
+    let sources = plan_sources(&plan);
+    let review = review_chars(&strokes);
+    // 초·중·종성 모두 AI 슬롯인 검수 글자를 찾는다.
+    let target = review
+        .iter()
+        .copied()
+        .find(|&c| slots(syllable(c), MODEL).iter().filter(|s| sources.contains_key(s)).count() == 3)
+        .expect("AI 슬롯만 가진 글자");
+    let whole = rewrite_chars(&strokes, &[target]);
+    let ids = syllable_slot_ids(syllable(target));
+    for role in 0..3 {
+        let one = rewrite_chars_for_slots(&strokes, &[ids[role].unwrap()]);
+        assert_eq!(one.len(), 1, "{target}의 {role}번 조각");
+        assert!(whole.contains(&one[0]));
+    }
+    // 세 조각을 모두 고르면 글자 단위와 같다. 아무것도 안 고르면 비어 있다.
+    let all: Vec<u32> = ids.iter().flatten().copied().collect();
+    assert_eq!(rewrite_chars_for_slots(&strokes, &all), whole);
+    assert!(rewrite_chars_for_slots(&strokes, &[]).is_empty());
 }

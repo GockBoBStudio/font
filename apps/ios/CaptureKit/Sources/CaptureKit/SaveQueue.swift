@@ -231,6 +231,16 @@ public final class SaveQueue: @unchecked Sendable {
         read({ store, projectId in Self.string(try store.rewriteChars(projectId: projectId, touched: cps)) }, completion: completion)
     }
 
+    /// 검수에서 고른 조각(`slotIds`, `slotIdsOf`의 번호)만 만든 글자, 곧 다시 쓸 글자(`StoreHandle.rewriteSlots`). 고르지 않은 부분의 출처는 넣지 않는다.
+    public func rewriteSlots(_ slotIds: [Int32], completion: @escaping (Result<String, Error>) -> Void) {
+        read({ store, projectId in Self.string(try store.rewriteSlots(projectId: projectId, slotIds: slotIds.map(UInt32.init))) }, completion: completion)
+    }
+
+    /// 검수용 역할별 폰트(초성·중성·종성 순 TTF). 없으면 빈 목록이다(`StoreHandle.reviewRoleFonts`).
+    public func reviewRoleFonts(completion: @escaping (Result<[Data], Error>) -> Void) {
+        read({ store, projectId in try store.reviewRoleFonts(projectId: projectId) }, completion: completion)
+    }
+
     private static func string(_ codepoints: [UInt32]) -> String {
         String(String.UnicodeScalarView(codepoints.compactMap(Unicode.Scalar.init)))
     }
