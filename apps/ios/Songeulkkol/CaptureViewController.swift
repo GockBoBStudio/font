@@ -280,7 +280,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
             top.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
 
             cellView.centerXAnchor.constraint(equalTo: canvas.centerXAnchor),
-            cellView.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
+            // 버튼이 모두 위쪽 줄에 있으므로 칸은 가운데가 아니라 글자 줄 바로 아래에 붙인다(큰 화면에서 손이 덜 오가게).
+            cellView.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 16),
             cellView.widthAnchor.constraint(equalTo: cellView.heightAnchor),
             cellView.widthAnchor.constraint(lessThanOrEqualTo: canvas.widthAnchor, multiplier: 0.8),
             cellView.heightAnchor.constraint(lessThanOrEqualTo: canvas.heightAnchor, multiplier: 0.8),

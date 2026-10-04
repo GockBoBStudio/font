@@ -86,7 +86,9 @@ class CaptureCanvasView(context: Context) : View(context) {
     private fun layoutCell() {
         if (width <= 0 || height <= 0) return
         val side = min(min(width * 0.8f, height * 0.8f), cellPx * scale).toDouble()
-        cellRect = CellRect((width - side) / 2, (height - side) / 2, side, side)
+        // 버튼이 모두 위쪽 줄에 있으므로 칸은 가운데가 아니라 글자 줄 바로 아래에 붙인다(큰 화면에서 손이 덜 오가게).
+        val top = min(CELL_TOP_GAP_DP * resources.displayMetrics.density, ((height - side) / 2).toFloat())
+        cellRect = CellRect((width - side) / 2, top.toDouble(), side, side)
         invalidate()
         onCellChanged?.invoke()
     }
@@ -133,6 +135,7 @@ class CaptureCanvasView(context: Context) : View(context) {
     }
 
     companion object {
+        private const val CELL_TOP_GAP_DP = 16f
         const val CELL_MM = 16f
         const val MM_PER_INCH = 25.4f
 
