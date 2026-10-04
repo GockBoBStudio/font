@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- debug 빌드만: adb reverse로 이은 개발 Mac의 AI 생성 서버(평문 HTTP, 비교용 `AiServer`)를 허용한다. 그 밖은 기본 정책(HTTPS만) 그대로다. -->
-<network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
-</network-security-config>
