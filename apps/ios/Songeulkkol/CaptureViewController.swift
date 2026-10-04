@@ -33,6 +33,12 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     /// 절대 안 건드리고, 이 레이어에 역할 색으로 다시 그린 이미지만 얹는다. `canvas.drawing`은 실행 취소·
     /// 다시 쓰기·다음 글자·복원처럼 사용자가 직접 시킨(그리고 정착 상태를 확인한) 동작에서만 바뀐다.
     private let confirmedOverlay = UIImageView()
+    /// 고치는 중에는 이 글자를 다시 쓰면 함께 바뀌는 글자 수를 알려 준다(AI는 다시 돌리지 않는다).
+    private let fixInfo = Theme.label("", size: 14, color: Theme.ink)
+    private var moveButtons: [UIButton] = []
+    /// 생성과 광고를 맞물리는 게이트와, 이미 보상을 받아 광고 없이 다시 만들 수 있는지(생성 실패 뒤 다시 만들기).
+    private var aiGate: GenerationGate<Result<GeneratedFont, Error>>?
+    private var rewardCredit = false
     private let cellView = GuideCellView()
     private let titleLabel = Theme.label("", size: 17, bold: true, serif: true)
     private let subLabel = Theme.label("", size: 13, color: Theme.sub)
@@ -48,7 +54,10 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     private let notice = UILabel()
     private lazy var boundaryBar = BoundaryBarView(roleColors: Self.roleColors)
     private var editButtons: [UIButton] = []
-    private lazy var generateButton = Theme.primaryButton("만들기") { [weak self] in self?.generate() }
+    private lazy var generateButton = Theme.primaryButton("AI로 만들기") { [weak self] in
+        guard let self else { return }
+        if project.isFixing { finishFix(force: false) } else { confirmGenerateAi() }
+    }
     private var isGenerating = false
     /// 복원·다시 그리기·생성이 정한 입력 허용 여부. 저장 밀림과 합쳐 적용한다.
     private var inputRequested = false
@@ -170,7 +179,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let undoButton = edit(Theme.outlineButton("되돌리기") { [weak self] in self?.undo() })
         let rewriteButton = edit(Theme.outlineButton("글자 지우기") { [weak self] in self?.rewrite() })
         // 제목을 누르면 이름을 바꾼다.
-        titleBox.addGestureRecognizer(TapGesture { [weak self] in self?.renameFont() })
+        titleBox.addGestureRecognizer(TapGesture { [weak self] in if self?.project.isFixing == false { self?.renameFont() } })
         // 시안: 편집 버튼과 주 버튼 사이에 세로 구분선(폭 1·높이 32, 좌우 여백 4).
         let toolDivider = UIView()
         let toolLine = UIView()
@@ -189,6 +198,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
         let previous = edit(Theme.outlineButton("‹\n이전", size: 15, height: 74) { [weak self] in self?.previousSample() })
         let next = edit(Theme.outlineButton("›\n다음", size: 15, height: 74) { [weak self] in self?.nextSample(force: false) })
+        moveButtons = [previous, next]
         for b in [previous, next] {
             b.contentEdgeInsets = .zero
             b.widthAnchor.constraint(equalToConstant: 72).isActive = true
@@ -247,7 +257,9 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         confirmedOverlay.contentMode = .scaleToFill
 
         // 누를 수 있는 요소는 모두 위쪽(도구줄·원고지 줄)에 둔다. 아래쪽은 쓰는 손바닥이 닿는다.
-        let top = UIStackView(arrangedSubviews: [notice, infoRow, barWrap, stripRow, guideText])
+        fixInfo.numberOfLines = 0
+        fixInfo.isHidden = true
+        let top = UIStackView(arrangedSubviews: [fixInfo, notice, infoRow, barWrap, stripRow, guideText])
         top.axis = .vertical
         top.spacing = 12
         top.setCustomSpacing(24, after: barWrap)
@@ -288,6 +300,8 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         applyScale()
         refresh()
         restore()
+        // 광고를 미리 불러 둔다. 생성을 누른 뒤 불러오면 기다려야 해서 광고와 생성을 나란히 하는 의미가 없어진다.
+        AppDelegate.ads.preload()
     }
 
     /// 세션을 복원한 뒤 레이아웃이 끝나면 현재 표본을 다시 그린다. 그동안 입력을 막는다.
@@ -310,8 +324,14 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
     /// 홈 카드의 진행 막대용. 홈이 다시 그려지기(viewWillAppear) 전에 갱신해야 해서 viewDidDisappear가 아니라 여기서 한다.
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        let written = session.writtenSamples.count
-        FontLibrary.shared.update(fontId) { $0.written = written }
+        if isMovingFromParent { aiGate?.onDestroy() }
+        // 고치는 중에는 세지 않는다. 고치던 글자를 마치지 않고 화면을 떠나면 원래 작성 세션으로 돌아간다.
+        if project.isFixing {
+            if isMovingFromParent { project.endFix() }
+        } else {
+            let written = session.writtenSamples.count
+            FontLibrary.shared.update(fontId) { $0.written = written }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -485,12 +505,29 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         let writtenIds = Set(session.writtenSamples.map(\.sampleId))
         let written = Set(samples.indices.filter { writtenIds.contains(samples[$0].sampleId) })
         strip.show(chars: samples.map(\.character), written: written, index: session.sampleIndex, animate: isViewLoaded && view.window != nil)
-        titleLabel.text = FontLibrary.shared.entry(fontId)?.name ?? "작성"
+        applyMode()
         updateSub()
+        // 고치는 중에는 이 글자를 다시 쓰면 함께 바뀌는 글자 수를 알려 준다.
+        if project.isFixing {
+            let count = affectedGlyphs(codepoint: sample.syllable)?.count
+            fixInfo.text = "‘\(sample.character)’을 다시 쓰면 함께 바뀌는 글자" + (count.map { " \($0)자" } ?? "") + " · AI는 다시 돌리지 않고 조합만 해요"
+            fixInfo.isHidden = false
+        } else {
+            fixInfo.isHidden = true
+        }
         scheduleThumbs()
         cellView.ghost = RoleGuide.hasGhost(sample) ? sample.character : nil
         notice.text = session.rolesFitBar ? nil : "이전 방식으로 쓴 획이라 막대로 고칠 수 없어요. 고치려면 글자 다시 쓰기를 눌러 주세요."
         showRoles()
+    }
+
+    /// 고치는 동안은 AI 버튼을 「고치기 완료」로 바꾼다. 글자 하나만 쓰면 표본 이동도 막고, 「써 주세요」처럼 여러 글자면 둔다.
+    private func applyMode() {
+        let fixing = project.isFixing
+        generateButton.setTitle(fixing ? "고치기 완료" : "AI로 만들기", for: .normal)
+        titleLabel.text = fixing ? "다시 쓰기" : fontFamily
+        let moves = !fixing || session.samples.count > 1
+        moveButtons.forEach { $0.isHidden = !moves }
     }
 
     private func renameFont() {
@@ -504,7 +541,9 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     /// 부제: 지금 글자 위치와 저장 상태.
     private func updateSub() {
-        subLabel.text = "\(session.sampleIndex + 1) / \(session.samples.count)자 · \(saveNote)"
+        // 고치는 중에는 어느 글씨체를 고치는지 보여 준다(저장 문제가 있을 때는 그것이 먼저).
+        let note = saveProblem || !project.isFixing ? saveNote : fontFamily
+        subLabel.text = "\(session.sampleIndex + 1) / \(session.samples.count)자 · \(note)"
         subLabel.textColor = saveProblem ? .systemRed : Theme.sub
     }
 
@@ -702,33 +741,294 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     // MARK: 생성
 
-    /// 대기 중인 획을 모두 저장한 뒤 그 리비전으로 폰트를 만들어 미리보기로 넘어간다.
-    /// 생성 동안 입력을 막는다. 생성 중 획이 커밋되면 결과가 버려지고(`Superseded`),
-    /// 완료 시점에 획을 쓰는 중이면 화면 전환이 획을 끊기 때문이다. 생성은 수십 ms 수준이다.
+    /// 확인 창의 단계 카드(시안 1d): 번호 원 + 제목 + 설명.
+    private func stepCard(_ number: Int, _ title: String, _ sub: String) -> UIView {
+        let circle = Theme.label("\(number)", size: 14, color: .white, bold: true)
+        circle.textAlignment = .center
+        circle.backgroundColor = Theme.ink
+        circle.layer.cornerRadius = 14
+        circle.layer.masksToBounds = true
+        circle.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        circle.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        let circleRow = UIStackView(arrangedSubviews: [circle, UIView()])
+        let t = Theme.label(title, size: 17, bold: true)
+        t.numberOfLines = 0
+        let d = Theme.label(sub, size: 14, color: Theme.sub)
+        d.numberOfLines = 0
+        let stack = UIStackView(arrangedSubviews: [circleRow, t, d])
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.layoutMargins = UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
+        let card = UIView()
+        card.backgroundColor = Theme.bg
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 1
+        card.layer.borderColor = Theme.line.cgColor
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: card.topAnchor), stack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor), stack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+        ])
+        return card
+    }
+
+    /// AI 만들기 확인(시안 1d). 쓴 글자가 없으면 만들 수 없으니 먼저 알린다.
+    private func confirmGenerateAi() {
+        let written = session.writtenSamples.count
+        guard written > 0 else {
+            Theme.presentTopDialog(on: self, message: "먼저 글자를 써 주세요. 쓴 글자를 바탕으로 나머지를 만들어요.")
+            return
+        }
+        let cards = UIStackView(arrangedSubviews: [
+            stepCard(1, "AI가 생성하기", "iPad 안에서 글자를 만들어요"),
+            stepCard(2, "생성하는 동안 광고 보기", "광고가 끝나도 남은 진행 상황을 보여 드려요"),
+        ])
+        cards.distribution = .fillEqually
+        cards.spacing = 12
+        Theme.presentTopDialog(
+            on: self, title: "AI로 나머지 글자 만들기", message: "쓰신 \(written)자를 바탕으로 나머지 글자를 만들어요. 1분쯤 걸려요.",
+            extra: cards, negative: "나중에", positive: "광고 보고 만들기"
+        ) { [weak self] in self?.startAiWithAd() }
+    }
+
+    /// 광고가 준비됐을 때만 AI 생성을 시작하고 곧바로 광고를 보여 준다. 준비가 안 됐으면 생성은 시작하지 않고 알린다.
+    /// 앞서 보상을 받았다면(생성 실패 뒤 다시 만들기) 광고 없이 바로 만든다.
+    private func startAiWithAd() {
+        // 모델이 없는 빌드(scripts/bundle_ios_models.sh를 안 돌린 빌드)는 광고를 끝까지 본 뒤에야 실패하지 않게 먼저 알린다.
+        guard DmFontGenerator.modelsAvailable else {
+            Theme.presentTopDialog(on: self, message: "이 빌드에는 AI 모델이 들어 있지 않아 만들 수 없어요.")
+            return
+        }
+        let ads = AppDelegate.ads
+        if !rewardCredit, !ads.isReady {
+            let loading = ads.isLoading
+            ads.preload()
+            Theme.presentTopDialog(
+                on: self,
+                message: loading ? "광고를 준비하고 있어요. 잠시 뒤에 다시 눌러 주세요." : "광고를 불러오지 못해 지금은 AI로 만들 수 없어요. 인터넷 연결을 확인하고 다시 눌러 주세요."
+            )
+            return
+        }
+        generate()
+    }
+
+    static let aiSteps = ["쓰신 글자 읽기", "글자 모양 만들기", "조각 맞추기", "검수할 글자 고르기"]
+
+    /// AI 생성: 대기 중인 획을 모두 저장한 뒤 기기 안 AI(Core ML)로 나머지 글자를 만들고, 검수·미리보기로 넘어간다.
+    /// 생성 동안 입력을 막고 진행 화면을 덮는다. 생성 중 획이 커밋되면 결과가 버려진다(`Superseded`).
+    /// 보상을 아직 못 받았으면 생성과 나란히 보상형 광고를 보여 준다. 결과는 보상을 받은 뒤에만 쓰고(`GenerationGate`), 보상 없이 닫으면 생성을 멈춘다.
     private func generate() {
+        // 앞서 보상을 받았다면(생성 실패 뒤 다시 만들기) 광고 없이 바로 만든다.
+        let showAd = !rewardCredit
         isGenerating = true
         setInputEnabled(false)
-        let interval = Self.signposter.beginInterval("generate")
-        saveQueue.generate(family: fontFamily) { [weak self] result in
-            Self.signposter.endInterval("generate", interval)
+        let screen = GeneratingViewController(
+            title: fontFamily, heading: "AI가 글자를 만들고 있어요", steps: Self.aiSteps,
+            note: "화면을 켜 둔 채 조금만 기다려 주세요. 다른 앱으로 나가면 멈출 수 있어요."
+        )
+        // 취소 정리는 생성이 끝난 뒤(완료 콜백) 한 번만 한다: 도는 중이면 그 콜백이, 이미 끝났으면 게이트가 바로 부른다.
+        // 보상 없이 닫혔을 때의 안내. 진행 화면이 완전히 내려간 뒤에 띄워야 그 위에서 같이 사라지지 않는다.
+        var earned = false
+        var closeNotice: (() -> Void)?
+        func stopGenerating() {
+            aiGate = nil
+            setInputEnabled(true)
+            screen.dismiss(animated: true) {
+                closeNotice?()
+                closeNotice = nil
+            }
+        }
+        let gate = GenerationGate<Result<GeneratedFont, Error>>(
+            deliver: { [weak self] result in self?.onAiResult(result, screen: screen) },
+            cancel: { [weak self] in if self?.isGenerating == false { stopGenerating() } }
+        )
+        aiGate = gate
+        let interval = Self.signposter.beginInterval("generateAi")
+        // 진행은 생성 스레드에서 오므로 메인으로 넘긴다. 단계가 이미 바뀐 뒤 늦게 온 값은 무시한다.
+        // 취소는 다음 진행 보고 때 예외로 알려 모델이 멈추게 한다.
+        // 분할 단계는 글자마다 진행을 보고하므로(약 만 번) 퍼센트가 바뀔 때만 메인으로 넘긴다.
+        func progress(_ stage: Int) -> (Int, Int) -> Void {
+            var lastPercent = -1
+            return { done, total in
+                let percent = total > 0 ? done * 100 / total : 0
+                guard percent != lastPercent else { return }
+                lastPercent = percent
+                DispatchQueue.main.async { if screen.stage == stage { screen.setProgress(done, total) } }
+            }
+        }
+        // 원고지에는 처음 만든 글자만 채운다(칸 수만큼). 세는 것은 생성 스레드 하나만 한다.
+        var shown = 0
+        let dm = DmFontGenerator()
+        dm.onProgress = progress(1)
+        dm.checkCancelled = { try gate.throwIfCancelled() }
+        dm.onGlyph = { gray in
+            guard shown < GeneratingViewController.cellCount else { return }
+            shown += 1
+            DispatchQueue.main.async { screen.addGlyph(gray) }
+        }
+        let seg = SegModel()
+        seg.onProgress = progress(2)
+        seg.checkCancelled = { try gate.throwIfCancelled() }
+        // 모델 호출 직전이 실제 단계 경계다.
+        saveQueue.generateComposedSeg(
+            family: fontFamily,
+            render: InkBitmaps.render,
+            request: { input in
+                try gate.throwIfCancelled()
+                DispatchQueue.main.async { screen.setStage(1) }
+                return try dm.generate(input: input)
+            },
+            segment: { response, codepoints in
+                try gate.throwIfCancelled()
+                DispatchQueue.main.async { screen.setStage(2) }
+                return try seg.run(response: response, codepoints: codepoints)
+            }
+        ) { [weak self] result in
+            Self.signposter.endInterval("generateAi", interval)
+            guard let self else { return }
+            isGenerating = false
+            if gate.isCancelled { stopGenerating() } else { gate.onResult(result) }
+        }
+        guard showAd else { return present(screen, animated: true) { gate.onEarned() } }
+        // 광고는 진행 화면 위에 떠야 한다(이미 모달이 떠 있는 화면 아래에서 부르면 보여 주지 못한다).
+        present(screen, animated: true) { [weak self] in
+            AppDelegate.ads.show(
+                from: screen,
+                // 보상은 광고가 닫히기 전에 온다. 이때 결과를 넘기면 아직 떠 있는 광고 화면을 내려 버리므로 닫힌 뒤(`onClosed`)에 넘긴다.
+                onEarned: {
+                    earned = true
+                    self?.rewardCredit = true
+                    screen.setNote("광고는 끝났어요. 화면을 켜 둔 채 조금만 기다려 주세요.")
+                },
+                onClosed: { failed in
+                    if earned { return gate.onEarned() }
+                    // 안내는 취소 정리(진행 화면 내리기)가 끝난 뒤에 보인다. 정리가 생성이 끝날 때까지 미뤄질 수 있어 먼저 걸어 둔다.
+                    if !earned {
+                        closeNotice = { [weak self] in
+                            guard let self else { return }
+                            if failed {
+                                Theme.presentTopDialog(on: self, message: "광고를 보여 주지 못해 만들지 못했어요. 잠시 뒤에 다시 눌러 주세요.")
+                            } else {
+                                notice.text = "광고를 끝까지 봐야 AI로 만들 수 있어요."
+                            }
+                        }
+                    }
+                    gate.onAdClosed()
+                }
+            )
+        }
+    }
+
+    /// 보상을 받은 뒤 도착한(또는 붙들어 둔) 생성 결과를 쓴다.
+    private func onAiResult(_ result: Result<GeneratedFont, Error>, screen: GeneratingViewController) {
+        aiGate = nil
+        setInputEnabled(true)
+        switch result {
+        case let .success(font):
+            rewardCredit = false
+            screen.setStage(3)
+            if let ai = font.ai { NSLog("AI 폰트 %d자, %.1f초(모델 %.1f초, 조합 %.1f초)", ai.mapped, ai.totalSeconds, ai.modelSeconds, ai.composeSeconds) }
+            if !font.askSlots.isEmpty { NSLog("조각을 떼지 못한 슬롯 %d개", font.askSlots.count) }
+            // 만든 폰트와 요약을 보관한다(홈 카드가 그 글씨체로 보이고, 열 때 다시 조합하지 않는다).
+            let info = FontLibrary.shared.saveBuilt(fontId, font, firstBuild: true)
+            // 조각을 새로 맞춘 검수 글자를 보여 준다. 글자를 못 구하면 바로 미리보기로 간다.
+            saveQueue.reviewChars { [weak self] chars in
+                guard let self else { return }
+                let review = (try? chars.get()).flatMap { $0.isEmpty ? nil : $0 }
+                screen.dismiss(animated: true) {
+                    let next: UIViewController = review.map { ReviewViewController(font: info, chars: $0, family: self.fontFamily, fontId: self.fontId) }
+                        ?? PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId)
+                    self.navigationController?.pushViewController(next, animated: true)
+                }
+            }
+        case let .failure(error):
+            // 보상은 받았으니 다시 만들 때 광고를 또 보게 하지 않는다(`rewardCredit` 유지).
+            screen.dismiss(animated: true) { self.showGenerationError(error) { self.startAiWithAd() } }
+        }
+    }
+
+    // MARK: 글자 고치기
+
+    private static let maxChangedShown = 8
+
+    /// 글자 고치기 완료: 다시 쓴 글자의 역할을 확인한 뒤 조합만 다시 해(AI 모델은 돌리지 않는다) 미리보기로 돌아간다.
+    /// 확인이 필요하면 `nextSample`처럼 색·막대를 보여 주고 머문다. 한 번 더 누르면 넘어간다.
+    private func finishFix(force: Bool) {
+        do {
+            if !force {
+                if let review = try session.completeSample() {
+                    if let reassign = review.reassign { saveQueue.enqueue(reassign) }
+                    showRoles()
+                    notice.text = "역할을 확인하고 고치기 완료를 다시 눌러 주세요."
+                    return
+                }
+                // 「써 주세요」처럼 여러 글자를 받을 때 지금 글자를 안 썼으면 건너뛰는 것이다. 하나도 안 썼으면 다시 만들 이유가 없다.
+                if session.currentRoles.isEmpty, session.samples.count > 1 {
+                    if session.writtenSamples.isEmpty {
+                        notice.text = "써 주세요 목록에서 한 글자 이상 써 주세요."
+                        return
+                    }
+                    return confirm("‘\(session.currentSample.character)’은 쓰지 않았어요. 건너뛰고 완료할까요?") { [weak self] in self?.finishFix(force: true) }
+                }
+                if let empty = session.currentSample.roles.first(where: { !session.currentRoles.contains($0) }) {
+                    if session.currentRoles.isEmpty {
+                        notice.text = "고칠 글자를 써 주세요."
+                        return
+                    }
+                    return confirm("\(Self.roleNames[empty] ?? "")으로 나눈 획이 없습니다. 이 역할은 그대로 두고 고칠까요?") { [weak self] in self?.finishFix(force: true) }
+                }
+            }
+            // 「이전 글자」로 옮겨 다니며 쓴 글자도 역할을 다시 나눠 저장한 뒤 조합한다(건너뛰기 확인으로 force가 와도 거친다).
+            saveQueue.enqueue(try session.completeOthers())
+        } catch {
+            // 획을 쓰는 중이면 아직 마칠 수 없다.
+            return
+        }
+        rebuildAfterFix()
+    }
+
+    private func rebuildAfterFix() {
+        // 쓴 글자만 바뀐다(여러 글자를 받았어도 건너뛴 글자는 그대로 비어 있다). 안 썼으면 지금 글자로 본다.
+        let fixed = session.writtenSamples.isEmpty ? [session.currentSample] : session.writtenSamples
+        isGenerating = true
+        setInputEnabled(false)
+        let screen = GeneratingViewController(
+            title: "다시 쓰기", heading: "글자를 다시 맞추고 있어요", steps: ["조각 다시 맞추기"],
+            note: "화면을 켜 둔 채 조금만 기다려 주세요. 다른 앱으로 나가면 멈출 수 있어요.", showGlyphs: false
+        )
+        present(screen, animated: true)
+        saveQueue.rebuildComposed(family: fontFamily, render: InkBitmaps.render) { [weak self] result in
             guard let self else { return }
             isGenerating = false
             setInputEnabled(true)
             switch result {
             case let .success(font):
-                // 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다.
-                FontLibrary.shared.saveTTF(fontId, data: font.data, glyphs: font.report.mapped.count)
-                navigationController?.pushViewController(
-                    PreviewViewController(font: font, family: fontFamily, fontId: fontId), animated: true
-                )
+                // 처음 생성에 걸린 시간은 저장해 둔 값을 보여 준다(다시 맞춘 시간이 아니라).
+                let info = FontLibrary.shared.saveBuilt(fontId, font, firstBuild: false)
+                // 바뀐 글자 중 대표만 미리보기에서 따로 보여 준다(고친 글자 + 슬롯을 함께 쓰는 글자).
+                let affected = fixed.flatMap { affectedGlyphs(codepoint: $0.syllable)?.samples ?? [] }.reduce(into: [UInt32]()) { if !$0.contains($1) { $0.append($1) } }.prefix(Self.maxChangedShown)
+                let changed = fixed.map(\.character).joined() + affected.compactMap(Unicode.Scalar.init).map { String($0) }.joined()
+                project.endFix()
+                screen.dismiss(animated: true) {
+                    guard let nav = self.navigationController else { return }
+                    nav.setViewControllers([nav.viewControllers[0], PreviewViewController(font: info, family: self.fontFamily, fontId: self.fontId, changed: changed)], animated: true)
+                }
             case let .failure(error):
-                showGenerationError(error)
+                screen.dismiss(animated: true) { self.showGenerationError(error) { self.rebuildAfterFix() } }
             }
         }
     }
 
-    private func showGenerationError(_ error: Error) {
-        let (message, retry): (String, Bool) = switch error {
+    /// 생성·고치기 실패를 알린다. 다시 시도할 수 있으면 「다시 만들기」(`retry`)를 함께 둔다.
+    private func showGenerationError(_ error: Error, retry: @escaping () -> Void) {
+        let (message, canRetry) = Self.failureMessage(error)
+        Theme.presentDialog(on: self, message: message, cancel: canRetry ? "취소" : nil, confirm: canRetry ? "다시 만들기" : "확인") { if canRetry { retry() } }
+    }
+
+    private static func failureMessage(_ error: Error) -> (String, retry: Bool) {
+        switch error {
         case BridgeError.NothingToGenerate:
             ("아직 만들 수 있는 글자가 없어요. 한 글자의 모든 자모를 써 주세요.", false)
         case BridgeError.Superseded:
@@ -741,20 +1041,11 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
         case SaveQueueError.storeUnavailable:
             ("저장소를 열지 못해 만들 수 없어요.", true)
         default:
-            ("폰트를 만들지 못했어요. (\(type(of: error)))", true)
+            ("폰트를 만들지 못했어요. (\(type(of: error))) 이전 폰트는 그대로예요.", true)
         }
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: retry ? "취소" : "확인", style: .cancel))
-        if retry {
-            alert.addAction(UIAlertAction(title: "다시 만들기", style: .default) { [weak self] _ in self?.generate() })
-        }
-        present(alert, animated: true)
     }
 
     private func confirm(_ message: String, onConfirm: @escaping () -> Void) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "취소", style: .cancel))
-        alert.addAction(UIAlertAction(title: "넘어가기", style: .default) { _ in onConfirm() })
-        present(alert, animated: true)
+        Theme.presentDialog(on: self, message: message, cancel: "취소", confirm: "넘어가기", onConfirm: onConfirm)
     }
 }

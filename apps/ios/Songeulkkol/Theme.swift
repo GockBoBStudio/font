@@ -12,6 +12,7 @@ enum Theme {
     static let sub = UIColor(hex: 0x6B6157)
     static let faint = UIColor(hex: 0x8A7F72)
     static let ok = UIColor(hex: 0x3C8A55)
+    static let track = UIColor(hex: 0xE6DDCC)
     static let selectedBg = UIColor(hex: 0xF3DDD5)
     /// 원고지 칸 선(강조색 반투명).
     static let grid = UIColor(hex: 0xB23A26, alpha: 0.45)
@@ -156,6 +157,16 @@ enum Theme {
         host.present(alert, animated: true)
     }
 
+    /// 시안의 대화상자: 화면 위쪽에 띄운다(펜을 쥔 손이 아래쪽에 닿으므로 버튼도 위쪽에 둔다). `extra`는 본문 아래에 넣는 뷰(단계 카드 등).
+    /// `positive`가 `nil`이면 확인 버튼 하나만 둔다.
+    static func presentTopDialog(
+        on host: UIViewController, title: String? = nil, message: String, extra: UIView? = nil,
+        negative: String? = nil, positive: String = "확인", onPositive: @escaping () -> Void = {}
+    ) {
+        let dialog = TopDialogViewController(title: title, message: message, extra: extra, negative: negative, positive: positive, onPositive: onPositive)
+        (host.presentedViewController ?? host).present(dialog, animated: true)
+    }
+
     /// 위쪽에 띄우는 대화상자(시안). 확인 버튼 하나이거나 취소/확인 둘이다.
     static func presentDialog(
         on host: UIViewController, title: String? = nil, message: String, cancel: String? = nil, confirm: String = "확인",
@@ -173,5 +184,71 @@ extension UIColor {
         self.init(
             red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha
         )
+    }
+}
+
+/// 위쪽 대화상자(`Theme.presentTopDialog`, Android `showTopDialog`와 같다). 어두운 막 위에 폭 600(작은 화면은 가장자리 16 여백)의 카드를 띄운다.
+final class TopDialogViewController: UIViewController {
+    private let dialogTitle: String?, message: String, extra: UIView?, negative: String?, positive: String, onPositive: () -> Void
+
+    init(title: String?, message: String, extra: UIView?, negative: String?, positive: String, onPositive: @escaping () -> Void) {
+        dialogTitle = title
+        self.message = message
+        self.extra = extra
+        self.negative = negative
+        self.positive = positive
+        self.onPositive = onPositive
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("코드로만 만든다") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(hex: 0x2A2520, alpha: 0.45)
+        var rows: [UIView] = []
+        if let dialogTitle { rows.append(Theme.label(dialogTitle, size: 22, bold: true, serif: true)) }
+        if !message.isEmpty {
+            let l = Theme.label(message, size: 16, color: Theme.sub)
+            l.numberOfLines = 0
+            rows.append(l)
+        }
+        if let extra { rows.append(extra) }
+        var buttons: [UIView] = [UIView()]
+        if let negative { buttons.append(Theme.outlineButton(negative, height: 52) { [weak self] in self?.dismiss(animated: true) }) }
+        buttons.append(Theme.primaryButton(positive, height: 52) { [weak self] in
+            guard let self else { return }
+            dismiss(animated: true) { self.onPositive() }
+        })
+        let buttonRow = UIStackView(arrangedSubviews: buttons)
+        buttonRow.spacing = 10
+        rows.append(buttonRow)
+        let stack = UIStackView(arrangedSubviews: rows)
+        stack.axis = .vertical
+        stack.spacing = 20
+        if dialogTitle != nil { stack.setCustomSpacing(10, after: rows[0]) }
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let panel = UIView()
+        panel.backgroundColor = Theme.surface
+        panel.layer.cornerRadius = 24
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(stack)
+        view.addSubview(panel)
+        let width = panel.widthAnchor.constraint(equalToConstant: 600)
+        width.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            panel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 72),
+            panel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            width,
+            panel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+            panel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 28),
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -28),
+            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -20),
+        ])
     }
 }

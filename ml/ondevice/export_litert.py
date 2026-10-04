@@ -105,6 +105,18 @@ def fp16_safe(dec: torch.nn.Module, in_scale: float = 1.0) -> torch.nn.Module:
     return dec
 
 
+class Dec32(torch.nn.Module):
+    """메모리 조회(주소로 고르기)는 앱이 한다. GPU 위임은 큰 표에서 고르는 연산(GATHER)과 그 뒤 모양 바꾸기를 못 올려
+    283개 연산 중 20개만 GPU에 올라갔다. 여기서는 고른 특징(영속 메모리 더한 것)을 받아 합성곱 디코더만 돈다."""
+
+    def __init__(self, d):
+        super().__init__()
+        self.d = d.dec
+
+    def forward(self, comp, skip):
+        return self.d(comp, [skip])
+
+
 def main():
     import argparse
 
@@ -128,17 +140,6 @@ def main():
     addr = torch.as_tensor([dm.kor.decompose(c) for c in "갑앙효없뷁가" * 6][:BATCH], dtype=torch.int32)
     addr[:, 1] += 19
     addr[:, 2] += 40
-
-    class Dec32(torch.nn.Module):
-        """메모리 조회(주소로 고르기)는 앱이 한다. GPU 위임은 큰 표에서 고르는 연산(GATHER)과 그 뒤 모양 바꾸기를 못 올려
-        283개 연산 중 20개만 GPU에 올라갔다. 여기서는 고른 특징(영속 메모리 더한 것)을 받아 합성곱 디코더만 돈다."""
-
-        def __init__(self, d):
-            super().__init__()
-            self.d = d.dec
-
-        def forward(self, comp, skip):
-            return self.d(comp, [skip])
 
     flat = addr.long().reshape(-1)
     comp = (mem.index_select(0, flat) + dec.persistent.index_select(0, flat)).reshape(BATCH, 3, *mem.shape[1:])

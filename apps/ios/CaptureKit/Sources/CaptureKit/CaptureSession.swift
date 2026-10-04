@@ -6,7 +6,7 @@ import PencilKit
 public struct SampleSpec: Equatable {
     public let syllable: UInt32
     public let character: String
-    public let sampleId: String
+    public private(set) var sampleId: String
     public let layout: SyllableLayout
     /// 입력 순서. 받침이 없으면 L·V만.
     public let roles: [Role]
@@ -31,12 +31,22 @@ public struct SampleSpec: Equatable {
         self.groupLabel = groupLabel
     }
 
+    /// 같은 글자를 새 표본 ID로 다시 쓰는 사본(글자 고치기). 이전 표본은 그대로 남고 슬롯마다 가장 나중 표본이 조합에 쓰인다.
+    public func withSampleId(_ id: String) -> SampleSpec {
+        var copy = self
+        copy.sampleId = id
+        return copy
+    }
+
     /// 작성 표본 목록. Rust `sample_groups`(A–L 기본, M 받침 보완)의 순서 그대로다. Android와 같다.
     public static let standard: [SampleSpec] = sampleGroups().flatMap(specs)
 
     private static func specs(_ g: SampleGroupInfo) -> [SampleSpec] {
         g.syllables.map { SampleSpec(character: Character(Unicode.Scalar($0)!), groupLabel: g.label)! }
     }
+
+    /// AI 생성 참고 36자(Rust `ai_reference_group`). 앱의 기본 작성 목록이다. Android와 같다.
+    public static let aiReferences: [SampleSpec] = specs(aiReferenceGroup())
 
     /// TODO 1단계 프로토타입: 배치 6종 + 겹받침. 테스트·기준 fixture용.
     public static let prototype: [SampleSpec] = "가고과각국곽값".compactMap { SampleSpec(character: $0) }
@@ -338,6 +348,18 @@ public final class CaptureSession {
         if changed.isEmpty, !needsCheck { return nil }
         sample.reviewed = true
         return Review(reassign: reassign(currentSample.sampleId, changed))
+    }
+
+    /// 현재 표본이 아닌 쓴 표본도 마칠 때처럼 다시 나눠 바뀐 역할을 돌려준다. 여러 글자를 받는 고치기에서
+    /// 「이전 글자」로 옮겨 다니며 쓰면 `completeSample`을 거치지 않은 글자가 생기므로, 다시 만들기 전에 한 번 부른다.
+    /// 이미 확인을 거친 표본은 건너뛴다.
+    public func completeOthers() throws -> [Command] {
+        guard isSettled else { throw CaptureSessionError.strokeInProgress }
+        return samples.enumerated().compactMap { i, spec -> Command? in
+            guard i != sampleIndex, let sample = written[spec.sampleId], !sample.strokes.isEmpty, !sample.reviewed else { return nil }
+            sample.reviewed = true
+            return reassign(spec.sampleId, resegment(sample, syllable: spec.syllable, complete: true))
+        }
     }
 
     /// 다음 표본. 비어 있는 역할이 있으면 확인을 요구한다.

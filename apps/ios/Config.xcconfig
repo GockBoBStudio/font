@@ -1,3 +1,16 @@
-// 공통 빌드 설정. 개인 서명 팀은 Local.xcconfig에 둔다(없어도 시뮬레이터 빌드는 된다).
+// 공통 빌드 설정. 개인 서명 팀·실제 광고 ID는 Local.xcconfig에 둔다(없어도 시뮬레이터 빌드와 debug 빌드는 된다).
 CODE_SIGN_STYLE = Automatic
+
+// 광고 ID(AdMob). 구글 공개 테스트 ID이며 debug는 항상 이것을 쓴다(개발 중 실제 광고를 누르면 계정이 정지될 수 있다).
+ADMOB_TEST_APP_ID = ca-app-pub-3940256099942544~1458002511
+ADMOB_TEST_REWARDED_UNIT_ID = ca-app-pub-3940256099942544/1712485313
+
+ADMOB_APP_ID = $(ADMOB_TEST_APP_ID)
+ADMOB_REWARDED_UNIT_ID = $(ADMOB_TEST_REWARDED_UNIT_ID)
+
 #include? "Local.xcconfig"
+
+// release만 Local.xcconfig의 실제 값(ADMOB_REAL_APP_ID, ADMOB_REAL_REWARDED_UNIT_ID)을 쓴다. 없으면 테스트 ID로 남고
+// 앱이 시작할 때 경고를 남긴다. 둘 중 하나만 있으면 실제 ID와 테스트 ID가 섞이므로 앱이 같은 경고를 낸다.
+ADMOB_APP_ID[config=Release] = $(ADMOB_REAL_APP_ID:default=$(ADMOB_TEST_APP_ID))
+ADMOB_REWARDED_UNIT_ID[config=Release] = $(ADMOB_REAL_REWARDED_UNIT_ID:default=$(ADMOB_TEST_REWARDED_UNIT_ID))

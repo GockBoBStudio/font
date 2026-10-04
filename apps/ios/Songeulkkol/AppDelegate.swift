@@ -2,7 +2,15 @@ import CaptureKit
 import UIKit
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    /// 보상형 광고(AI로 만들기와 나란히 보여 준다). 광고 SDK는 앱이 시작할 때 한 번 시작한다.
+    static let ads = RewardedAdLoader()
+
+    func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Self.ads.start()
+        return true
+    }
+}
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?

@@ -90,3 +90,12 @@ DerivedData/
 
 # Flutter (관문 통과 후)
 .dart_tool/
+
+# iOS 벤치 앱(생성물)
+apps/ios_bench/*.xcodeproj/
+apps/ios_bench/*.xcworkspace/
+apps/ios_bench/Pods/
+apps/ios_bench/build/
+
+# iOS AI 모델(scripts/bundle_ios_models.sh가 복사)
+apps/ios/Songeulkkol/Models/

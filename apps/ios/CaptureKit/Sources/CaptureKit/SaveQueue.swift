@@ -149,6 +149,15 @@ public final class SaveQueue: @unchecked Sendable {
     /// 대기 명령을 모두 커밋한 뒤 그 리비전의 획으로 폰트를 만든다. `completion`은 메인 스레드에서 호출된다.
     /// 생성 중 획이 더 커밋되면 결과는 게시되지 않고 `BridgeError.Superseded`가 된다.
     public func generate(family: String, completion: @escaping (Result<GeneratedFont, Error>) -> Void) {
+        generating({ store, projectId in
+            let r = try store.generate(projectId: projectId, family: family)
+            return GeneratedFont(data: r.ttf, revision: r.revision, report: r.report)
+        }, completion: completion)
+    }
+
+    /// 대기 명령을 모두 커밋한 뒤 생성 큐에서 `body`를 돌려 결과를 메인으로 넘기는 뼈대. 생성·AI 생성·다시 조합이 함께 쓴다.
+    /// 대기 명령이 남아 있으면 저장소 내용이 화면 상태와 다르므로 `body`는 돌지 않고 `SaveQueueError`로 끝난다.
+    private func generating(_ body: @escaping (StoreHandle, String) throws -> GeneratedFont, completion: @escaping (Result<GeneratedFont, Error>) -> Void) {
         queue.async { [self] in
             drain()
             let store: StoreHandle
@@ -158,12 +167,87 @@ public final class SaveQueue: @unchecked Sendable {
                 return DispatchQueue.main.async { completion(.failure(error)) }
             }
             generation.async { [projectId] in
-                let result = Result { () throws -> GeneratedFont in
-                    let r = try store.generate(projectId: projectId, family: family)
-                    return GeneratedFont(data: r.ttf, revision: r.revision, report: r.report)
-                }
+                let result = Result { try body(store, projectId) }
                 DispatchQueue.main.async { completion(result) }
             }
+        }
+    }
+
+    /// AI 생성(분할 모델 판). 화면에 그린 그대로의 비트맵으로 입력을 만들고(`render`), 기기 안 모델(`request`)이 글자를 만들면
+    /// 응답의 계획 음절을 분할 모델(`segment`)에 돌려 조합한다(`aiInput` → `segPlan` → `buildComposedFontSeg`).
+    /// 모델은 생성 큐에서 돌고, 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeError.Superseded`가 된다.
+    /// `render`는 저장된 획을 역할 집합만 그려 `FRAME_SIZE`² 회색조(0 검정 잉크)로 돌려준다(PencilKit 렌더링은 호스트가 한다).
+    public func generateComposedSeg(
+        family: String,
+        render: @escaping ([SavedStroke], Set<Role>) -> [UInt8],
+        request: @escaping (Data) throws -> Data,
+        segment: @escaping (_ response: Data, _ codepoints: [UInt32]) throws -> [SegOutput],
+        completion: @escaping (Result<GeneratedFont, Error>) -> Void
+    ) {
+        generating({ store, projectId in
+            let started = CFAbsoluteTimeGetCurrent()
+            let bitmaps = try Self.inkBitmaps(store, projectId, render)
+            let input = try store.aiInput(projectId: projectId, bitmaps: bitmaps)
+            let requested = CFAbsoluteTimeGetCurrent()
+            let response = try request(input.input)
+            let built = CFAbsoluteTimeGetCurrent()
+            let outputs = try segment(response, try store.segPlan(projectId: projectId, response: response))
+            let r = try store.buildComposedFontSeg(projectId: projectId, family: family, revision: input.revision, response: response, outputs: outputs, bitmaps: bitmaps)
+            let done = CFAbsoluteTimeGetCurrent()
+            return GeneratedFont(
+                data: r.generation.ttf, revision: r.generation.revision, report: r.generation.report,
+                ai: AiSummary(mapped: r.generation.report.mapped.count, totalSeconds: done - started, modelSeconds: built - requested, composeSeconds: done - built),
+                askSlots: r.askSlots
+            )
+        }, completion: completion)
+    }
+
+    /// 글자 고치기: 대기 명령을 모두 커밋한 뒤 보관한 AI 응답과 현재 활성 획으로 조합만 다시 한다(`rebuildComposedFont`).
+    /// 기기 안 모델은 다시 돌리지 않는다. 그사이 획이 더 커밋되면 결과는 게시되지 않고 `BridgeError.Superseded`가 된다.
+    /// 쓴 슬롯은 화면 비트맵(필압 굵기 포함)에서 딴다. 만들 때와 다시 만들 때 굵기가 어긋나지 않게 한다.
+    public func rebuildComposed(
+        family: String, render: @escaping ([SavedStroke], Set<Role>) -> [UInt8],
+        completion: @escaping (Result<GeneratedFont, Error>) -> Void
+    ) {
+        generating({ store, projectId in
+            let started = CFAbsoluteTimeGetCurrent()
+            let r = try store.rebuildComposedFont(projectId: projectId, family: family, bitmaps: try Self.inkBitmaps(store, projectId, render))
+            let seconds = CFAbsoluteTimeGetCurrent() - started
+            return GeneratedFont(
+                data: r.ttf, revision: r.revision, report: r.report,
+                ai: AiSummary(mapped: r.report.mapped.count, totalSeconds: seconds, modelSeconds: 0, composeSeconds: seconds)
+            )
+        }, completion: completion)
+    }
+
+    /// 사용자에게 보여 줄 검수 글자(조각을 새로 맞춘 글자, 코드 포인트 순). 대기 작업을 먼저 처리한 뒤 읽는다.
+    public func reviewChars(completion: @escaping (Result<String, Error>) -> Void) {
+        read({ store, projectId in Self.string(try store.reviewChars(projectId: projectId)) }, completion: completion)
+    }
+
+    /// 검수에서 고른 글자 `touched`의 초·중·종성 조각을 만든 글자, 곧 다시 쓸 글자(`StoreHandle.rewriteChars`).
+    public func rewriteChars(_ touched: String, completion: @escaping (Result<String, Error>) -> Void) {
+        let cps = touched.unicodeScalars.map(\.value)
+        read({ store, projectId in Self.string(try store.rewriteChars(projectId: projectId, touched: cps)) }, completion: completion)
+    }
+
+    private static func string(_ codepoints: [UInt32]) -> String {
+        String(String.UnicodeScalarView(codepoints.compactMap(Unicode.Scalar.init)))
+    }
+
+    /// 활성 획이 있는 표본·역할마다 비트맵 한 장(Android `inkBitmaps`와 같다).
+    private static func inkBitmaps(_ store: StoreHandle, _ projectId: String, _ render: ([SavedStroke], Set<Role>) -> [UInt8]) throws -> [SampleBitmap] {
+        var rolesBySample: [(String, [Role])] = []
+        for stroke in try store.activeStrokes(projectId: projectId) {
+            if let i = rolesBySample.firstIndex(where: { $0.0 == stroke.sampleId }) {
+                if !rolesBySample[i].1.contains(stroke.role) { rolesBySample[i].1.append(stroke.role) }
+            } else {
+                rolesBySample.append((stroke.sampleId, [stroke.role]))
+            }
+        }
+        return try rolesBySample.flatMap { sampleId, roles -> [SampleBitmap] in
+            let saved = try store.sampleStrokes(projectId: projectId, sampleId: sampleId)
+            return roles.map { SampleBitmap(sampleId: sampleId, role: $0, pixels: Data(render(saved, [$0]))) }
         }
     }
 
@@ -302,6 +386,28 @@ public struct GeneratedFont {
     /// 생성에 쓴 스냅샷의 리비전.
     public let revision: UInt64
     public let report: GenerationReport
+    /// 기기 안 AI 생성의 요약(AI 흐름에서만 있다).
+    public var ai: AiSummary?
+    /// 조각을 떼지 못한 슬롯(AI 흐름에서만 채워진다).
+    public var askSlots: [String] = []
+
+    public init(data: Data, revision: UInt64, report: GenerationReport, ai: AiSummary? = nil, askSlots: [String] = []) {
+        self.data = data
+        self.revision = revision
+        self.report = report
+        self.ai = ai
+        self.askSlots = askSlots
+    }
+}
+
+/// AI 생성에 걸린 시간과 조합한 글자 수(Android `AiSummary`와 같다).
+public struct AiSummary: Equatable {
+    public let mapped: Int
+    public let totalSeconds: Double
+    /// 모델이 글자를 만든 시간(인코더·디코더).
+    public let modelSeconds: Double
+    /// 분할과 조합에 걸린 시간.
+    public let composeSeconds: Double
 }
 
 public enum SaveQueueError: Error, Equatable {

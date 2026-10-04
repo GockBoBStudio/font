@@ -59,7 +59,7 @@ final class HomeViewController: UIViewController {
         }
         let name = own(f.name, 48, Theme.ink, bold: true)
         let sample = own("다람쥐 헌 쳇바퀴에 타고파", 26, UIColor(hex: 0x5A5047))
-        let total = SampleSpec.standard.count
+        let total = SampleSpec.aiReferences.count
         let status: UIView
         if f.isDone, let at = f.builtAt {
             let df = DateFormatter()
@@ -115,7 +115,7 @@ final class HomeViewController: UIViewController {
             row.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             row.trailingAnchor.constraint(equalTo: box.trailingAnchor),
         ])
-        box.addGestureRecognizer(TapGesture { [weak self] in self?.openWriting(f) })
+        box.addGestureRecognizer(TapGesture { [weak self] in if f.isDone { self?.openDone(f) } else { self?.openWriting(f) } })
         return SwipeCardView(card: box) { [weak self] in self?.confirmDelete(f) }
     }
 
@@ -152,6 +152,34 @@ final class HomeViewController: UIViewController {
     private func openWriting(_ f: FontEntry) {
         guard let project = FontLibrary.shared.project(f.id) else { return }
         navigationController?.pushViewController(CaptureViewController(project: project, fontId: f.id), animated: true)
+    }
+
+    private var opening = false
+
+    /// 만든 글씨체를 연다: 저장해 둔 폰트와 요약이 있으면 다시 조합하지 않고 바로 연다. 요약이 생기기 전에 만든 글씨체는 이번에 한 번 조합해
+    /// 저장하고, 다음부터는 바로 연다(AI 모델은 돌리지 않는다).
+    private func openDone(_ f: FontEntry) {
+        // 다시 맞추는 동안 같은 카드를 또 누르면 두 번 만들지 않게 한다.
+        guard !opening else { return }
+        if let saved = FontLibrary.shared.preview(f.id) { return showPreview(f, saved) }
+        guard let project = FontLibrary.shared.project(f.id) else { return }
+        opening = true
+        project.restoreIfNeeded { [weak self] restored in
+            guard case .success = restored else { self?.opening = false; return }
+            project.saveQueue.rebuildComposed(family: f.name, render: InkBitmaps.render) { [weak self] result in
+                guard let self else { return }
+                self.opening = false
+                switch result {
+                case let .success(font): self.showPreview(f, FontLibrary.shared.saveBuilt(f.id, font, firstBuild: false))
+                case .failure:
+                    Theme.presentDialog(on: self, message: "글씨체를 열지 못했어요. 이어 쓰기로 열어 다시 만들어 주세요.", cancel: "닫기", confirm: "이어 쓰기") { [weak self] in self?.openWriting(f) }
+                }
+            }
+        }
+    }
+
+    private func showPreview(_ f: FontEntry, _ info: PreviewInfo) {
+        navigationController?.pushViewController(PreviewViewController(font: info, family: f.name, fontId: f.id), animated: true)
     }
 
     private func share(_ f: FontEntry) {

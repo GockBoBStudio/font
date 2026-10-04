@@ -32,7 +32,7 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
         let step = Theme.label("1 / 4 · 이름 정하기", size: 15, color: Theme.sub)
         let heading = Theme.label("글씨체 이름을\n먼저 적어 주세요", size: 38, bold: true, serif: true)
         heading.numberOfLines = 0
-        let note = Theme.label("다음 화면에서 펜으로 \(SampleSpec.standard.count)자를 써요. 글씨체는 이 글자들로 만들어요.", size: 16)
+        let note = Theme.label("다음 화면에서 펜으로 \(SampleSpec.aiReferences.count)자를 써요. 나머지 글자는 AI가 만들어요.", size: 16)
         note.numberOfLines = 0
         let noteBox = UIView()
         noteBox.backgroundColor = Theme.surface
@@ -40,7 +40,7 @@ final class NewFontViewController: UIViewController, UITextFieldDelegate {
         noteBox.layer.borderWidth = 1
         noteBox.layer.borderColor = Theme.line.cgColor
         // 참고 글자 미리보기: 칸 12개 + 「외 N자」.
-        let refs = SampleSpec.standard.map(\.character)
+        let refs = SampleSpec.aiReferences.map(\.character)
         let refRow = UIStackView()
         refRow.spacing = 4
         refRow.alignment = .center

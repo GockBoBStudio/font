@@ -10,6 +10,10 @@ options:
 packages:
   CaptureKit:
     path: CaptureKit
+  # 보상형 광고(AdMob). 리포지터리 이름이 swift-package-manager-google-mobile-ads, 제품 이름은 GoogleMobileAds.
+  GoogleMobileAds:
+    url: https://github.com/googleads/swift-package-manager-google-mobile-ads
+    from: 13.11.0
 configFiles:
   Debug: Config.xcconfig
   Release: Config.xcconfig
@@ -18,6 +22,7 @@ targets:
     type: application
     platform: iOS
     sources:
+      # Songeulkkol/Models는 기기 안 AI 생성 모델(Core ML)과 영속 메모리다. scripts/bundle_ios_models.sh가 복사한다(버전 관리 제외).
       - Songeulkkol
       # 흐린 안내 글자(Noto Sans KR 부분 글꼴, OFL). `scripts/gen_guide.py`가 만드는 Android 자산 하나를 함께 쓴다.
       - path: ../android/app/src/main/assets/guide/NotoSansKR-guide.ttf
@@ -33,6 +38,8 @@ targets:
         buildPhase: resources
     dependencies:
       - package: CaptureKit
+      - package: GoogleMobileAds
+        product: GoogleMobileAds
       - sdk: PencilKit.framework
     info:
       path: Songeulkkol/Info.plist
@@ -45,6 +52,62 @@ targets:
           - gowunbatang_bold.ttf
           - gowunbatang_regular.ttf
           - gowundodum_regular.ttf
+        # 광고 앱 ID·보상형 단위 ID는 빌드 설정에서 온다(Config.xcconfig: debug는 항상 구글 테스트 ID).
+        GADApplicationIdentifier: $(ADMOB_APP_ID)
+        AdMobRewardedUnitId: $(ADMOB_REWARDED_UNIT_ID)
+        # 구글 문서(https://developers.google.com/admob/ios/quick-start)의 구글과 구매자 SKAdNetwork 식별자(2026-10-04 확인).
+        # 구글이 목록을 갱신하면 낡으므로 SDK를 올릴 때 문서와 다시 맞춘다.
+        SKAdNetworkItems:
+          - SKAdNetworkIdentifier: cstr6suwn9.skadnetwork
+          - SKAdNetworkIdentifier: 4fzdc2evr5.skadnetwork
+          - SKAdNetworkIdentifier: 2fnua5tdw4.skadnetwork
+          - SKAdNetworkIdentifier: ydx93a7ass.skadnetwork
+          - SKAdNetworkIdentifier: p78axxw29g.skadnetwork
+          - SKAdNetworkIdentifier: v72qych5uu.skadnetwork
+          - SKAdNetworkIdentifier: ludvb6z3bs.skadnetwork
+          - SKAdNetworkIdentifier: cp8zw746q7.skadnetwork
+          - SKAdNetworkIdentifier: 3sh42y64q3.skadnetwork
+          - SKAdNetworkIdentifier: c6k4g5qg8m.skadnetwork
+          - SKAdNetworkIdentifier: s39g8k73mm.skadnetwork
+          - SKAdNetworkIdentifier: wg4vff78zm.skadnetwork
+          - SKAdNetworkIdentifier: 3qy4746246.skadnetwork
+          - SKAdNetworkIdentifier: f38h382jlk.skadnetwork
+          - SKAdNetworkIdentifier: hs6bdukanm.skadnetwork
+          - SKAdNetworkIdentifier: mlmmfzh3r3.skadnetwork
+          - SKAdNetworkIdentifier: v4nxqhlyqp.skadnetwork
+          - SKAdNetworkIdentifier: wzmmz9fp6w.skadnetwork
+          - SKAdNetworkIdentifier: su67r6k2v3.skadnetwork
+          - SKAdNetworkIdentifier: yclnxrl5pm.skadnetwork
+          - SKAdNetworkIdentifier: t38b2kh725.skadnetwork
+          - SKAdNetworkIdentifier: 7ug5zh24hu.skadnetwork
+          - SKAdNetworkIdentifier: gta9lk7p23.skadnetwork
+          - SKAdNetworkIdentifier: vutu7akeur.skadnetwork
+          - SKAdNetworkIdentifier: y5ghdn5j9k.skadnetwork
+          - SKAdNetworkIdentifier: v9wttpbfk9.skadnetwork
+          - SKAdNetworkIdentifier: n38lu8286q.skadnetwork
+          - SKAdNetworkIdentifier: 47vhws6wlr.skadnetwork
+          - SKAdNetworkIdentifier: kbd757ywx3.skadnetwork
+          - SKAdNetworkIdentifier: 9t245vhmpl.skadnetwork
+          - SKAdNetworkIdentifier: a2p9lx4jpn.skadnetwork
+          - SKAdNetworkIdentifier: 22mmun2rn5.skadnetwork
+          - SKAdNetworkIdentifier: 44jx6755aq.skadnetwork
+          - SKAdNetworkIdentifier: k674qkevps.skadnetwork
+          - SKAdNetworkIdentifier: 4468km3ulz.skadnetwork
+          - SKAdNetworkIdentifier: 2u9pt9hc89.skadnetwork
+          - SKAdNetworkIdentifier: 8s468mfl3y.skadnetwork
+          - SKAdNetworkIdentifier: klf5c3l5u5.skadnetwork
+          - SKAdNetworkIdentifier: ppxm28t8ap.skadnetwork
+          - SKAdNetworkIdentifier: kbmxgpxpgc.skadnetwork
+          - SKAdNetworkIdentifier: uw77j35x4d.skadnetwork
+          - SKAdNetworkIdentifier: 578prtvx9j.skadnetwork
+          - SKAdNetworkIdentifier: 4dzt52r2t5.skadnetwork
+          - SKAdNetworkIdentifier: tl55sbb4fm.skadnetwork
+          - SKAdNetworkIdentifier: c3frkrj4fj.skadnetwork
+          - SKAdNetworkIdentifier: e5fvkxwrpn.skadnetwork
+          - SKAdNetworkIdentifier: 8c4e2ghe7u.skadnetwork
+          - SKAdNetworkIdentifier: 3rd42ekr43.skadnetwork
+          - SKAdNetworkIdentifier: 97r2b46745.skadnetwork
+          - SKAdNetworkIdentifier: 3qcr597p9d.skadnetwork
         UIApplicationSupportsMultipleScenes: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -59,6 +122,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
+        # 광고 SDK(Swift 판) 요구: 링커에 -ObjC, 런타임 검색 경로에 /usr/lib/swift.
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) /usr/lib/swift"
         PRODUCT_BUNDLE_IDENTIFIER: app.songeulkkol
         # iPad 우선(Apple Pencil). iPhone 지원은 후속 판단.
         TARGETED_DEVICE_FAMILY: "2"

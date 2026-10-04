@@ -15,8 +15,32 @@ struct FontEntry: Codable, Equatable {
     /// 만든 폰트의 글자 수. 0이면 아직 만들지 않았다.
     var glyphs = 0
     var builtAt: Date?
+    /// 미리보기 요약(`FontLibrary.preview`)을 저장했는지. 요약이 생기기 전에 만든 글씨체는 false라 한 번 다시 조합해야 한다.
+    var summarized = false
+    var aiSlots = 0
+    var unmapped: [String] = []
+    var seconds = 0.0
 
     var isDone: Bool { glyphs > 0 }
+}
+
+extension FontEntry {
+    /// 요약 필드가 생기기 전에 저장된 목록도 읽는다(없는 키는 기본값).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        dir = try c.decode(String.self, forKey: .dir)
+        projectId = try c.decode(String.self, forKey: .projectId)
+        written = try c.decodeIfPresent(Int.self, forKey: .written) ?? 0
+        glyphs = try c.decodeIfPresent(Int.self, forKey: .glyphs) ?? 0
+        builtAt = try c.decodeIfPresent(Date.self, forKey: .builtAt)
+        summarized = try c.decodeIfPresent(Bool.self, forKey: .summarized) ?? false
+        aiSlots = try c.decodeIfPresent(Int.self, forKey: .aiSlots) ?? 0
+        unmapped = try c.decodeIfPresent([String].self, forKey: .unmapped) ?? []
+        seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+    }
 }
 
 /// 글씨체 목록과 열린 프로젝트. 글씨체마다 저장소 폴더를 따로 쓰므로 한 글씨체를 지워도 다른 글씨체에 영향이 없다.
@@ -59,7 +83,7 @@ final class FontLibrary {
     func project(_ id: String) -> CaptureProject? {
         if let p = opened[id] { return p }
         guard let e = entry(id) else { return nil }
-        let p = CaptureProject(rootDir: Self.support(e.dir), projectId: e.projectId, projectName: e.name)
+        let p = CaptureProject(rootDir: Self.support(e.dir), projectId: e.projectId, projectName: e.name, samples: SampleSpec.aiReferences)
         opened[id] = p
         return p
     }
@@ -84,28 +108,54 @@ final class FontLibrary {
         return s.isEmpty ? "font" : s
     }
 
-    /// 글씨체 이름을 바꾼다. 폰트 안의 이름은 만들 때 정해지므로 이미 만든 글씨체는 폰트를 다시 만들어 새 이름으로 보관한다
+    /// 글씨체 이름을 바꾼다. 폰트 안의 이름은 만들 때 정해지므로 이미 만든 글씨체는 조합만 다시 해(AI 모델은 돌리지 않는다) 새 이름으로 보관한다
     /// (저장 대기 중이면 다시 만들기가 실패할 수 있다: 이름은 이미 바뀌었고 폰트 안 이름은 다음에 만들 때 맞춰진다). 결과는 `completion`으로 알린다.
-    func rename(_ id: String, to name: String, completion: @escaping (GeneratedFont?) -> Void = { _ in }) {
+    func rename(_ id: String, to name: String, completion: @escaping (PreviewInfo?) -> Void = { _ in }) {
         let done = entry(id)?.isDone == true
         update(id) { $0.name = name }
         guard done, let project = project(id) else { return completion(nil) }
         // 이름을 연달아 바꾸거나 다시 만드는 동안 지우면, 늦게 온 옛 결과가 새 상태를 덮거나 지운 글씨체의 파일을 되살리지 않게 한다.
         let ticket = (renameTickets[id] ?? 0) + 1
         renameTickets[id] = ticket
-        project.saveQueue.generate(family: name) { [weak self] result in
+        project.saveQueue.rebuildComposed(family: name, render: InkBitmaps.render) { [weak self] result in
             guard let self, entry(id) != nil, renameTickets[id] == ticket, case let .success(font) = result else { return completion(nil) }
-            saveTTF(id, data: font.data, glyphs: font.report.mapped.count)
-            completion(font)
+            completion(saveBuilt(id, font, firstBuild: false))
         }
     }
 
     func ttfURL(_ id: String) -> URL { Self.support("font-ttf").appendingPathComponent("\(id).ttf") }
 
-    /// 만든 폰트를 홈 카드에서 그 글씨체로 보여 주려고 보관한다.
-    func saveTTF(_ id: String, data: Data, glyphs: Int) {
-        try? data.write(to: ttfURL(id), options: .atomic)
-        update(id) { $0.glyphs = glyphs; $0.builtAt = Date() }
+    /// 만든 폰트와 미리보기 요약을 보관하고 화면에 넘길 요약을 돌려준다(홈 카드가 그 글씨체로 보이고, 열 때 다시 조합하지 않는다).
+    /// 처음 생성(`firstBuild`)이 아니라 다시 맞춘 결과면 처음 생성에 걸린 시간은 저장해 둔 값을 그대로 쓴다(저장해 둔 값이 없으면 이번 값).
+    /// 만든 글자가 없으면 보관하지 않는다.
+    @discardableResult
+    func saveBuilt(_ id: String, _ font: GeneratedFont, firstBuild: Bool) -> PreviewInfo {
+        let built = font.preview
+        guard built.glyphs > 0 else { return built }
+        let kept = entry(id).flatMap { $0.summarized ? $0.seconds : nil }
+        let seconds = firstBuild ? built.seconds : kept ?? built.seconds
+        let info = built.with(seconds: seconds)
+        // 요약은 TTF를 쓴 뒤에만 갱신한다. 쓰기가 실패했는데 요약만 새로 남기면 이전 TTF가 새 요약과 함께 열려 고친 내용이 조용히 사라진다.
+        // 실패하면 요약을 무효화해 다음에 열 때 저장소에서 다시 조합하게 한다(방금 만든 결과는 화면에 그대로 넘긴다).
+        do {
+            try FileManager.default.createDirectory(at: ttfURL(id).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try info.data.write(to: ttfURL(id), options: .atomic)
+        } catch {
+            NSLog("만든 폰트를 저장하지 못함: %@", "\(error)")
+            update(id) { $0.summarized = false }
+            return info
+        }
+        update(id) {
+            $0.glyphs = info.glyphs; $0.builtAt = Date(); $0.summarized = true
+            $0.aiSlots = info.aiSlots; $0.unmapped = info.unmapped; $0.seconds = seconds
+        }
+        return info
+    }
+
+    /// 저장해 둔 폰트와 요약으로 만든 미리보기 입력. 요약이 없거나 파일을 못 읽으면 nil(다시 조합해야 한다).
+    func preview(_ id: String) -> PreviewInfo? {
+        guard let e = entry(id), e.summarized, let data = try? Data(contentsOf: ttfURL(id)) else { return nil }
+        return PreviewInfo(data: data, revision: UInt64((e.builtAt ?? Date()).timeIntervalSince1970 * 1000), glyphs: e.glyphs, mapped: nil, aiSlots: e.aiSlots, unmapped: e.unmapped, seconds: e.seconds)
     }
 
     private func migrate() -> [FontEntry] {
