@@ -76,7 +76,12 @@ class ReviewActivity : ComponentActivity() {
         // 방금 만든 결과가 메모리에 있으면 그대로 쓰고, 앱이 종료됐다 다시 켜졌으면 저장소에서 스스로 불러온다(고른 조각도 저장돼 있다).
         val cachedFont = app.preview
         val cachedChars = app.reviewChars
-        project.restoreIfNeeded {
+        project.restoreIfNeeded { restored ->
+            if (restored.isFailure) {
+                // 복원에 실패하면 저장된 선택을 못 읽으므로 처음 상태로 열었다가 그 선택을 덮어쓰지 않게 닫는다(홈에서 다시 누르면 다시 시도한다).
+                Toast.makeText(this, "검수 화면을 열지 못했어요. 홈에서 다시 눌러 주세요.", Toast.LENGTH_LONG).show()
+                return@restoreIfNeeded finish()
+            }
             if (cachedFont != null && cachedChars != null) build(savedInstanceState, cachedFont, cachedChars, project)
             else loadSaved(savedInstanceState, app, project)
         }
@@ -382,7 +387,7 @@ class ReviewActivity : ComponentActivity() {
             rewriteButton.enabledLook(selected.isNotEmpty())
             if (isDestroyed) return@rewriteSlots
             val list = result.getOrNull()?.toList().orEmpty()
-            if (list.isEmpty() || !project.beginFix(list, "다시 쓰기")) {
+            if (list.isEmpty() || !project.beginFix(list, "다시 쓰기", review = selected.toList())) {
                 Toast.makeText(this, "다시 쓸 글자를 정하지 못했어요. 잠시 뒤 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
                 return@rewriteSlots
             }

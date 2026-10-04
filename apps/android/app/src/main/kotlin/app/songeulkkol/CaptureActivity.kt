@@ -136,6 +136,25 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             return roleColors.mapValues { (_, color) -> InkStrokes.brush(color, width) }.also { brushCache = width to it }
         }
 
+    /**
+     * Ink 확정이 안 오는 원인을 찾으려는 추적 로그(디버그 빌드만, 태그 `InkTrace`). 동작은 바꾸지 않는다.
+     * 호출마다 획 ID·이벤트·포인터를 남기고, 확정(`onStrokesFinished`)과 짝지어 어느 획이 안 돌아오는지 본다.
+     * `adb logcat -s InkTrace Songeulkkol`.
+     */
+    private fun trace(message: String) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Log.i("InkTrace", message)
+    }
+
+    private fun tag(id: InProgressStrokeId) = Integer.toHexString(id.hashCode())
+
+    /** Ink가 아직 쥐고 있는 획 수(`InProgressStrokesView.inProgressStrokeCounter`)와 우리 쪽 대기 수. */
+    private fun inkState(): String {
+        // Espresso의 CountingIdlingResource라 컴파일 경로에 없다. 로그용이므로 리플렉션으로만 읽는다.
+        val counter = runCatching { inkView.javaClass.getMethod("getInProgressStrokeCounter").invoke(inkView) }.getOrNull()
+        val idle = counter?.let { runCatching { it.javaClass.getMethod("isIdleNow").invoke(it) }.getOrNull() }
+        return "inkIdle=$idle pendingEmpty=${pending.isEmpty} currentStroke=${currentStroke?.let(::tag)}"
+    }
+
     /** 디버그 빌드만 손가락·마우스 입력을 받는다(에뮬레이터 확인용). 측정용 release 빌드는 펜만 받는다. */
     private val acceptsFinger by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 
@@ -438,9 +457,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     /** 다시 쓰기를 그만둔다. 이미 만든 폰트가 있으면 완성 상태로, 없으면 작성 상태로 돌아간다. */
     private fun cancelFix() {
-        project.endFix()
-        val built = (application as SongeulkkolApp).library[key]?.isDone == true
-        project.setProgress(Progress(if (built) Stage.DONE else Stage.WRITING))
+        project.cancelFix((application as SongeulkkolApp).library[key]?.isDone == true)
         leaveFix()
     }
 
@@ -520,6 +537,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (currentStroke == null && canInput && accepts(event.getToolType(event.actionIndex))) {
                     begin(view, event, event.getPointerId(event.actionIndex))
+                } else {
+                    trace("DOWN 무시 current=${currentStroke?.let(::tag)} canInput=$canInput tool=${event.getToolType(event.actionIndex)} ${inkState()}")
                 }
             }
             MotionEvent.ACTION_MOVE -> currentStroke?.let {
@@ -527,14 +546,19 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                 inkView.addToStroke(event, currentPointer, it)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> currentStroke?.let {
-                if (event.getPointerId(event.actionIndex) != currentPointer) return true
+                if (event.getPointerId(event.actionIndex) != currentPointer) {
+                    trace("UP 다른 포인터 무시 id=${tag(it)} eventPointer=${event.getPointerId(event.actionIndex)} current=$currentPointer")
+                    return true
+                }
                 // 손바닥 등으로 시스템이 취소한 포인터는 FLAG_CANCELED로 온다(API 33+).
                 if (event.flags and MotionEvent.FLAG_CANCELED != 0) {
+                    trace("UP이 취소 플래그 id=${tag(it)}")
                     cancel(it, event)
                 } else {
                     currentStroke = null
                     record(it, event, withHistory = true)
                     pending.lift(it)
+                    trace("finishStroke id=${tag(it)} action=${event.actionMasked} index=${event.actionIndex} pointer=$currentPointer count=${event.pointerCount} t=${event.eventTime} ${inkState()}")
                     inkView.finishStroke(event, currentPointer, it)
                     inkView.removeCallbacks(confirmWatchdog)
                     inkView.postDelayed(confirmWatchdog, INK_CONFIRM_TIMEOUT_MS)
@@ -556,6 +580,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         currentPointer = pointerId
         currentStart = event.eventTime
         val id = inkView.startStroke(event, pointerId, brushes.getValue(context.role))
+        trace("startStroke id=${tag(id)} pointer=$pointerId tool=${event.getToolType(event.actionIndex)} t=${event.eventTime} ${inkState()}")
         pending.begin(id, context)
         record(id, event, withHistory = false)
         currentStroke = id
@@ -581,6 +606,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     /** 취소된 획은 확정되지 않으므로 저장하지 않는다. 고정했던 문맥도 버린다. */
     private fun cancel(id: InProgressStrokeId, event: MotionEvent) {
+        trace("cancelStroke id=${tag(id)} action=${event.actionMasked} ${inkState()}")
         currentStroke = null
         inkView.cancelStroke(id, event)
         pending.cancel(id)
@@ -613,17 +639,22 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
      */
     private val confirmWatchdog = Runnable {
         if (isDestroyed) return@Runnable
+        // 확정이 안 온 채 1.5초가 지났다. 버리기 전에 Ink가 아직 그 획을 쥐고 있는지 찍는다(inkIdle=false면 Ink 안에 남아 있다).
+        trace("감시기 작동 ${inkState()}")
         commitLifted()
         val dropped = pending.dropLifted()
         if (dropped.isEmpty()) return@Runnable
         Log.w(LOG_TAG, "Ink 확정이 ${INK_CONFIRM_TIMEOUT_MS}ms 안에 오지 않아 예비 저장하고 입력을 풂: ${dropped.size}획")
         dropped.forEach { runCatching { inkView.cancelStroke(it) } }
+        // cancelStroke가 펜을 뗀 획에도 듣는지 확인한다: 여전히 inkIdle=false면 Ink 레이어에 획이 남아 잔상이 된다.
+        trace("cancelStroke 뒤 ${inkState()}")
         endStrokeIfIdle()
         requestRedraw()
     }
 
     /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
+        trace("onStrokesFinished ids=${strokes.keys.map(::tag)} known=${strokes.keys.map { pending.contains(it) }} ${inkState()}")
         for ((id, stroke) in strokes) {
             // 표본이 바뀌기 전에 확정됐으므로 현재 표본의 획이다(획 중에는 표본 전환이 막혀 있다).
             when (val finished = pending.takeForInk(id) ?: continue) {

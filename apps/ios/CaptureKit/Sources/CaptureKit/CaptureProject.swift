@@ -86,7 +86,8 @@ public final class CaptureProject {
     /// 「써 주세요」: 여러 글자를 차례로 쓰는 고치기 세션. 글자마다 새 표본 ID라 슬롯 원본을 새로 쓴 것으로 바꾼다.
     /// 하나라도 음절이 아니거나 목록이 비면 `false`이고 세션은 바뀌지 않는다.
     @discardableResult
-    public func beginFix(_ characters: [Character], groupLabel: String, now: Date = Date()) -> Bool {
+    /// `review`는 검수에서 시작할 때 그 화면에서 고른 조각이다. 진행 상태에 남겨 두어 다시 쓰기를 취소하면 `cancelFix`가 검수로 되돌린다.
+    public func beginFix(_ characters: [Character], groupLabel: String, review: [Int]? = nil, now: Date = Date()) -> Bool {
         var seen = Set<Character>()
         var specs: [SampleSpec] = []
         let stamp = Int(now.timeIntervalSince1970 * 1000)
@@ -97,10 +98,22 @@ public final class CaptureProject {
         guard !specs.isEmpty else { return false }
         session = CaptureSession(samples: specs)
         // 앱이 종료돼도 같은 글자·표본 ID로 이어 쓰게 목록을 저장한다.
-        setProgress(Progress(stage: .fixing, fix: FixPlan(characters: specs.map(\.character).joined(), sampleIds: specs.map(\.sampleId), groupLabel: groupLabel)))
+        let plan = FixPlan(characters: specs.map(\.character).joined(), sampleIds: specs.map(\.sampleId), groupLabel: groupLabel)
+        setProgress(Progress(stage: .fixing, selected: review ?? [], fix: plan, touched: review != nil))
         return true
     }
 
     /// 고치기를 마치고 원래 작성 세션으로 돌아간다.
     public func endFix() { session = mainSession }
+
+    /// 다시 쓰기를 그만두고 이전 단계로 돌아간다. 검수에서 시작했으면 그때 고른 조각 그대로 검수로, 아니면 이미 만든 폰트(`built`)가
+    /// 있을 때 완성으로, 없을 때 작성으로 돌아간다.
+    public func cancelFix(built: Bool) {
+        endFix()
+        if progress.stage == .fixing, progress.touched {
+            setProgress(Progress(stage: .review, selected: progress.selected, touched: true))
+        } else {
+            setProgress(Progress(stage: built ? .done : .writing))
+        }
+    }
 }

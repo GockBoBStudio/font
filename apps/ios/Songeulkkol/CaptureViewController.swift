@@ -319,9 +319,7 @@ final class CaptureViewController: UIViewController, PKCanvasViewDelegate {
 
     /// 다시 쓰기를 그만둔다. 이미 만든 폰트가 있으면 완성 상태로, 없으면 작성 상태로 돌아간다.
     private func cancelFix() {
-        project.endFix()
-        let built = FontLibrary.shared.entry(fontId)?.isDone == true
-        project.setProgress(Progress(stage: built ? .done : .writing))
+        project.cancelFix(built: FontLibrary.shared.entry(fontId)?.isDone == true)
         leave()
     }
 

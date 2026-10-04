@@ -83,13 +83,14 @@ class CaptureProject(
      * 글자 고치기: `character`를 새 표본 ID로 다시 쓰는 세션으로 바꾼다. 이전에 쓴 표본은 그대로 남고, 슬롯마다 가장 나중에 쓴 표본이
      * 조합에 쓰인다. 음절이 아니면 `false`. 진행 중이던 고치기가 있으면 그 세션을 버리고 새로 시작한다.
      */
-    fun beginFix(character: Char, now: Long = System.currentTimeMillis()): Boolean = beginFix(listOf(character), "고치기", now)
+    fun beginFix(character: Char, now: Long = System.currentTimeMillis()): Boolean = beginFix(listOf(character), "고치기", now = now)
 
     /**
      * 「써 주세요」: 여러 글자를 차례로 쓰는 고치기 세션. 글자마다 새 표본 ID라 [beginFix]와 같이 슬롯 원본을 새로 쓴 것으로 바꾼다.
      * 하나라도 음절이 아니거나 목록이 비면 `false`이고 세션은 바뀌지 않는다.
+     * [review]는 검수에서 시작할 때 그 화면에서 고른 조각이다. 진행 상태에 남겨 두어 다시 쓰기를 취소하면 [cancelFix]가 검수로 되돌린다.
      */
-    fun beginFix(characters: List<Char>, groupLabel: String, now: Long = System.currentTimeMillis()): Boolean {
+    fun beginFix(characters: List<Char>, groupLabel: String, review: List<Int>? = null, now: Long = System.currentTimeMillis()): Boolean {
         val specs = characters.distinct().map { c ->
             val base = SampleSpec.of(c, groupLabel) ?: return false
             base.copy(sampleId = "fix-%04X-%d".format(c.code, now))
@@ -100,7 +101,9 @@ class CaptureProject(
         setProgress(
             Progress(
                 stage = Stage.FIXING,
+                selected = review.orEmpty(),
                 fix = FixPlan(specs.joinToString("") { it.character }, specs.map { it.sampleId }, groupLabel),
+                touched = review != null,
             ),
         )
         return true
@@ -109,5 +112,21 @@ class CaptureProject(
     /** 고치기를 마치고 원래 작성 세션으로 돌아간다. */
     fun endFix() {
         session = mainSession
+    }
+
+    /**
+     * 다시 쓰기를 그만두고 이전 단계로 돌아간다. 검수에서 시작했으면 그때 고른 조각 그대로 검수로, 아니면 이미 만든 폰트([built])가
+     * 있을 때 완성으로, 없을 때 작성으로 돌아간다.
+     */
+    fun cancelFix(built: Boolean) {
+        endFix()
+        val from = progress.takeIf { it.stage == Stage.FIXING && it.touched }
+        setProgress(
+            when {
+                from != null -> Progress(Stage.REVIEW, selected = from.selected, touched = true)
+                built -> Progress(Stage.DONE)
+                else -> Progress(Stage.WRITING)
+            },
+        )
     }
 }

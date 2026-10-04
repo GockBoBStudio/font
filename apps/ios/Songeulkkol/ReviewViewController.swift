@@ -54,7 +54,12 @@ final class ReviewViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Theme.bg
         guard let project = resumeFrom else { return build() }
-        project.restoreIfNeeded { [weak self] _ in self?.loadSaved(project) }
+        project.restoreIfNeeded { [weak self] result in
+            guard let self else { return }
+            // 복원에 실패하면 저장된 선택을 못 읽으므로 처음 상태로 열었다가 그 선택을 덮어쓰지 않게 닫는다.
+            guard case .success = result else { return fail() }
+            loadSaved(project)
+        }
     }
 
     /// 앱이 종료됐다 돌아왔을 때 저장소에서 폰트와 검수 글자를 불러온다. 폰트 요약이 없으면(저장에 실패했거나 옛 글씨체) 저장소에서
@@ -252,7 +257,7 @@ final class ReviewViewController: UIViewController {
             guard let self else { return }
             Theme.setEnabled(rewriteButton, !selected.isEmpty)
             let list = (try? result.get())?.map { $0 } ?? []
-            guard !list.isEmpty, project.beginFix(list, groupLabel: "다시 쓰기") else {
+            guard !list.isEmpty, project.beginFix(list, groupLabel: "다시 쓰기", review: selected.map(Int.init).sorted()) else {
                 return Theme.presentDialog(on: self, message: "다시 쓸 글자를 정하지 못했어요. 잠시 뒤 다시 눌러 주세요.")
             }
             nav.setViewControllers([nav.viewControllers[0], CaptureViewController(project: project, fontId: fontId)], animated: true)

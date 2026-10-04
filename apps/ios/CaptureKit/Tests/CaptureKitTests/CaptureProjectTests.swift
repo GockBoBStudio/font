@@ -69,6 +69,26 @@ final class CaptureProjectTests: XCTestCase {
         XCTAssertEqual(Progress.decode("v1\treview\t1\t5,9\t\t\t"), Progress(stage: .review, adEarned: true, selected: [5, 9]))
     }
 
+    /// 검수에서 시작한 다시 쓰기를 취소하면 그때 고른 조각 그대로 검수로 돌아가고, 다른 곳에서 시작했으면 완성·작성으로 돌아간다.
+    func testCancelFixReturnsToWhereItStarted() {
+        project.setProgress(Progress(stage: .review))
+        XCTAssertTrue(project.beginFix(["뇨"], groupLabel: "다시 쓰기", review: [3, 8], now: Date(timeIntervalSince1970: 1)))
+        project.cancelFix(built: true)
+        XCTAssertEqual(project.progress, Progress(stage: .review, selected: [3, 8], touched: true))
+
+        // 고른 조각이 없어도 검수에서 시작했으면 검수로 돌아간다.
+        XCTAssertTrue(project.beginFix(["뇨"], groupLabel: "다시 쓰기", review: [], now: Date(timeIntervalSince1970: 2)))
+        project.cancelFix(built: true)
+        XCTAssertEqual(project.progress, Progress(stage: .review, touched: true))
+
+        XCTAssertTrue(project.beginFix("뇨", now: Date(timeIntervalSince1970: 3)))
+        project.cancelFix(built: true)
+        XCTAssertEqual(project.progress, Progress(stage: .done))
+        XCTAssertTrue(project.beginFix("뇨", now: Date(timeIntervalSince1970: 4)))
+        project.cancelFix(built: false)
+        XCTAssertEqual(project.progress, Progress(stage: .writing))
+    }
+
     /// 다시 쓰기 중에 앱이 종료돼도 같은 글자·표본 ID로 다시 쓰기 세션이 돌아온다.
     func testFixSessionSurvivesRestart() throws {
         XCTAssertTrue(project.beginFix(["뇨", "봐"], groupLabel: "다시 쓰기", now: Date(timeIntervalSince1970: 77)))

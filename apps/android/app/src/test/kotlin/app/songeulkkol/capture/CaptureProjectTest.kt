@@ -67,6 +67,27 @@ class CaptureProjectTest {
         assertEquals(null, Progress.decode("v1\tfixing\t0\t\t다시 쓰기\t뇨봐\tfix-1").fix)
     }
 
+    /** 검수에서 시작한 다시 쓰기를 취소하면 그때 고른 조각 그대로 검수로 돌아가고, 다른 곳에서 시작했으면 완성·작성으로 돌아간다. */
+    @Test
+    fun cancelFixReturnsToWhereItStarted() {
+        project.setProgress(Progress(Stage.REVIEW))
+        assertTrue(project.beginFix(listOf('뇨'), "다시 쓰기", review = listOf(3, 8), now = 1))
+        project.cancelFix(built = true)
+        assertEquals(Progress(Stage.REVIEW, selected = listOf(3, 8), touched = true), project.progress)
+
+        // 고른 조각이 없어도 검수에서 시작했으면 검수로 돌아간다.
+        assertTrue(project.beginFix(listOf('뇨'), "다시 쓰기", review = emptyList(), now = 2))
+        project.cancelFix(built = true)
+        assertEquals(Progress(Stage.REVIEW, touched = true), project.progress)
+
+        assertTrue(project.beginFix('뇨', now = 3))
+        project.cancelFix(built = true)
+        assertEquals(Progress(Stage.DONE), project.progress)
+        assertTrue(project.beginFix('뇨', now = 4))
+        project.cancelFix(built = false)
+        assertEquals(Progress(Stage.WRITING), project.progress)
+    }
+
     /** 다시 쓰기 중에 앱이 종료돼도 같은 글자·표본 ID로 다시 쓰기 세션이 돌아오고, 이미 쓴 획은 이어받는다. */
     @Test
     fun fixSessionSurvivesRestart() {
