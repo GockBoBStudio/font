@@ -4,7 +4,7 @@
 use crate::guide::{CellBox, RoleRegions};
 
 #[rustfmt::skip]
-pub(crate) static REGIONS: [(char, RoleRegions); 563] = [
+pub(crate) static REGIONS: [(char, RoleRegions); 564] = [
     ('가', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.613, y1: 1.000 }], v: &[CellBox { x0: 0.613, y0: 0.000, x1: 1.000, y1: 1.000 }], t: &[] }),
     ('값', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.620, y1: 0.578 }], v: &[CellBox { x0: 0.620, y0: 0.000, x1: 1.000, y1: 0.578 }], t: &[CellBox { x0: 0.000, y0: 0.578, x1: 1.000, y1: 1.000 }] }),
     ('갖', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.620, y1: 0.583 }], v: &[CellBox { x0: 0.620, y0: 0.000, x1: 1.000, y1: 0.583 }], t: &[CellBox { x0: 0.000, y0: 0.583, x1: 1.000, y1: 1.000 }] }),
@@ -48,6 +48,7 @@ pub(crate) static REGIONS: [(char, RoleRegions); 563] = [
     ('꼶', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 1.000, y1: 0.373 }], v: &[CellBox { x0: 0.000, y0: 0.373, x1: 1.000, y1: 0.623 }], t: &[CellBox { x0: 0.000, y0: 0.623, x1: 1.000, y1: 1.000 }] }),
     ('꽄', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 1.000, y1: 0.373 }], v: &[CellBox { x0: 0.000, y0: 0.373, x1: 1.000, y1: 0.623 }], t: &[CellBox { x0: 0.000, y0: 0.623, x1: 1.000, y1: 1.000 }] }),
     ('꽈', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.624, y1: 0.516 }], v: &[CellBox { x0: 0.624, y0: 0.000, x1: 1.000, y1: 1.000 }, CellBox { x0: 0.000, y0: 0.516, x1: 0.624, y1: 1.000 }], t: &[] }),
+    ('꽉', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.629, y1: 0.376 }], v: &[CellBox { x0: 0.629, y0: 0.000, x1: 1.000, y1: 0.626 }, CellBox { x0: 0.000, y0: 0.376, x1: 0.629, y1: 0.626 }], t: &[CellBox { x0: 0.000, y0: 0.626, x1: 1.000, y1: 1.000 }] }),
     ('꽠', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.629, y1: 0.376 }], v: &[CellBox { x0: 0.629, y0: 0.000, x1: 1.000, y1: 0.626 }, CellBox { x0: 0.000, y0: 0.376, x1: 0.629, y1: 0.626 }], t: &[CellBox { x0: 0.000, y0: 0.626, x1: 1.000, y1: 1.000 }] }),
     ('꽨', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.589, y1: 0.377 }], v: &[CellBox { x0: 0.589, y0: 0.000, x1: 1.000, y1: 0.627 }, CellBox { x0: 0.000, y0: 0.377, x1: 0.589, y1: 0.627 }], t: &[CellBox { x0: 0.000, y0: 0.627, x1: 1.000, y1: 1.000 }] }),
     ('꾀', RoleRegions { l: &[CellBox { x0: 0.000, y0: 0.000, x1: 0.644, y1: 0.512 }], v: &[CellBox { x0: 0.644, y0: 0.000, x1: 1.000, y1: 1.000 }, CellBox { x0: 0.000, y0: 0.512, x1: 0.644, y1: 1.000 }], t: &[] }),

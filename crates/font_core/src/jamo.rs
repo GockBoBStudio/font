@@ -134,6 +134,11 @@ pub const INITIAL_VOWEL_GROUP_COUNT: u8 = INITIAL_VOWEL_GROUPS.len() as u8;
 /// 사용자에게 보이는 묶음 이름. 첫 묶음은 모음이 많아 대표 셋만 쓴다.
 pub const INITIAL_VOWEL_GROUP_NAMES: [&str; 6] = ["ㅏㅓㅣ 등", "ㅗㅛ", "ㅜㅠ", "ㅡ", "ㅘㅙㅚㅢ", "ㅝㅞㅟ"];
 
+/// 초성 조각의 출처로 피할 모음과 대신 쓸 같은 묶음의 중심 모음(`(피할 모음, 대신 쓸 모음)`). 같은 묶음이어도 초성의 위치·크기는
+/// 모음마다 다르다. 측정(`experiments/composition-level/output/vowel_groups_report.txt`)에서 묶음 중심에서 0.1 넘게 먼 것만 적는다:
+/// ㅢ는 ㅘ와 0.11이고 ㅙ·ㅚ는 ㅘ와 0.04 이하다. 폭이 넓은 초성(ㄲ)이 ㅢ 옆에서 뗀 모양으로 ㅙ 앞에 놓이면 ㅐ 줄기를 덮는다.
+pub const INITIAL_SOURCE_AVOID: [(char, char); 1] = [('ㅢ', 'ㅘ')];
+
 /// 중성 인덱스가 속한 초성 모음 묶음(0..6).
 pub fn initial_vowel_group(v: u8) -> u8 {
     let c = V_CHARS[v as usize];

@@ -84,3 +84,29 @@ fn pool_shortage_is_reported() {
     assert!(!plan.short.is_empty());
     assert!(plan.short.iter().all(|s| plan.per_slot[s].is_empty()));
 }
+
+/// 초성 출처가 묶음 중심에서 먼 모음(ㅢ)이면 같은 초성의 ㅘ 음절로 바꾼다. 바꾼 출처는 생성할 음절에 든다.
+#[test]
+fn far_initial_source_is_replaced_by_the_group_center() {
+    use font_core::{
+        coverage::{generation_plan, plan_sources},
+        jamo::{InitialGroup, V_CHARS},
+    };
+    let written: Vec<Syllable> = "값같곬곶깎넋늪닫닭닻됩뗌략몃밟볘뺐뽈솩쐐앉않얘얾엌옳읊죡쮜춰츄퀭틔핀핥뭏"
+        .chars()
+        .map(|c| Syllable::decompose(c as u32).unwrap())
+        .collect();
+    let plan = generation_plan(&covered(&written, MODEL), &written);
+    let sources = plan_sources(&plan);
+    let wa = V_CHARS.iter().position(|&c| c == 'ㅘ').unwrap() as u8;
+    let ssang_giyeok = font_core::jamo::L_CHARS.iter().position(|&c| c == 'ㄲ').unwrap() as u8;
+    let group = InitialGroup::of(Syllable::new(ssang_giyeok, wa, 1).unwrap());
+    let from = sources[&Slot::Initial { l: ssang_giyeok, group }];
+    assert_eq!(from.v, wa, "ㄲ(ㅘㅙㅚㅢ·받침)의 출처가 ㅘ 음절이 아님: {}", from.to_char());
+    assert!(from.has_final() && from.l == ssang_giyeok);
+    assert!(plan.syllables.contains(&from));
+    assert!(plan.per_slot.values().all(|c| c.len() == 1));
+    // 출처가 ㅢ인 초성 슬롯은 남지 않는다.
+    let wi = V_CHARS.iter().position(|&c| c == 'ㅢ').unwrap() as u8;
+    assert!(sources.iter().all(|(slot, s)| !matches!(slot, Slot::Initial { .. }) || s.v != wi));
+}

@@ -1,4 +1,4 @@
-//! 36자 → AI 생성 계획(201자) → 조각 → 검수 글자 → 다시 쓸 글자.
+//! 36자 → AI 생성 계획(202자) → 조각 → 검수 글자 → 다시 쓸 글자.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,9 +34,10 @@ fn syllable(c: char) -> Syllable {
 }
 
 #[test]
-fn generation_plan_covers_every_missing_slot_with_201_syllables() {
+fn generation_plan_covers_every_missing_slot_with_202_syllables() {
     let plan = plan();
-    assert_eq!(plan.syllables.len(), 201);
+    // 탐욕이 고른 201자에 초성 출처를 중심 모음으로 바꾼 ㄲ(ㅘ) 음절이 하나 더해진다(`avoid_far_initial_sources`).
+    assert_eq!(plan.syllables.len(), 202);
     assert!(plan.short.is_empty(), "{:?}", plan.short);
     let refs = ai_reference_samples();
     let taken = covered(&refs, MODEL);

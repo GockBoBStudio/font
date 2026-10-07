@@ -11,7 +11,7 @@ use std::{
 use ink_contract::VowelLayout;
 
 use crate::jamo::{
-    compound_final_parts, vowel_layout, InitialGroup, Syllable, INITIAL_VOWEL_GROUPS, INITIAL_VOWEL_GROUP_NAMES,
+    compound_final_parts, vowel_layout, INITIAL_SOURCE_AVOID, InitialGroup, Syllable, INITIAL_VOWEL_GROUPS, INITIAL_VOWEL_GROUP_NAMES,
     L_CHARS, L_COUNT, T_CHARS, T_COUNT, V_CHARS,
 };
 
@@ -347,7 +347,32 @@ pub fn generation_plan(taken: &BTreeSet<Slot>, written: &[Syllable]) -> Candidat
         .filter(|s| has(|s| s.l, s.l) && has(|s| s.v, s.v) && has(|s| s.t, s.t))
         .collect();
     let missing: BTreeSet<Slot> = universe(FinalModel::PerLayout).difference(taken).copied().collect();
-    candidate_plan(&missing, 1, &[pool], FinalModel::PerLayout)
+    let mut plan = candidate_plan(&missing, 1, std::slice::from_ref(&pool), FinalModel::PerLayout);
+    avoid_far_initial_sources(&mut plan, &pool);
+    plan
+}
+
+/// 초성 슬롯의 출처가 묶음 중심에서 먼 모음(`INITIAL_SOURCE_AVOID`)이면 같은 초성·같은 받침 유무의 중심 모음 음절로 바꾼다.
+/// 후보가 풀에 없으면 그대로 둔다. 새 출처는 생성할 음절에 더하고, 바꾸기 전 출처는 다른 슬롯의 출처일 수 있어 그대로 둔다.
+fn avoid_far_initial_sources(plan: &mut CandidatePlan, pool: &[Syllable]) {
+    for (slot, from) in plan.per_slot.iter_mut() {
+        let Slot::Initial { l, group } = *slot else { continue };
+        let Some(first) = from.first() else { continue };
+        let Some(&(_, near)) = INITIAL_SOURCE_AVOID.iter().find(|(far, _)| V_CHARS[first.v as usize] == *far) else {
+            continue;
+        };
+        let Some(better) = pool
+            .iter()
+            .find(|s| s.l == l && V_CHARS[s.v as usize] == near && s.has_final() == group.has_final)
+            .copied()
+        else {
+            continue;
+        };
+        *from = vec![better];
+        if !plan.syllables.iter().any(|s| s.codepoint() == better.codepoint()) {
+            plan.syllables.push(better);
+        }
+    }
 }
 
 /// 슬롯 → 그 슬롯의 조각을 떼어 올 음절(`generation_plan`이 슬롯마다 하나씩 정한다).
