@@ -6,7 +6,10 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Trace
 import android.util.Log
+import android.view.Choreographer
 import android.view.Gravity
+import android.view.SurfaceView
+import android.view.ViewGroup
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -153,6 +156,39 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
         val counter = runCatching { inkView.javaClass.getMethod("getInProgressStrokeCounter").invoke(inkView) }.getOrNull()
         val idle = counter?.let { runCatching { it.javaClass.getMethod("isIdleNow").invoke(it) }.getOrNull() }
         return "inkIdle=$idle pendingEmpty=${pending.isEmpty} currentStroke=${currentStroke?.let(::tag)}"
+    }
+
+    /** 추적용: 마지막으로 프레임 콜백이 온 시각(ms)과 콜백 간 최대 간격. Ink 핸드오프는 프레임 콜백 5번을 기다린다. */
+    private var lastFrameMs = 0L
+    private var maxFrameGapMs = 0L
+    private var frameTracing = false
+    private val frameTracer = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val now = frameTimeNanos / 1_000_000
+            if (lastFrameMs != 0L) {
+                val gap = now - lastFrameMs
+                maxFrameGapMs = maxOf(maxFrameGapMs, gap)
+                // 100ms 넘게 프레임이 끊겼으면 그때만 남긴다.
+                if (gap > 100) trace("프레임 끊김 ${gap}ms ${inkState()}")
+            }
+            lastFrameMs = now
+            if (frameTracing) Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    /** Ink 안의 SurfaceView를 찾는다. 핸드오프 중에는 화면 밖(너비×2)으로 옮겨진다. */
+    private fun inkSurface(): SurfaceView? {
+        fun find(v: View): SurfaceView? {
+            if (v is SurfaceView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return find(inkView)
+    }
+
+    private fun surfaceState(): String {
+        val s = inkSurface() ?: return "surface=none"
+        return "surfaceTranslation=(${s.translationX.toInt()},${s.translationY.toInt()}) surfaceSize=${s.width}x${s.height} visible=${s.visibility} valid=${s.holder.surface.isValid}"
     }
 
     /** 디버그 빌드만 손가락·마우스 입력을 받는다(에뮬레이터 확인용). 측정용 release 빌드는 펜만 받는다. */
@@ -333,6 +369,11 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     override fun onStart() {
         super.onStart()
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            lastFrameMs = 0L
+            frameTracing = true
+            Choreographer.getInstance().postFrameCallback(frameTracer)
+        }
         if (isRestored && shownSession !== session) syncMode()
     }
 
@@ -383,6 +424,8 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
 
     override fun onStop() {
         super.onStop()
+        frameTracing = false
+        Choreographer.getInstance().removeFrameCallback(frameTracer)
         // 백그라운드에서는 언제든 종료될 수 있다. 확정 콜백을 기다리지 않고 펜을 뗀 획을 먼저 저장한다.
         commitLifted()
         saveQueue.flush()
@@ -558,7 +601,7 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
                     currentStroke = null
                     record(it, event, withHistory = true)
                     pending.lift(it)
-                    trace("finishStroke id=${tag(it)} action=${event.actionMasked} index=${event.actionIndex} pointer=$currentPointer count=${event.pointerCount} t=${event.eventTime} ${inkState()}")
+                    trace("finishStroke id=${tag(it)} action=${event.actionMasked} t=${event.eventTime} ${surfaceState()}")
                     inkView.finishStroke(event, currentPointer, it)
                     inkView.removeCallbacks(confirmWatchdog)
                     inkView.postDelayed(confirmWatchdog, INK_CONFIRM_TIMEOUT_MS)
@@ -640,21 +683,29 @@ class CaptureActivity : ComponentActivity(), InProgressStrokesFinishedListener {
     private val confirmWatchdog = Runnable {
         if (isDestroyed) return@Runnable
         // 확정이 안 온 채 1.5초가 지났다. 버리기 전에 Ink가 아직 그 획을 쥐고 있는지 찍는다(inkIdle=false면 Ink 안에 남아 있다).
-        trace("감시기 작동 ${inkState()}")
+        val sinceFrame = if (lastFrameMs == 0L) -1 else System.nanoTime() / 1_000_000 - lastFrameMs
+        trace("감시기 작동 ${inkState()} ${surfaceState()} 마지막프레임=${sinceFrame}ms전 최대프레임간격=${maxFrameGapMs}ms")
+        // 시험: 핸드오프를 지금 바로 요청한다. 이후 확정이 오면 「대기만 걸린 것」, 안 오면 pauseInputs 쪽이 막힌 것이다.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            // 라이브러리 내부 전용 API(RestrictedApi)지만 원인 진단용이라 디버그 빌드에서만 일부러 부른다.
+            @Suppress("RestrictedApi")
+            runCatching { inkView.requestHandoff() }.onFailure { trace("requestHandoff 실패 $it") }
+            trace("requestHandoff 요청함")
+        }
         commitLifted()
         val dropped = pending.dropLifted()
         if (dropped.isEmpty()) return@Runnable
         Log.w(LOG_TAG, "Ink 확정이 ${INK_CONFIRM_TIMEOUT_MS}ms 안에 오지 않아 예비 저장하고 입력을 풂: ${dropped.size}획")
         dropped.forEach { runCatching { inkView.cancelStroke(it) } }
         // cancelStroke가 펜을 뗀 획에도 듣는지 확인한다: 여전히 inkIdle=false면 Ink 레이어에 획이 남아 잔상이 된다.
-        trace("cancelStroke 뒤 ${inkState()}")
+        trace("cancelStroke 뒤 ${inkState()} ${surfaceState()}")
         endStrokeIfIdle()
         requestRedraw()
     }
 
     /** Ink가 확정 획을 넘긴다. 변환해 저장 큐에 넣고, 배경층으로 옮겨 그린다. */
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) {
-        trace("onStrokesFinished ids=${strokes.keys.map(::tag)} known=${strokes.keys.map { pending.contains(it) }} ${inkState()}")
+        trace("onStrokesFinished ids=${strokes.keys.map(::tag)} known=${strokes.keys.map { pending.contains(it) }} ${surfaceState()}")
         for ((id, stroke) in strokes) {
             // 표본이 바뀌기 전에 확정됐으므로 현재 표본의 획이다(획 중에는 표본 전환이 막혀 있다).
             when (val finished = pending.takeForInk(id) ?: continue) {
