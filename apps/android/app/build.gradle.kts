@@ -105,6 +105,16 @@ gradle.taskGraph.whenReady {
     if (allTasks.any { it.name.contains("Release") } && !hasReleaseKey) {
         logger.warn("경고: release 빌드를 debug 키로 서명한다. 출시용은 key.properties가 있어야 한다(android-release-setup).")
     }
+    // 모델(약 96MB)은 버전 관리 밖이라 빠뜨린 채 출시용 AAB를 만들기 쉽다. 그러면 「AI로 만들기」가 모델 없음만 띄우므로 막는다.
+    // 파일 목록은 scripts/bundle_dm_models.sh의 FILES와 맞춘다.
+    if (allTasks.any { it.name == "bundleRelease" }) {
+        val dmDir = file("src/main/assets/dm")
+        val missing = listOf("dm_encoder_wfp16.tflite", "dm_decoder_b32_f16_wfp16.tflite", "persistent.bin", "seg_unet.tflite")
+            .filterNot { File(dmDir, it).isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException("AI 모델이 없다: ${missing.joinToString()} (scripts/bundle_dm_models.sh로 assets/dm에 복사한다)")
+        }
+    }
 }
 
 dependencies {

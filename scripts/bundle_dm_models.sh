@@ -8,6 +8,7 @@
 #   python ml/ondevice/fp16_weights.py dm_encoder dm_decoder_b32_f16   # 가중치 fp16 저장본(*_wfp16.tflite)
 #   python ml/ondevice/export_seg_litert.py               # seg_unet.tflite(분할 모델, 조각 품질 판정용, CPU fp32)
 # 출력: apps/android/app/src/main/assets/dm/ (버전 관리 제외). 앱은 `DmFontGenerator`로 읽는다.
+# FILES를 바꾸면 apps/android/app/build.gradle.kts의 bundleRelease 모델 확인 목록도 바꾼다.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
