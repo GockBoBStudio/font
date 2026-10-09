@@ -6,6 +6,7 @@ AI 출력처럼 보이게 학습 중에 흐림·획 굵기 변형·약한 탄성
 
 실행: python ml/handwriting/pq_seg_train.py [에폭=8] [출력 폴더=ml/runs/piece_quality/seg/model]
 """
+import os
 import sys
 import time
 from pathlib import Path
@@ -16,7 +17,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
-SEG = ROOT / "ml/runs/piece_quality/seg"
+# 데이터 폴더(data_{train,val,test}.npz). 학습 폰트를 바꾼 실험은 SEG_DIR로 다른 폴더를 가리킨다.
+SEG = Path(os.environ.get("SEG_DIR", ROOT / "ml/runs/piece_quality/seg"))
 IN_REGION_MIN = 0.85
 DEV = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 

@@ -88,6 +88,28 @@ class RoleRenderer:
         self.ascent = self.font.getmetrics()[0]
 
     def render(self, ch: str):
+        fr = self.frame(ch)
+        if fr is None:
+            return None
+        full, finish, ox, oy, rw, rh = fr
+        parts = composite_parts(self.ft, self.gs, ch)
+        if not parts:
+            return None
+        s, asc = self.scale, self.ascent
+        roles = []
+        for name, transform in parts:
+            polys = [[(-ox + s * x, -oy + asc - s * y) for x, y in c] for c in pq_contours(self.gs, name, transform)]
+            roles.append(contours_mask(polys, rw, rh))
+        done = [finish(m) for m in roles]
+        while len(done) < 3:  # 받침 없는 음절은 종성 정답이 빈 마스크다
+            done.append(np.full((SIZE, SIZE), 255, np.uint8))
+        return finish(full), done
+
+    def frame(self, ch: str):
+        """전체 글자(그린 크기 그대로)와 그것을 128×128로 옮기는 함수. 부품이 없는 폰트도 쓴다.
+
+        반환: (전체 잉크 배열, finish, 원점 x, 원점 y, 폭, 높이) 또는 None(빈 글자·표본보다 큰 글자)
+        """
         proc, font = self.proc, self.font
         size_x, size_y = font.getsize(ch)
         ox, oy = font.getoffset(ch)
@@ -111,18 +133,7 @@ class RoleRenderer:
             a = np.pad(a[h0:h1 + 1, w0:w1 + 1], ((tm, bm), (lm, rm)), "constant", constant_values=0)
             return np.asarray(Image.fromarray(255 - a).resize((SIZE, SIZE), resample=proc.resize_method))
 
-        parts = composite_parts(self.ft, self.gs, ch)
-        if not parts:
-            return None
-        s, asc = self.scale, self.ascent
-        roles = []
-        for name, transform in parts:
-            polys = [[(-ox + s * x, -oy + asc - s * y) for x, y in c] for c in pq_contours(self.gs, name, transform)]
-            roles.append(contours_mask(polys, rw, rh))
-        done = [finish(m) for m in roles]
-        while len(done) < 3:  # 받침 없는 음절은 종성 정답이 빈 마스크다
-            done.append(np.full((SIZE, SIZE), 255, np.uint8))
-        return finish(full), done
+        return full, finish, ox, oy, rw, rh
 
 
 def order_roles(roles: list, masks: list, n_real: int):
