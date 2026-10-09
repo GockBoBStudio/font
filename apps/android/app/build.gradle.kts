@@ -16,14 +16,30 @@ val hasRealAdmob = realAppId != null && realRewardedUnitId != null
 val admobAppId = if (hasRealAdmob) realAppId!! else testAppId
 val admobRewardedUnitId = if (hasRealAdmob) realRewardedUnitId!! else testRewardedUnitId
 
+// 릴리즈 서명. key.properties(버전 관리 제외)는 android-release-setup이 키체인 비밀번호로 만든다.
+// 없으면 release도 debug 키로 서명하고 경고한다(입력 기준선 측정은 키 없이도 release로 한다).
+val keyProps = Properties().apply { rootProject.file("key.properties").takeIf { it.exists() }?.reader()?.use(::load) }
+val hasReleaseKey = keyProps.getProperty("storeFile") != null
+
 android {
     namespace = "app.songeulkkol"
     compileSdk = 36
     // NDK 버전은 scripts/build_android_core.sh와 맞춘다.
     ndkVersion = "28.2.13676358"
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(keyProps.getProperty("storeFile"))
+                storePassword = keyProps.getProperty("storePassword")
+                keyAlias = keyProps.getProperty("keyAlias")
+                keyPassword = keyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     defaultConfig {
-        applicationId = "app.songeulkkol"
+        applicationId = "com.gockbobstudio.songeulkkol"
         // 잠정값. 지원 기기 후보 실측 후 확정한다(TODO 1단계).
         minSdk = 29
         targetSdk = 36
@@ -49,8 +65,7 @@ android {
             manifestPlaceholders["admobAppId"] = admobAppId
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
             isMinifyEnabled = false
-            // 입력 기준선 측정은 release 빌드로 한다. 서명은 로컬 debug 키를 쓴다.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 
@@ -86,6 +101,9 @@ android {
 gradle.taskGraph.whenReady {
     if (allTasks.any { it.name.contains("Release") } && !hasRealAdmob) {
         logger.warn("경고: release 빌드가 AdMob 테스트 ID를 쓴다. local.properties에 admob.appId·admob.rewardedUnitId를 둘 다 넣어야 한다.")
+    }
+    if (allTasks.any { it.name.contains("Release") } && !hasReleaseKey) {
+        logger.warn("경고: release 빌드를 debug 키로 서명한다. 출시용은 key.properties가 있어야 한다(android-release-setup).")
     }
 }
 

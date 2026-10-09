@@ -55,7 +55,7 @@ scripts/build_android_core.sh [--release]       # → apps/android/app/src/gener
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # JVM 테스트는 호스트 target/debug/libmobile_bridge를 JNA로 부른다
 ```
 
-AI 생성(TODO 0단계)은 기기 안에서 한다(`DmFontGenerator`, LiteRT). 모델 파일(약 92MB)은 버전 관리에서 빼고 빌드 전에 `scripts/bundle_dm_models.sh`로 `app/src/main/assets/dm/`에 복사한다(모델 만드는 명령은 스크립트 머리). 없이 빌드하면 「AI로 만들기」가 모델 없음 안내를 띄운다. 시험 화면은 `adb shell am start -n app.songeulkkol/.LiteRtDmActivity`(extra는 파일 머리).
+AI 생성(TODO 0단계)은 기기 안에서 한다(`DmFontGenerator`, LiteRT). 모델 파일(약 92MB)은 버전 관리에서 빼고 빌드 전에 `scripts/bundle_dm_models.sh`로 `app/src/main/assets/dm/`에 복사한다(모델 만드는 명령은 스크립트 머리). 없이 빌드하면 「AI로 만들기」가 모델 없음 안내를 띄운다. 시험 화면은 `adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.LiteRtDmActivity`(extra는 파일 머리).
 
 Android 에뮬레이터 스모크: debug 빌드는 손가락·마우스 입력도 받으므로 `adb shell input motionevent DOWN/MOVE/UP`으로 획을 넣어 저장·생성·미리보기·재실행 복원을 확인할 수 있다. 성능 판정에는 쓰지 않는다.
 

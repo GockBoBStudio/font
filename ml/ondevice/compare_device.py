@@ -1,7 +1,7 @@
 """폰에서 만든 글자(`LiteRtDmActivity`의 `dump`)를 가중치 fp32·fp16끼리, 그리고 Mac CPU fp32와 비교한다.
 
-    adb shell run-as app.songeulkkol cat files/dm/out.bin > out_fp32.bin
-    adb shell run-as app.songeulkkol cat files/dm/out_wfp16.bin > out_wfp16.bin
+    adb shell run-as com.gockbobstudio.songeulkkol cat files/dm/out.bin > out_fp32.bin
+    adb shell run-as com.gockbobstudio.songeulkkol cat files/dm/out_wfp16.bin > out_wfp16.bin
     uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy>=2' --with torch --with torchvision \
         --with litert-torch --with fonttools --with sconf --with tqdm --with h5py --with fire --with scikit-image \
         python ml/ondevice/compare_device.py out_fp32.bin out_wfp16.bin [더 많은 out 파일...]

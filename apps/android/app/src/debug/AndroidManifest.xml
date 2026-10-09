@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- 앱의 기기 안 AI 생성(DmFontGenerator) 시험 화면. adb shell am start -n app.songeulkkol/.LiteRtDmActivity -->
+        <!-- 앱의 기기 안 AI 생성(DmFontGenerator) 시험 화면. adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.LiteRtDmActivity -->
         <activity
             android:name=".LiteRtDmActivity"
             android:exported="true" />
-        <!-- 분할 모델(SegModel) 기기 실측 화면. adb shell am start -n app.songeulkkol/.SegBenchActivity -->
+        <!-- 분할 모델(SegModel) 기기 실측 화면. adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.SegBenchActivity -->
         <activity
             android:name=".SegBenchActivity"
             android:exported="true" />
-        <!-- 앱의 AI 생성 호출을 그대로 돌려 폰트를 덤프(ComposedDumpActivity). adb shell am start -n app.songeulkkol/.ComposedDumpActivity -->
+        <!-- 앱의 AI 생성 호출을 그대로 돌려 폰트를 덤프(ComposedDumpActivity). adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.ComposedDumpActivity -->
         <activity
             android:name=".ComposedDumpActivity"
             android:exported="true" />

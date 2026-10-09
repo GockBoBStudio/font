@@ -12,7 +12,7 @@ import uniffi.mobile_bridge.dmInput
 /**
  * 기기 안 AI 생성([DmFontGenerator]) 시험 화면. AI 프로젝트에 쓴 글자로 만들고 단계마다 시간을 남긴다.
  * 쓴 글자 TTF를 입력으로 쓰는 옛 경로(`generateAi`)라 앱의 실제 경로(화면 비트맵 입력, [ComposedDumpActivity])와 다르다.
- * `adb shell am start -n app.songeulkkol/.LiteRtDmActivity [extra]`
+ * `adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.LiteRtDmActivity [extra]`
  *
  * - `staged`(기본 true): 미리보기 예문 글자를 먼저 만들어 보여 주고, 나머지를 만들어 같은 리비전으로 다시 게시한다.
  * - `files`(기본 false): 모델을 assets 대신 앱 내부 `files/dm/`에서 읽는다(adb로 넣은 다른 모델 비교).

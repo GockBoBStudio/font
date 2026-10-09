@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * 앱의 「AI로 만들기」와 같은 호출(`SaveQueue.generateComposedSeg`)을 하고 결과 폰트를 `files/dm/composed.ttf`에 쓴다(Mac에서 가져와 본다).
- * `adb shell am start -n app.songeulkkol/.ComposedDumpActivity`
+ * `adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.ComposedDumpActivity`
  */
 class ComposedDumpActivity : ComponentActivity() {
     private companion object {

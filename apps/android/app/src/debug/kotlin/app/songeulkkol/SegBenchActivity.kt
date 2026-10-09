@@ -15,7 +15,7 @@ import uniffi.mobile_bridge.SegSession
 /**
  * 분할 모델([SegModel]) 기기 실측 화면. `scripts/make_seg_bench.py`가 만든 `files/seg/resp.bin`(DMF1)의 음절을 분할하고,
  * 같은 폴더의 `ref.bin`(PyTorch 결과)과 마스크 IoU를 비교한다.
- * `adb shell am start -n app.songeulkkol/.SegBenchActivity --ei n 1454 --ez files false`
+ * `adb shell am start -n com.gockbobstudio.songeulkkol/app.songeulkkol.SegBenchActivity --ei n 1454 --ez files false`
  *
  * - `dir`(기본 앱 외부 files/seg): 입력 폴더. 권한 문제가 있으면 /data/local/tmp/seg(adb push, chmod -R a+rX).
  * - `gpu`(기본 true): GPU 위임. `fp16`(기본 true): GPU에서 fp16 계산 허용. 둘 다 false면 CPU fp32.

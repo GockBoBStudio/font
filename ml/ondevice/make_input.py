@@ -3,7 +3,7 @@
     uv run --no-project -p 3.11 --with 'pillow<10' --with 'numpy<1.24' --with torch --with torchvision --with fonttools \
         --with sconf --with tqdm --with h5py --with fire python ml/ondevice/make_input.py target/handwriting/ai36.ttf
     adb push ml/runs/ondevice/{dm_encoder.onnx,dm_decoder.onnx,dm_input.bin} /data/local/tmp/
-    adb shell run-as app.songeulkkol sh -c "mkdir -p files/dm && cp /data/local/tmp/dm_* files/dm/"
+    adb shell run-as com.gockbobstudio.songeulkkol sh -c "mkdir -p files/dm && cp /data/local/tmp/dm_* files/dm/"
 
 형식(little-endian): 참고 수 u32, 참고마다 코드 포인트 u32 + 128×128 u8(0 검정), 변환 f32×4(`dmfont_server.geometry`),
 만들 글자 수 u32, 코드 포인트 u32들(참고가 덮는 KS X 1001 전부).

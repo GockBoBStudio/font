@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/target/handwriting}"
 STORE="${2:-ai}"
-PACKAGE=app.songeulkkol
+PACKAGE=com.gockbobstudio.songeulkkol
 
 rm -rf "${OUT:?}/$STORE"
 mkdir -p "$OUT"

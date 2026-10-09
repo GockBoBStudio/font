@@ -73,6 +73,10 @@ target/
 # Android
 .gradle/
 local.properties
+# 릴리즈 서명(비밀번호 포함, 키체인에서 생성)
+key.properties
+*.jks
+*.keystore
 apps/android/app/src/generated/
 # 기기 안 AI 생성 모델(scripts/bundle_dm_models.sh, 약 96MB)
 apps/android/app/src/main/assets/dm/

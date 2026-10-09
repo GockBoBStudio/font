@@ -2,7 +2,7 @@
 서버 응답과 같은 `DMF1` 묶음을 만들고, PyTorch 분할 결과를 기기 출력과 같은 비트 형식(역할 3개 이어 붙임, little 비트 순서)으로 적는다.
 
     uv run --no-project -p 3.11 --with numpy python3 scripts/make_seg_bench.py [out_dir]
-    adb push <out_dir>/resp.bin <out_dir>/ref.bin /sdcard/Android/data/app.songeulkkol/files/seg/
+    adb push <out_dir>/resp.bin <out_dir>/ref.bin /sdcard/Android/data/com.gockbobstudio.songeulkkol/files/seg/
 """
 import struct
 import sys
