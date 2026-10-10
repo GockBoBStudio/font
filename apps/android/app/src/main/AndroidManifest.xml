@@ -45,6 +45,10 @@
             android:exported="false"
             android:screenOrientation="locked"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".LicensesActivity"
+            android:exported="false"
+            android:screenOrientation="locked" />
         <!-- 내보내기용 임시 복사본만 공유한다(res/xml/file_paths.xml). -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -23,6 +23,7 @@ import app.songeulkkol.ui.label
 import app.songeulkkol.ui.outlineButton
 import app.songeulkkol.ui.roundRect
 import app.songeulkkol.ui.showTopDialog
+import app.songeulkkol.ui.textButton
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,7 +50,14 @@ class MainActivity : ComponentActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, dp(if (tablet) 40 else 24), pad, dp(32))
-            addView(label("손글꼴", if (tablet) 34f else 28f, serif = true, bold = true))
+            // 고지 화면은 제목 줄 오른쪽 글자 버튼으로 연다(누르는 요소는 화면 위쪽에만 둔다).
+            addView(
+                LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(label("손글꼴", if (tablet) 34f else 28f, serif = true, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(textButton("오픈소스 라이선스", Theme.SUB) { startActivity(Intent(context, LicensesActivity::class.java)) })
+                },
+            )
             addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(if (tablet) 24 else 16) })
             addView(list, LinearLayout.LayoutParams(-1, -2))
         }

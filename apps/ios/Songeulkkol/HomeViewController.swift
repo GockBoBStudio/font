@@ -15,7 +15,13 @@ final class HomeViewController: UIViewController {
         list.spacing = 16
 
         let title = Theme.label("손글꼴", size: 34, bold: true, serif: true)
-        let content = UIStackView(arrangedSubviews: [title, header, list])
+        // 고지 화면은 제목 줄 오른쪽 글자 버튼으로 연다(누르는 요소는 화면 위쪽에만 둔다).
+        let licenses = Theme.textButton("오픈소스 라이선스", color: Theme.sub) { [weak self] in
+            self?.navigationController?.pushViewController(LicensesViewController(), animated: true)
+        }
+        let titleRow = UIStackView(arrangedSubviews: [title, UIView(), licenses])
+        titleRow.alignment = .center
+        let content = UIStackView(arrangedSubviews: [titleRow, header, list])
         content.axis = .vertical
         content.spacing = 6
         content.setCustomSpacing(24, after: header)
