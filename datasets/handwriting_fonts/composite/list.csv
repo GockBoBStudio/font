@@ -1,0 +1,145 @@
+id,source,group,family,style,name,maker,usable
+extra/debian__Eunjin__Eunjin,debian,debian/Eunjin,Eunjin,Regular,Eunjin,,0.92
+extra/debian__Eunjin_Nakseo__EunjinNakseo,debian,debian/Eunjin Nakseo,Eunjin Nakseo,Regular,Eunjin Nakseo,,0.92
+extra/debian__Guseul__Guseul,debian,debian/Guseul,Guseul,Regular,Guseul,,1.0
+extra/debian__UnBatang__UnBatang,debian,debian/UnBatang,UnBatang,Regular,UnBatang,,1.0
+extra/debian__UnBatang__UnBatangBold,debian,debian/UnBatang,UnBatang,Bold,UnBatang,,1.0
+extra/debian__UnDinaru__UnDinaru,debian,debian/UnDinaru,UnDinaru,Regular,UnDinaru,,0.97
+extra/debian__UnDinaru__UnDinaruBold,debian,debian/UnDinaru,UnDinaru,Bold,UnDinaru,,0.97
+extra/debian__UnDinaru__UnDinaruLight,debian,debian/UnDinaru,UnDinaru,Light,UnDinaru,,0.97
+extra/debian__UnDotum__UnDotum,debian,debian/UnDotum,UnDotum,Regular,UnDotum,,1.0
+extra/debian__UnDotum__UnDotumBold,debian,debian/UnDotum,UnDotum,Bold,UnDotum,,1.0
+extra/debian__UnGraphic__UnGraphic,debian,debian/UnGraphic,UnGraphic,Regular,UnGraphic,,1.0
+extra/debian__UnGraphic__UnGraphicBold,debian,debian/UnGraphic,UnGraphic,Bold,UnGraphic,,1.0
+extra/debian__UnGungseo__UnGungseo,debian,debian/UnGungseo,UnGungseo,Regular,UnGungseo,,1.0
+extra/debian__UnPilgi__UnPilgi,debian,debian/UnPilgi,UnPilgi,Regular,UnPilgi,,1.0
+extra/debian__UnPilgi__UnPilgiBold,debian,debian/UnPilgi,UnPilgi,Bold,UnPilgi,,1.0
+extra/debian__UnJamoBatang__UnJamoBatang,debian,debian/UnJamoBatang,UnJamoBatang,Regular,UnJamoBatang,,0.71
+extra/debian__UnJamoDotum__UnJamoDotum,debian,debian/UnJamoDotum,UnJamoDotum,Regular,UnJamoDotum,,0.71
+extra/debian__UnJamoNovel__UnJamoNovel,debian,debian/UnJamoNovel,UnJamoNovel,Regular,UnJamoNovel,,0.71
+extra/debian__UnJamoSora__UnJamoSora,debian,debian/UnJamoSora,UnJamoSora,Regular,UnJamoSora,,0.71
+extra/debian__UnPen__UnPen,debian,debian/UnPen,UnPen,Regular,UnPen,,1.0
+extra/debian__UnPenheulim__UnPenheulim,debian,debian/UnPenheulim,UnPenheulim,Regular,UnPenheulim,,1.0
+extra/debian__UnPilgia__UnPilgia,debian,debian/UnPilgia,UnPilgia,Regular,UnPilgia,,0.97
+extra/debian__UnShinmun__UnShinmun,debian,debian/UnShinmun,UnShinmun,Regular,UnShinmun,,1.0
+extra/debian__UnTaza__UnTaza,debian,debian/UnTaza,UnTaza,Regular,UnTaza,,1.0
+extra/debian__UnVada__UnVada,debian,debian/UnVada,UnVada,Regular,UnVada,,1.0
+extra/debian__UnYetgul__UnYetgul,debian,debian/UnYetgul,UnYetgul,Regular,UnYetgul,,1.0
+extra/debian__WenQuanYi_Micro_Hei__wqy-microhei_0,debian,debian/WenQuanYi Micro Hei,WenQuanYi Micro Hei,Regular,WenQuanYi Micro Hei,,1.0
+extra/debian__WenQuanYi_Zen_Hei__wqy-zenhei_0,debian,debian/UnDotum,WenQuanYi Zen Hei,Regular,WenQuanYi Zen Hei,,1.0
+extra/fonts-archive__Cafe24ClassicType__Cafe24ClassicType,fonts-archive,fonts-archive/Cafe24ClassicType,Cafe24 ClassicType,Regular,Cafe24 ClassicType,,0.64
+extra/fonts-archive__ChosunCentennial__ChosunCentennial,fonts-archive,fonts-archive/ChosunCentennial,Chosun Centennial,Regular,Chosun Centennial,,0.73
+extra/fonts-archive__CookieRun__CookieRun-Black,fonts-archive,fonts-archive/CookieRun,CookieRun,Black,CookieRun,,0.75
+extra/fonts-archive__CookieRun__CookieRun-Bold,fonts-archive,fonts-archive/CookieRun,CookieRun,Bold,CookieRun,,0.75
+extra/fonts-archive__CookieRun__CookieRun-Regular,fonts-archive,fonts-archive/CookieRun,CookieRun,Regular,CookieRun,,0.75
+extra/fonts-archive__D2Coding__D2Coding-Bold,fonts-archive,NanumBarunGothic,D2Coding,Bold,D2Coding,,0.75
+extra/fonts-archive__D2Coding__D2Coding-Regular,fonts-archive,NanumBarunGothic,D2Coding,Regular,D2Coding,,0.75
+extra/fonts-archive__DovemayoGothic__Dovemayo-Gothic,fonts-archive,fonts-archive/DovemayoGothic,Dovemayo_gothic,Regular,Dovemayo_gothic,,1.0
+extra/fonts-archive__GIMJE__GIMJE-Light,fonts-archive,fonts-archive/GIMJE,김제시체L,Regular,김제시체L,,0.75
+extra/fonts-archive__GoormSans__goorm-sans-bold,fonts-archive,GoormSans,goorm Sans,700,goorm Sans,,0.71
+extra/fonts-archive__GoormSans__goorm-sans-medium,fonts-archive,GoormSans,goorm Sans,500,goorm Sans,,0.71
+extra/fonts-archive__GoormSans__goorm-sans-regular,fonts-archive,GoormSans,goorm Sans,400,goorm Sans,,0.71
+extra/fonts-archive__HANAMDAUM__HANAMDAUM-Body,fonts-archive,fonts-archive/HANAMDAUM,HANAMDAUM Body,Regular,HANAMDAUM Body,,0.75
+extra/fonts-archive__HANAMDAUM__HANAMDAUM-Title,fonts-archive,fonts-archive/HANAMDAUM,HANAMDAUM,Regular,HANAMDAUM,,0.75
+extra/fonts-archive__JeonjuGak__JeonjuGak-Bold,fonts-archive,Jeonju,전주 완판본 각B,Regular,전주 완판본 각B,,0.73
+extra/fonts-archive__JeonjuGak__JeonjuGak-Light,fonts-archive,Jeonju,전주 완판본 각L,Regular,전주 완판본 각L,,0.73
+extra/fonts-archive__JeonjuGak__JeonjuGak-Regular,fonts-archive,Jeonju,전주 완판본 각R,Regular,전주 완판본 각R,,0.73
+extra/fonts-archive__JeonjuSoon__JeonjuSoon-Bold,fonts-archive,Jeonju,전주 완판본 순B,Regular,전주 완판본 순B,,0.73
+extra/fonts-archive__JeonjuSoon__JeonjuSoon-Light,fonts-archive,Jeonju,전주 완판본 순L,Regular,전주 완판본 순L,,0.73
+extra/fonts-archive__JeonjuSoon__JeonjuSoon-Regular,fonts-archive,Jeonju,전주 완판본 순R,Regular,전주 완판본 순R,,0.73
+extra/fonts-archive__KoPubDotum__KoPubDotum-Bold,fonts-archive,KoPubDotum,KoPubDotum,Bold,KoPubDotum,,0.75
+extra/fonts-archive__KoPubDotum__KoPubDotum-Light,fonts-archive,KoPubDotum,KoPubDotum,Light,KoPubDotum,,0.75
+extra/fonts-archive__KoPubDotum__KoPubDotum-Medium,fonts-archive,KoPubDotum,KoPubDotum,Medium,KoPubDotum,,0.75
+extra/fonts-archive__MabinogiClassic__MabinogiClassic,fonts-archive,fonts-archive/MabinogiClassic,Mabinogi_Classic,Regular,Mabinogi_Classic,,1.0
+extra/fonts-archive__NEXONLv1Gothic__NEXONLv1Gothic-Bold,fonts-archive,fonts-archive/NEXONLv1Gothic,NEXON Lv1 Gothic,Bold,NEXON Lv1 Gothic,,0.75
+extra/fonts-archive__NEXONLv1Gothic__NEXONLv1Gothic-Light,fonts-archive,fonts-archive/NEXONLv1Gothic,NEXON Lv1 Gothic,Light,NEXON Lv1 Gothic,,0.75
+extra/fonts-archive__NEXONLv1Gothic__NEXONLv1Gothic-Regular,fonts-archive,fonts-archive/NEXONLv1Gothic,NEXON Lv1 Gothic,Regular,NEXON Lv1 Gothic,,0.75
+extra/fonts-archive__NEXONLv2Gothic__NEXONLv2Gothic-Bold,fonts-archive,fonts-archive/NEXONLv2Gothic,NEXON Lv2 Gothic,Bold,NEXON Lv2 Gothic,,0.75
+extra/fonts-archive__NEXONLv2Gothic__NEXONLv2Gothic-Light,fonts-archive,fonts-archive/NEXONLv2Gothic,NEXON Lv2 Gothic,Light,NEXON Lv2 Gothic,,0.75
+extra/fonts-archive__NEXONLv2Gothic__NEXONLv2Gothic-Medium,fonts-archive,fonts-archive/NEXONLv2Gothic,NEXON Lv2 Gothic,Medium,NEXON Lv2 Gothic,,0.75
+extra/fonts-archive__NEXONLv2Gothic__NEXONLv2Gothic-Regular,fonts-archive,fonts-archive/NEXONLv2Gothic,NEXON Lv2 Gothic,Regular,NEXON Lv2 Gothic,,0.75
+extra/fonts-archive__NanumBarunGothic__NanumBarunGothic,fonts-archive,NanumBarunGothic,NanumBarunGothic,Regular,NanumBarunGothic,,0.75
+extra/fonts-archive__NanumBarunGothic__NanumBarunGothicBold,fonts-archive,NanumBarunGothic,NanumBarunGothic,Bold,NanumBarunGothic,,0.75
+extra/fonts-archive__NanumBarunGothic__NanumBarunGothicLight,fonts-archive,NanumBarunGothic,NanumBarunGothic,Light,NanumBarunGothic,,0.75
+extra/fonts-archive__NanumBarunGothic__NanumBarunGothicUltraLight,fonts-archive,NanumBarunGothic,NanumBarunGothic,UltraLight,NanumBarunGothic,,0.75
+extra/fonts-archive__NanumBarunGothic-YetHangul__NanumBarunGothic-YetHangul,fonts-archive,NanumBarunGothic,NanumBarunGothic YetHangul,Regular,NanumBarunGothic YetHangul,,0.75
+extra/fonts-archive__NanumGothic__NanumGothic,fonts-archive,NanumGothic,NanumGothic,Regular,NanumGothic,,0.75
+extra/fonts-archive__NanumGothic__NanumGothicBold,fonts-archive,NanumGothic,NanumGothic,Bold,NanumGothic,,0.75
+extra/fonts-archive__NanumGothic__NanumGothicExtraBold,fonts-archive,NanumGothic,NanumGothic,ExtraBold,NanumGothic,,0.75
+extra/fonts-archive__NanumGothicCoding__NanumGothicCoding-Bold,fonts-archive,NanumGothic,NanumGothicCoding,Bold,NanumGothicCoding,,0.75
+extra/fonts-archive__NanumGothicCoding__NanumGothicCoding,fonts-archive,NanumGothic,NanumGothicCoding,Regular,NanumGothicCoding,,0.75
+extra/fonts-archive__NanumMyeongjo__NanumMyeongjo,fonts-archive,NanumMyeongjo,NanumMyeongjo,Regular,NanumMyeongjo,,0.75
+extra/fonts-archive__NanumMyeongjo__NanumMyeongjoBold,fonts-archive,NanumMyeongjo,NanumMyeongjo,Bold,NanumMyeongjo,,0.75
+extra/fonts-archive__NanumMyeongjo__NanumMyeongjoExtraBold,fonts-archive,NanumMyeongjo,NanumMyeongjo,ExtraBold,NanumMyeongjo,,0.75
+extra/fonts-archive__NanumMyeongjo-YetHangul__NanumMyeongjo-YetHangul,fonts-archive,NanumMyeongjo,NanumMyeongjo YetHangul,Regular,NanumMyeongjo YetHangul,,0.75
+extra/fonts-archive__NanumSquareRound__NanumSquareRound,fonts-archive,fonts-archive/NanumSquareRound,NanumSquareRound,Regular,NanumSquareRound,,0.27
+extra/fonts-archive__NanumSquareRound__NanumSquareRoundB,fonts-archive,fonts-archive/NanumSquareRound,NanumSquareRound,Bold,NanumSquareRound,,0.27
+extra/fonts-archive__NanumSquareRound__NanumSquareRoundEB,fonts-archive,fonts-archive/NanumSquareRound,NanumSquareRound,ExtraBold,NanumSquareRound,,0.27
+extra/fonts-archive__NanumSquareRound__NanumSquareRoundL,fonts-archive,fonts-archive/NanumSquareRound,NanumSquareRound,Light,NanumSquareRound,,0.27
+extra/fonts-archive__NeoDunggeunmoPro__NeoDunggeunmoPro,fonts-archive,fonts-archive/NeoDunggeunmoPro,NeoDunggeunmo Pro,Regular,NeoDunggeunmo Pro,,1.0
+extra/fonts-archive__PuradakGentleGothic__PuradakGentleGothic,fonts-archive,fonts-archive/PuradakGentleGothic,Puradak Gentle Gothic,Regular,Puradak Gentle Gothic,,0.75
+extra/fonts-archive__SahmyookUniversity__SahmyookUniversity-Light,fonts-archive,fonts-archive/SahmyookUniversity,Sahmyook University Light,Regular,Sahmyook University Light,,1.0
+extra/fonts-archive__SahmyookUniversity__SahmyookUniversity-Regular,fonts-archive,fonts-archive/SahmyookUniversity,Sahmyook University Regular,Regular,Sahmyook University Regular,,1.0
+extra/fonts-archive__TheJamsil__TheJamsilBold,fonts-archive,fonts-archive/TheJamsil,The Jamsil,5 Bold,The Jamsil,,0.75
+extra/fonts-archive__TheJamsil__TheJamsilExtraBold,fonts-archive,fonts-archive/TheJamsil,The Jamsil,6 ExtraBold,The Jamsil,,0.75
+extra/fonts-archive__TheJamsil__TheJamsilLight,fonts-archive,fonts-archive/TheJamsil,The Jamsil,2 Light,The Jamsil,,0.75
+extra/fonts-archive__TheJamsil__TheJamsilMedium,fonts-archive,fonts-archive/TheJamsil,The Jamsil,4 Medium,The Jamsil,,0.75
+extra/fonts-archive__TheJamsil__TheJamsilRegular,fonts-archive,fonts-archive/TheJamsil,The Jamsil,3 Regular,The Jamsil,,0.75
+extra/fonts-archive__TheJamsil__TheJamsilThin,fonts-archive,fonts-archive/TheJamsil,The Jamsil,1 Thin,The Jamsil,,0.75
+extra/fonts-archive__TmonMonsori__TmonMonsori,fonts-archive,fonts-archive/TmonMonsori,TmonMonsori Black,Regular,TmonMonsori Black,,0.75
+extra/fonts-archive__UNPEOPLEGothic__UNPEOPLEGothic,fonts-archive,fonts-archive/UNPEOPLEGothic,UNPEOPLE Gothic UNI,Regular,UNPEOPLE Gothic UNI,,0.75
+extra/fonts-archive__WagleWagle__WagleWagle,fonts-archive,fonts-archive/WagleWagle,WagleWagle,Regular,WagleWagle,,1.0
+extra/naver__NanumGothic_Eco__NanumGothicEco,naver,NanumGothic,NanumGothic Eco,Regular,NanumGothic Eco,,0.75
+extra/naver__NanumGothic_Eco__NanumGothicEcoBold,naver,NanumGothic,NanumGothic Eco,Bold,NanumGothic Eco,,0.75
+extra/naver__NanumGothic_Eco__NanumGothicEcoExtraBold,naver,NanumGothic,NanumGothic Eco,ExtraBold,NanumGothic Eco,,0.75
+extra/naver__NanumMyeongjo_Eco__NanumMyeongjoEco,naver,NanumMyeongjo,NanumMyeongjo Eco,Regular,NanumMyeongjo Eco,,0.75
+extra/naver__NanumMyeongjo_Eco__NanumMyeongjoEcoBold,naver,NanumMyeongjo,NanumMyeongjo Eco,Bold,NanumMyeongjo Eco,,0.75
+extra/naver__NanumMyeongjo_Eco__NanumMyeongjoEcoExtraBold,naver,NanumMyeongjo,NanumMyeongjo Eco,ExtraBold,NanumMyeongjo Eco,,0.75
+extra/noonnu__123__HCRDotum,noonnu,noonnu/123,HCR Dotum,Regular,함초롬체,,0.67
+extra/noonnu__1350__CoolGuy-Medium,noonnu,noonnu/1350,Callifont CoolGuy Medium,Regular,쿨가이,,1.0
+extra/noonnu__1445__goorm-sans-code,noonnu,GoormSans,goorm Sans Code,400,구름 산스 코드,,0.71
+extra/noonnu__1589__CallifontSamulnori-Medium,noonnu,noonnu/1589,Callifont Samulnori Medium,Regular,사물놀이체,,1.0
+extra/noonnu__1607__exqt,noonnu,noonnu/1607,exqt,regular,엑큐,,1.0
+extra/noonnu__1614__PFStardust,noonnu,PFStardust,PF Stardust,Regular,PF스타더스트 3.0,,1.0
+extra/noonnu__1614__PFStardustBold,noonnu,PFStardust,PF Stardust Bold,Regular,PF스타더스트 3.0,,1.0
+extra/noonnu__1614__PFStardustExtraBold,noonnu,PFStardust,PF Stardust ExtraBold,Regular,PF스타더스트 3.0,,1.0
+extra/noonnu__1615__PFStardustS,noonnu,PFStardust,PF Stardust S,Regular,PF스타더스트 3.0 S,,1.0
+extra/noonnu__1615__PFStardustSBold,noonnu,PFStardust,PF Stardust S Bold,Regular,PF스타더스트 3.0 S,,1.0
+extra/noonnu__1615__PFStardustSExtraBold,noonnu,PFStardust,PF Stardust S ExtraBold,Regular,PF스타더스트 3.0 S,,1.0
+extra/noonnu__1626__KoPubBatangBold,noonnu,KoPubBatang,KoPubBatang Bold,Bold,Kopub 바탕 2.0,,0.75
+extra/noonnu__1626__KoPubBatangLight,noonnu,KoPubBatang,KoPubBatang Light,Light,Kopub 바탕 2.0,,0.75
+extra/noonnu__1626__KoPubBatangMedium,noonnu,KoPubBatang,KoPubBatang Medium,Medium,Kopub 바탕 2.0,,0.75
+extra/noonnu__1632__KoPubWorldBatangBold,noonnu,KoPubBatang,KoPubWorldBatang Bold,Bold,Kopub World 바탕,,0.75
+extra/noonnu__1632__KoPubWorldBatangLight,noonnu,KoPubBatang,KoPubWorldBatang Light,Light,Kopub World 바탕,,0.75
+extra/noonnu__1632__KoPubWorldBatangMedium,noonnu,KoPubBatang,KoPubWorldBatang Medium,Medium,Kopub World 바탕,,0.75
+extra/noonnu__1635__KoPubWorldDotumBold,noonnu,KoPubDotum,KoPubWorldDotum Bold,Bold,Kopub World 돋움,,0.75
+extra/noonnu__1635__KoPubWorldDotumLight,noonnu,KoPubDotum,KoPubWorldDotum Light,Light,Kopub World 돋움,,0.75
+extra/noonnu__1635__KoPubWorldDotumMedium,noonnu,KoPubDotum,KoPubWorldDotum Medium,Medium,Kopub World 돋움,,0.75
+extra/noonnu__1645__TTPinkfongBabySharkB,noonnu,noonnu/1645,Pinkfong Baby Shark Bold,Regular,핑크퐁 아기상어 서체,,0.75
+extra/noonnu__1645__TTPinkfongBabySharkL,noonnu,noonnu/1645,Pinkfong Baby Shark Light,Regular,핑크퐁 아기상어 서체,,0.75
+extra/noonnu__1645__TTPinkfongBabySharkR,noonnu,noonnu/1645,Pinkfong Baby Shark Regular,Regular,핑크퐁 아기상어 서체,,0.75
+extra/noonnu__1664__OkDanDan-Bold,noonnu,noonnu/1664,OkDanDan Bold,Regular,Ok단단체,,1.0
+extra/noonnu__1670__Callifont-Medium,noonnu,noonnu/1670,Callifont Shouting Medium,Regular,샤우팅체,캘리폰트,0.19
+extra/noonnu__1722__NeoHyundaiB,noonnu,noonnu/1722,NeoHyundai B,Regular,네오현대,,0.72
+extra/noonnu__1722__NeoHyundaiEB,noonnu,noonnu/1722,NeoHyundai EB,Regular,네오현대,,0.72
+extra/noonnu__1722__NeoHyundaiEBK,noonnu,noonnu/1722,NeoHyundai EBK,Regular,네오현대,,0.72
+extra/noonnu__1722__NeoHyundaiL,noonnu,noonnu/1722,NeoHyundai L,Regular,네오현대,,0.72
+extra/noonnu__1722__NeoHyundaiR,noonnu,noonnu/1722,NeoHyundai R,Regular,네오현대,,0.72
+extra/noonnu__1836__CallifontDaynoteJellypen-Bold,noonnu,noonnu/1836,Callifont Daynote Jellypen,Bold,하루일기체 젤리펜,캘리폰트,0.25
+extra/noonnu__1836__CallifontDaynoteJellypen-Medium,noonnu,noonnu/1836,Callifont Daynote Jellypen Medium,Regular,하루일기체 젤리펜,캘리폰트,0.25
+extra/noonnu__393__PFStardust,noonnu,PFStardust,PF,Regular,PF스타더스트,,1.0
+extra/noonnu__441__ImcreSoojin,noonnu,noonnu/441,ImcreSoojin,Regular,아임크리수진체,,1.0
+extra/noonnu__57__CHONBUKL,noonnu,noonnu/57,L,Regular,전라북도체,,0.96
+extra/noonnu__654__HANBatang,noonnu,noonnu/654,HCR Batang,Regular,함초롬바탕체,,0.65
+extra/noonnu__654__HANBatangB,noonnu,noonnu/654,HCR Batang,Bold,함초롬바탕체,,0.5
+extra/noonnu__891__GothicA1-Black,noonnu,noonnu/891,Gothic A1 Black,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-Bold,noonnu,noonnu/891,Gothic A1,Bold,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-ExtraBold,noonnu,noonnu/891,Gothic A1 ExtraBold,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-ExtraLight,noonnu,noonnu/891,Gothic A1 ExtraLight,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-Light,noonnu,noonnu/891,Gothic A1 Light,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-Medium,noonnu,noonnu/891,Gothic A1 Medium,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-Regular,noonnu,noonnu/891,Gothic A1,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-SemiBold,noonnu,noonnu/891,Gothic A1 SemiBold,Regular,Gothic A1,,1.0
+extra/noonnu__891__GothicA1-Thin,noonnu,noonnu/891,Gothic A1 Thin,Regular,Gothic A1,,1.0
+extra/noonnu__932__MICEGothic,noonnu,noonnu/932,MICEGothic,Regular,MICE고딕,,0.75
+extra/noonnu__934__MICEMyungjo,noonnu,noonnu/934,MICEMyungjo,Regular,MICE명조,,0.66

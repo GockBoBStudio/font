@@ -1,0 +1,2000 @@
+{"pid": 1, "name": "고도체", "files": 0}
+{"pid": 2, "name": "고도마음체", "files": 1, "usable": 0.0}
+{"pid": 3, "name": "산돌국대떡볶이체", "files": 2, "usable": -2}
+{"pid": 4, "name": "이롭게바탕체", "files": 0}
+{"pid": 5, "name": "빙그레체", "files": 2, "usable": 0.0}
+{"pid": 6, "name": "빙그레체II", "files": 1, "usable": -2}
+{"pid": 7, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 8, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 9, "name": "한수원 한돋움체", "files": 1, "usable": -2}
+{"pid": 10, "name": "한수원 한울림체", "files": 1, "usable": -2}
+{"pid": 11, "name": "KBIZ한마음고딕체", "files": 1, "usable": -2}
+{"pid": 12, "name": "KBIZ한마음명조체", "files": 1, "usable": -2}
+{"pid": 13, "name": "경기천년바탕", "files": 2, "usable": -2}
+{"pid": 14, "name": "경기천년제목", "files": 4, "usable": -2}
+{"pid": 15, "name": "아리따돋움", "files": 1, "usable": -2}
+{"pid": 16, "name": "아리따부리", "files": 1, "usable": 0.0}
+{"pid": 17, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 18, "name": "한둥근제목", "files": 1, "usable": -2}
+{"pid": 19, "name": "한둥근바탕", "files": 1, "usable": -2}
+{"pid": 20, "name": "한둥근돋움", "files": 1, "usable": -2}
+{"pid": 21, "name": "윤고래체", "files": 1, "saved": ["YunTaemin.woff"], "usable": 1.0}
+{"pid": 22, "name": "김남윤체", "files": 1, "saved": ["KimNamyun.woff"], "usable": 1.0}
+{"pid": 23, "name": "이숲체", "files": 1, "saved": ["LeeHyunJi.woff"], "usable": 1.0}
+{"pid": 24, "name": "한겨레결체", "files": 0}
+{"pid": 25, "name": "스포카 한 산스", "files": 0}
+{"pid": 26, "name": "성동고딕", "files": 0}
+{"pid": 27, "name": "성동명조", "files": 0}
+{"pid": 28, "name": "청소년체", "files": 0}
+{"pid": 29, "name": "부산체", "files": 0}
+{"pid": 30, "name": "바른바탕체", "files": 0}
+{"pid": 31, "name": "바른돋움체", "files": 0}
+{"pid": 32, "name": "KoPub바탕", "files": 0}
+{"pid": 33, "name": "KoPub돋움", "files": 1, "saved": ["KoPubDotumMedium.woff"], "usable": 0.75}
+{"pid": 34, "name": "본고딕 (Noto Sans)", "files": 0}
+{"pid": 35, "name": "본명조 (Source Han Serif)", "files": 1, "usable": -2}
+{"pid": 36, "name": "나눔바른고딕", "files": 0}
+{"pid": 37, "name": "나눔스퀘어", "files": 0}
+{"pid": 38, "name": "나눔스퀘어라운드", "files": 1, "usable": -2}
+{"pid": 39, "name": "나눔고딕", "files": 0}
+{"pid": 40, "name": "나눔고딕코딩", "files": 0}
+{"pid": 41, "name": "나눔명조", "files": 0}
+{"pid": 42, "name": "나눔바른펜", "files": 1, "usable": -2}
+{"pid": 43, "name": "나눔손글씨붓", "files": 0}
+{"pid": 44, "name": "나눔손글씨펜", "files": 0}
+{"pid": 45, "name": "HS봄바람체 2.0", "files": 1, "usable": 0.0}
+{"pid": 46, "name": "HS여름물빛체", "files": 1, "usable": 0.0}
+{"pid": 47, "name": "HS가을생각체", "files": 1, "usable": 0.0}
+{"pid": 48, "name": "HS겨울눈꽃체", "files": 1, "usable": 0.0}
+{"pid": 49, "name": "제주고딕", "files": 0}
+{"pid": 50, "name": "제주명조", "files": 0}
+{"pid": 51, "name": "제주한라산", "files": 0}
+{"pid": 52, "name": "한나체", "files": 0}
+{"pid": 53, "name": "주아체", "files": 1, "usable": 0.0}
+{"pid": 54, "name": "연성체", "files": 1, "usable": 0.0}
+{"pid": 55, "name": "도현체", "files": 1, "usable": 0.0}
+{"pid": 56, "name": "기랑해랑체", "files": 1, "usable": -2}
+{"pid": 57, "name": "전라북도체", "files": 1, "saved": ["CHONBUKL.woff"], "usable": 0.96}
+{"pid": 58, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 59, "name": "서울남산체", "files": 1, "usable": 0.0}
+{"pid": 60, "name": "서울한강체", "files": 1, "usable": 0.0}
+{"pid": 61, "name": "푸른전남체", "files": 1, "usable": 0.0}
+{"pid": 62, "name": "미생체", "files": 1, "usable": 0.0}
+{"pid": 63, "name": "조선일보명조체", "files": 1, "usable": 0.0}
+{"pid": 64, "name": "야놀자야체", "files": 0}
+{"pid": 65, "name": "이순신체", "files": 1, "usable": 0.0}
+{"pid": 66, "name": "이순신돋움체", "files": 1, "usable": 0.0}
+{"pid": 67, "name": "부산바다체", "files": 1, "usable": 0.0}
+{"pid": 68, "name": "잉크립퀴드체", "files": 1, "usable": -2}
+{"pid": 69, "name": "가비아 솔미체", "files": 1, "usable": 0.0}
+{"pid": 70, "name": "가비아 봄바람체", "files": 1, "usable": 0.0}
+{"pid": 71, "name": "가비아 납작블럭체", "files": 1, "usable": 0.0}
+{"pid": 72, "name": "티몬체", "files": 1, "saved": ["TmonMonsori.woff"], "usable": 0.75}
+{"pid": 73, "name": "포천오성과한음체", "files": 1, "usable": 0.0}
+{"pid": 74, "name": "포천막걸리체", "files": 1, "usable": 0.0}
+{"pid": 75, "name": "동그라미재단", "files": 1, "usable": 0.0}
+{"pid": 76, "name": "EBS훈민정음", "files": 1, "usable": -2}
+{"pid": 77, "name": "EBS훈민정음새론체", "files": 1, "usable": -2}
+{"pid": 78, "name": "EBS주시경체", "files": 1, "usable": -2}
+{"pid": 79, "name": "고양체", "files": 1, "usable": -2}
+{"pid": 80, "name": "고양덕양체", "files": 1, "usable": 0.0}
+{"pid": 81, "name": "고양일산체", "files": 1, "usable": 0.0}
+{"pid": 82, "name": "즐거운이야기체", "files": 1, "usable": -2}
+{"pid": 83, "name": "안경잡이체", "files": 1, "usable": 0.0}
+{"pid": 84, "name": "KCC김훈체", "files": 1, "usable": -2}
+{"pid": 85, "name": "KCC은영체", "files": 1, "usable": -2}
+{"pid": 86, "name": "HS두꺼비체", "files": 1, "usable": 0.0}
+{"pid": 87, "name": "도서관체", "files": 1, "usable": 0.0}
+{"pid": 88, "name": "한글누리체", "files": 1, "usable": 0.0}
+{"pid": 89, "name": "디자인하우스체", "files": 1, "usable": -2}
+{"pid": 90, "name": "다래손글씨체", "files": 1, "usable": 0.0}
+{"pid": 91, "name": "꽃길", "files": 1, "usable": 0.0}
+{"pid": 92, "name": "D2Coding", "files": 1, "saved": ["D2Coding.woff"], "usable": 0.75}
+{"pid": 93, "name": "신과장", "files": 1, "usable": 0.0}
+{"pid": 94, "name": "개미똥꾸멍", "files": 1, "usable": 0.0}
+{"pid": 95, "name": "신비는일곱살", "files": 1, "usable": 0.0}
+{"pid": 96, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 97, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 98, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 99, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 100, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 101, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 102, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 103, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 104, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 105, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 106, "name": "검은고딕", "files": 0}
+{"pid": 107, "name": "월인석보체", "files": 1, "usable": 0.0}
+{"pid": 108, "name": "간이벽온방체", "files": 1, "usable": 0.0}
+{"pid": 109, "name": "법정체", "files": 1, "usable": 0.0}
+{"pid": 110, "name": "대한민국 독도체", "files": 1, "usable": 0.0}
+{"pid": 111, "name": "밝은체", "files": 1, "usable": 0.0}
+{"pid": 112, "name": "sn별별정직", "files": 1, "usable": 0.0}
+{"pid": 113, "name": "한나체 Air", "files": 1, "usable": 0.0}
+{"pid": 114, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 115, "name": "여기어때 잘난체", "files": 1, "usable": -2}
+{"pid": 116, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 117, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 118, "name": "넷마블체", "files": 3, "usable": 0.0}
+{"pid": 119, "name": "신영복체", "files": 1, "usable": -2}
+{"pid": 120, "name": "애터미체", "files": 1, "usable": 0.0}
+{"pid": 121, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 122, "name": "둘기마요", "files": 2, "saved": ["Dovemayo-Medium.woff", "Dovemayo-Bold.woff"], "usable": 1.0}
+{"pid": 123, "name": "함초롬체", "files": 1, "saved": ["HCRDotum.woff"], "usable": 0.685}
+{"pid": 124, "name": "헬스셋 조릿대체", "files": 1, "usable": 0.0}
+{"pid": 125, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 126, "name": "헬스셋 고딕체", "files": 1, "usable": 0.0}
+{"pid": 127, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 128, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 129, "name": "말싸미815", "files": 1, "usable": 0.0}
+{"pid": 130, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 131, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 132, "name": "어비 앤체", "files": 1, "usable": 0.0}
+{"pid": 133, "name": "어비 아롱체", "files": 1, "usable": 0.0}
+{"pid": 134, "name": "어비 베이비체", "files": 1, "usable": 0.0}
+{"pid": 135, "name": "어비 바니나니체", "files": 1, "usable": 0.0}
+{"pid": 136, "name": "어비 버찌체", "files": 1, "usable": 0.0}
+{"pid": 137, "name": "어비 봉식이체", "files": 1, "usable": 0.0}
+{"pid": 138, "name": "어비 채은체", "files": 1, "usable": 0.0}
+{"pid": 139, "name": "어비 챠밍체", "files": 1, "usable": 0.0}
+{"pid": 140, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 141, "name": "어비 똘영체", "files": 1, "usable": 0.0}
+{"pid": 142, "name": "어비 또요체", "files": 1, "usable": 0.0}
+{"pid": 143, "name": "어비 동경체", "files": 1, "usable": 0.0}
+{"pid": 144, "name": "어비 둘둘체", "files": 1, "usable": 0.0}
+{"pid": 145, "name": "어비 은디체", "files": 1, "usable": 0.0}
+{"pid": 146, "name": "어비 은경체", "files": 1, "usable": 0.0}
+{"pid": 147, "name": "어비 뒤죽박죽체", "files": 1, "usable": 0.0}
+{"pid": 148, "name": "어비 지민2체", "files": 1, "usable": 0.0}
+{"pid": 149, "name": "어비 햄체", "files": 1, "usable": 0.0}
+{"pid": 150, "name": "어비 한비", "files": 1, "usable": 0.0}
+{"pid": 151, "name": "어비 하뉴이체", "files": 1, "usable": 0.0}
+{"pid": 152, "name": "어비 하울체", "files": 1, "usable": 0.0}
+{"pid": 153, "name": "어비 혜키체", "files": 1, "usable": 0.0}
+{"pid": 154, "name": "어비 혜몽체", "files": 1, "usable": 0.0}
+{"pid": 155, "name": "어비 현정체", "files": 1, "usable": 0.0}
+{"pid": 156, "name": "어비 이부손체", "files": 1, "usable": 0.0}
+{"pid": 157, "name": "어비 진건체", "files": 1, "usable": 0.0}
+{"pid": 158, "name": "어비 지슉지슉체", "files": 1, "usable": 0.0}
+{"pid": 159, "name": "어비 지영체", "files": 1, "usable": 0.0}
+{"pid": 160, "name": "어비 찌빠빠체", "files": 1, "usable": 0.0}
+{"pid": 161, "name": "어비 찌풍딩체", "files": 1, "usable": 0.0}
+{"pid": 162, "name": "어비 조커체", "files": 1, "usable": 0.0}
+{"pid": 163, "name": "어비 쩡체", "files": 1, "usable": 0.0}
+{"pid": 164, "name": "어비 카이루체", "files": 1, "usable": 0.0}
+{"pid": 165, "name": "어비 카이루장난체", "files": 1, "usable": 0.0}
+{"pid": 166, "name": "어비 깡자체", "files": 1, "usable": 0.0}
+{"pid": 167, "name": "어비 컹컹체", "files": 1, "usable": 0.0}
+{"pid": 168, "name": "어비 코르체", "files": 1, "usable": 0.0}
+{"pid": 169, "name": "어비 양나체", "files": 1, "usable": 0.0}
+{"pid": 170, "name": "어비 말듀체", "files": 1, "usable": 0.0}
+{"pid": 171, "name": "어비 마츠코체", "files": 1, "usable": 0.0}
+{"pid": 172, "name": "어비 미미체", "files": 1, "usable": 0.0}
+{"pid": 173, "name": "어비 미니도리체", "files": 1, "usable": 0.0}
+{"pid": 174, "name": "어비 미완체", "files": 1, "usable": 0.0}
+{"pid": 175, "name": "어비 모토미체", "files": 1, "usable": 0.0}
+{"pid": 176, "name": "어비 문슬예체", "files": 1, "usable": 0.0}
+{"pid": 177, "name": "어비 유진남푠체", "files": 1, "usable": 0.0}
+{"pid": 178, "name": "어비 마이센체", "files": 1, "usable": 0.0}
+{"pid": 179, "name": "어비 나현체", "files": 1, "usable": 0.0}
+{"pid": 180, "name": "어비 남소영체", "files": 1, "usable": 0.0}
+{"pid": 181, "name": "어비 푸딩체", "files": 1, "usable": 0.0}
+{"pid": 182, "name": "어비 퀸제이체", "files": 1, "usable": 0.0}
+{"pid": 183, "name": "어비 라미체", "files": 1, "usable": 0.0}
+{"pid": 184, "name": "어비 다빈체", "files": 1, "usable": 0.0}
+{"pid": 185, "name": "어비 링링체", "files": 1, "usable": 0.0}
+{"pid": 186, "name": "어비 류가체", "files": 1, "usable": 0.0}
+{"pid": 187, "name": "어비 세현체", "files": 0}
+{"pid": 188, "name": "어비 슬기로운생활체", "files": 1, "usable": 0.0}
+{"pid": 189, "name": "어비 단순그녀체", "files": 1, "usable": 0.0}
+{"pid": 190, "name": "어비 하늘비체", "files": 1, "usable": 0.0}
+{"pid": 191, "name": "어비 송송체", "files": 1, "usable": 0.0}
+{"pid": 192, "name": "어비 소윤체", "files": 1, "usable": 0.0}
+{"pid": 193, "name": "어비 스트로베리체", "files": 1, "usable": 0.0}
+{"pid": 194, "name": "어비 선홍체", "files": 1, "usable": 0.0}
+{"pid": 195, "name": "어비 톡기체", "files": 1, "usable": 0.0}
+{"pid": 196, "name": "어비 토모체", "files": 1, "usable": 0.0}
+{"pid": 197, "name": "어비 순수결정체", "files": 1, "usable": 0.0}
+{"pid": 198, "name": "어비 유종체", "files": 1, "usable": 0.0}
+{"pid": 199, "name": "어비 유진체", "files": 1, "usable": 0.0}
+{"pid": 200, "name": "어비 못된여자체", "files": 1, "usable": 0.0}
+{"pid": 201, "name": "어비 위윰체", "files": 1, "usable": 0.0}
+{"pid": 202, "name": "어비 얀느체", "files": 1, "usable": 0.0}
+{"pid": 203, "name": "어비 예희체", "files": 1, "usable": 0.0}
+{"pid": 204, "name": "어비 여니체", "files": 1, "usable": 0.0}
+{"pid": 205, "name": "어비 이슬체", "files": 1, "usable": 0.0}
+{"pid": 206, "name": "어비 융디체", "files": 1, "usable": 0.0}
+{"pid": 207, "name": "어비 율체", "files": 1, "usable": 0.0}
+{"pid": 208, "name": "어비 지글체", "files": 1, "usable": 0.0}
+{"pid": 209, "name": "윈디라벤더", "files": 1, "usable": 0.0}
+{"pid": 210, "name": "116수박화체", "files": 0}
+{"pid": 211, "name": "116앵무부리", "files": 1, "usable": 0.0}
+{"pid": 212, "name": "My LOTTE체", "files": 4, "usable": 0.0}
+{"pid": 213, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 214, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 215, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 216, "name": "한나체Pro", "files": 1, "usable": 0.0}
+{"pid": 217, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 218, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 219, "name": "닉스곤폰트", "files": 3, "usable": 0.0}
+{"pid": 220, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 221, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 222, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 223, "name": "에스코어드림", "files": 9, "usable": -2}
+{"pid": 224, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 225, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 226, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 227, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 228, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 229, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 230, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 231, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 232, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 233, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 234, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 235, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 236, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 237, "name": "넥센타이어", "files": 2, "usable": 0.0}
+{"pid": 238, "name": "도스명조", "files": 1, "usable": 0.0}
+{"pid": 239, "name": "도스고딕", "files": 1, "usable": 0.0}
+{"pid": 240, "name": "도스샘물", "files": 1, "usable": 0.0}
+{"pid": 241, "name": "삼국지3글꼴", "files": 1, "usable": 0.0}
+{"pid": 242, "name": "미래로글꼴", "files": 1, "usable": 0.0}
+{"pid": 243, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 244, "name": "한돈 삼겹살체", "files": 2, "usable": 0.0}
+{"pid": 245, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 246, "name": "배스킨라빈스체", "files": 2, "usable": -2}
+{"pid": 247, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 248, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 249, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 250, "name": "둥근모꼴+ Fixedsys", "files": 1, "usable": 0.0}
+{"pid": 251, "name": "로커스상상고딕", "files": 1, "usable": 0.0}
+{"pid": 252, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 253, "name": "만화진흥원체", "files": 1, "usable": 0.0}
+{"pid": 254, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 255, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 256, "name": "빛고을광주체", "files": 3, "usable": 0.0}
+{"pid": 257, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 258, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 259, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 260, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 261, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 262, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 263, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 264, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 265, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 266, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 267, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 268, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 269, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 270, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 271, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 272, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 273, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 274, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 275, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 276, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 277, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 278, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 279, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 280, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 281, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 282, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 283, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 284, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 285, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 286, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 287, "name": "롯데마트드림체", "files": 0}
+{"pid": 288, "name": "롯데마트행복체", "files": 0}
+{"pid": 289, "name": "순바탕", "files": 3, "usable": -2}
+{"pid": 290, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 291, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 292, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 293, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 294, "name": "남양주고딕", "files": 4, "usable": 0.0}
+{"pid": 295, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 296, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 297, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 298, "name": "남양주다산", "files": 2, "usable": 0.0}
+{"pid": 299, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 300, "name": "그녀-이옥선", "files": 1, "usable": 0.0}
+{"pid": 301, "name": "그녀-길원옥", "files": 1, "usable": 0.0}
+{"pid": 302, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 303, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 304, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 305, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 306, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 307, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 308, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 309, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 310, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 311, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 312, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 313, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 314, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 315, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 316, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 317, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 318, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 319, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 320, "name": "빙그레 메로나체", "files": 2, "usable": -2}
+{"pid": 321, "name": "을지로체", "files": 1, "usable": -2}
+{"pid": 322, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 323, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 324, "name": "리디바탕", "files": 1, "usable": -2}
+{"pid": 325, "name": "타닥타닥체", "files": 1, "saved": ["TDTDTadakTadak.woff"], "usable": 1.0}
+{"pid": 326, "name": "박물관문화재단클래식", "maker": "국립박물관문화재단", "files": 3, "err": "'ascii' codec can't encode characters in position 43-54: ordinal not in range(12"}
+{"pid": 327, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 328, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 329, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 330, "name": "양진체", "files": 0}
+{"pid": 331, "name": "행복고흥", "maker": "고흥군 X 헤움디자인", "files": 3, "err": "'ascii' codec can't encode characters in position 43-46: ordinal not in range(12"}
+{"pid": 332, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 333, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 334, "name": "대한체", "files": 2, "usable": -2}
+{"pid": 335, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 336, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 337, "name": "민국체", "files": 2, "usable": -2}
+{"pid": 338, "name": "독립체", "files": 1, "usable": -2}
+{"pid": 339, "name": "만세체", "files": 1, "usable": -2}
+{"pid": 340, "name": "카페24 단정해", "files": 1, "usable": 0.0}
+{"pid": 341, "name": "카페24 동동", "files": 1, "usable": 0.0}
+{"pid": 342, "name": "카페24 고운밤", "files": 1, "usable": 0.0}
+{"pid": 343, "name": "카페24 빛나는별", "files": 1, "usable": 0.0}
+{"pid": 344, "name": "카페24 심플해", "files": 1, "usable": 0.0}
+{"pid": 345, "name": "카페24 쑥쑥", "files": 1, "usable": 0.0}
+{"pid": 346, "name": "카페24 숑숑", "files": 0}
+{"pid": 347, "name": "Yoon 세희", "files": 1, "usable": 0.0}
+{"pid": 348, "name": "Yoon 민준", "files": 1, "usable": 0.0}
+{"pid": 349, "name": "Yoon 지영", "files": 1, "usable": 0.0}
+{"pid": 350, "name": "Yoon 지희", "files": 1, "usable": 0.0}
+{"pid": 351, "name": "Yoon 흥수", "files": 1, "usable": 0.0}
+{"pid": 352, "name": "Yoon 다정", "files": 1, "usable": 0.0}
+{"pid": 353, "name": "Yoon 아혜", "files": 1, "usable": 0.0}
+{"pid": 354, "name": "윤초록우산어린이", "files": 1, "usable": 0.0}
+{"pid": 355, "name": "열린명조", "files": 3, "usable": 0.0}
+{"pid": 356, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 357, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 358, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 359, "name": "열린고딕", "files": 3, "usable": 0.0}
+{"pid": 360, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 361, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 362, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 363, "name": "카페24 아네모네", "files": 1, "usable": 0.0}
+{"pid": 364, "name": "쿠키런", "files": 3, "saved": ["CookieRun-Regular.woff", "CookieRunOTF-Bold00.woff", "CookieRunOTF-Black00.woff"], "usable": 0.75}
+{"pid": 365, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 366, "name": "G마켓 산스", "files": 3, "usable": -2}
+{"pid": 367, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 368, "name": "한용운체", "files": 1, "usable": -2}
+{"pid": 369, "name": "윤봉길체", "files": 1, "usable": -2}
+{"pid": 370, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 371, "name": "카페24 당당해", "files": 1, "usable": 0.0}
+{"pid": 372, "name": "정선아리랑체", "files": 1, "usable": -2}
+{"pid": 373, "name": "정선아리랑혼체", "files": 1, "usable": -2}
+{"pid": 374, "name": "정선아리랑뿌리체", "files": 1, "usable": -2}
+{"pid": 375, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 376, "name": "정선동강체", "files": 2, "usable": -2}
+{"pid": 377, "name": "마포애민", "files": 1, "usable": -2}
+{"pid": 378, "name": "마포배낭여행", "files": 1, "usable": -2}
+{"pid": 379, "name": "마포다카포", "files": 1, "usable": -2}
+{"pid": 380, "name": "마포당인리발전소", "files": 1, "usable": -2}
+{"pid": 381, "name": "마포꽃섬", "files": 1, "usable": -2}
+{"pid": 382, "name": "마포금빛나루", "files": 0}
+{"pid": 383, "name": "마포홍대프리덤", "files": 1, "usable": -2}
+{"pid": 384, "name": "마포마포나루", "files": 1, "usable": -2}
+{"pid": 385, "name": "마포한아름", "files": 1, "usable": -2}
+{"pid": 386, "name": "Neo둥근모", "files": 1, "saved": ["NeoDunggeunmo.woff"], "usable": 1.0}
+{"pid": 387, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 388, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 389, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 390, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 391, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 392, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 393, "name": "PF스타더스트", "files": 1, "saved": ["PFStardust.woff"], "usable": 1.0}
+{"pid": 394, "name": "레코체", "files": 1, "usable": -2}
+{"pid": 395, "name": "정묵바위체", "files": 0}
+{"pid": 396, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 397, "name": "엄마까투리체", "files": 0}
+{"pid": 398, "name": "월영교체", "files": 1, "usable": 0.0}
+{"pid": 399, "name": "유앤피플 고딕체", "files": 1, "usable": 0.0}
+{"pid": 400, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 401, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 402, "name": "예스체", "files": 1, "usable": 0.0}
+{"pid": 403, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 404, "name": "예스 고딕", "files": 2, "usable": 0.0}
+{"pid": 405, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 406, "name": "예스 명조", "files": 2, "usable": 0.0}
+{"pid": 407, "name": "TT투게더", "files": 1, "usable": -2}
+{"pid": 408, "name": "가나초콜릿체", "files": 1, "usable": -2}
+{"pid": 409, "name": "솔인써니체", "files": 1, "usable": 0.0}
+{"pid": 410, "name": "DW임팩타민체", "files": 1, "usable": 0.0}
+{"pid": 411, "name": "조선굵은명조", "files": 1, "usable": 0.0}
+{"pid": 412, "name": "조선가는고딕", "files": 1, "usable": 0.0}
+{"pid": 413, "name": "조선굵은고딕", "files": 1, "usable": 0.0}
+{"pid": 414, "name": "조선견고딕", "files": 1, "usable": 0.0}
+{"pid": 415, "name": "조선굴림체", "files": 1, "usable": 0.0}
+{"pid": 416, "name": "조선궁서체", "files": 1, "usable": 0.0}
+{"pid": 417, "name": "조선로고체", "files": 1, "usable": 0.0}
+{"pid": 418, "name": "조선신명조", "files": 1, "usable": 0.0}
+{"pid": 419, "name": "교보손글씨 2019", "files": 1, "usable": -2}
+{"pid": 420, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 421, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 422, "name": "양평군체", "files": 3, "usable": 0.0}
+{"pid": 423, "name": "넥슨 배찌체", "files": 1, "usable": 0.0}
+{"pid": 424, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 425, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 426, "name": "인피니티산스", "files": 3, "usable": -2}
+{"pid": 427, "name": "넥슨 메이플스토리", "files": 2, "usable": -2}
+{"pid": 428, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 429, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 430, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 431, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 432, "name": "넥슨 Lv.1 고딕", "files": 0}
+{"pid": 433, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 434, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 435, "name": "넥슨 Lv.2 고딕", "files": 0}
+{"pid": 436, "name": "넥슨 풋볼고딕", "files": 1, "usable": -2}
+{"pid": 437, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 438, "name": "김포평화제목", "files": 1, "usable": -2}
+{"pid": 439, "name": "김포평화바탕", "files": 1, "usable": -2}
+{"pid": 440, "name": "62570체", "maker": "국가보훈처 X 투게더그룹", "files": 1, "err": "'ascii' codec can't encode character '\\uccb4' in position 47: ordinal not in ran"}
+{"pid": 441, "name": "아임크리수진체", "files": 1, "saved": ["ImcreSoojin.woff"], "usable": 1.0}
+{"pid": 442, "name": "빛의계승자체", "files": 2, "usable": 0.0}
+{"pid": 443, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 444, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 445, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 446, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 447, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 448, "name": "IBM Plex Sans", "files": 6, "usable": 0.0}
+{"pid": 449, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 450, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 451, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 452, "name": "페이북 글꼴", "files": 4, "usable": 0.0}
+{"pid": 453, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 454, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 455, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 456, "name": "비씨카드 글꼴", "files": 2, "usable": 0.0}
+{"pid": 457, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 458, "name": "티머니 둥근바람", "files": 2, "usable": 0.0}
+{"pid": 459, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 460, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 461, "name": "빙그레 싸만코체", "files": 2, "usable": 0.0}
+{"pid": 462, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 463, "name": "이사만루", "files": 3, "usable": 0.0}
+{"pid": 464, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 465, "name": "고산자", "files": 1, "usable": 0.0}
+{"pid": 466, "name": "HS봄바람체 3.0", "files": 1, "usable": 0.0}
+{"pid": 467, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 468, "name": "노회찬체", "files": 1, "usable": 0.0}
+{"pid": 469, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 470, "name": "완도청정바다체", "files": 2, "usable": 0.0}
+{"pid": 471, "name": "완도희망체", "files": 2, "usable": 0.0}
+{"pid": 472, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 473, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 474, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 475, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 476, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 477, "name": "비트로 코어체", "files": 1, "usable": 0.0}
+{"pid": 478, "name": "비트로 프라이드체", "files": 1, "usable": 0.0}
+{"pid": 479, "name": "한글재민체", "files": 1, "usable": 0.0}
+{"pid": 480, "name": "위메프체", "files": 3, "usable": 0.0}
+{"pid": 481, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 482, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 483, "name": "영양군 음식디미방체", "files": 1, "usable": 0.0}
+{"pid": 484, "name": "코트라 고딕체", "files": 1, "usable": 0.0}
+{"pid": 485, "name": "코트라 볼드체", "files": 1, "usable": 0.0}
+{"pid": 486, "name": "코트라 손글씨체", "files": 1, "usable": 0.0}
+{"pid": 487, "name": "마루 부리", "files": 0}
+{"pid": 488, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 489, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 490, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 491, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 492, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 493, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 494, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 495, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 496, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 497, "name": "잘풀리는오늘체", "files": 1, "usable": 0.0}
+{"pid": 498, "name": "잘풀리는하루체", "files": 1, "usable": 0.0}
+{"pid": 499, "name": "을지로10년후체", "files": 1, "usable": 0.0}
+{"pid": 500, "name": "Y 너만을 비춤체", "files": 1, "usable": 0.0}
+{"pid": 501, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 502, "name": "이랜드 초이스체", "files": 3, "usable": 0.0}
+{"pid": 503, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 504, "name": "이랜드 나이스체", "files": 1, "usable": 0.0}
+{"pid": 505, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 506, "name": "솔뫼 김대건체", "files": 2, "usable": 0.0}
+{"pid": 507, "name": "산돌 삼립호빵체 Basic", "files": 1, "usable": 0.0}
+{"pid": 508, "name": "산돌 삼립호빵체 Outline", "files": 1, "usable": 0.0}
+{"pid": 509, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 510, "name": "아인맘 손글씨", "files": 1, "usable": 0.0}
+{"pid": 511, "name": "암스테르담", "files": 1, "usable": 0.0}
+{"pid": 512, "name": "안쌍체", "files": 1, "usable": 0.0}
+{"pid": 513, "name": "아기사랑체", "files": 1, "usable": 0.0}
+{"pid": 514, "name": "바른히피", "files": 1, "usable": 0.0}
+{"pid": 515, "name": "바른정신", "files": 1, "usable": 0.0}
+{"pid": 516, "name": "빵구니맘 손글씨", "files": 1, "usable": 0.0}
+{"pid": 517, "name": "야채장수 백금례", "files": 1, "usable": 0.0}
+{"pid": 518, "name": "하나되어 손글씨", "files": 1, "usable": 0.0}
+{"pid": 519, "name": "배은혜체", "files": 1, "usable": 0.0}
+{"pid": 520, "name": "비상체", "files": 1, "usable": 0.0}
+{"pid": 521, "name": "버드나무", "files": 1, "usable": 0.0}
+{"pid": 522, "name": "부장님 눈치체", "files": 1, "usable": 0.0}
+{"pid": 523, "name": "범솜체", "files": 1, "usable": 0.0}
+{"pid": 524, "name": "초딩희망", "files": 1, "usable": 0.0}
+{"pid": 525, "name": "철필글씨", "files": 1, "usable": 0.0}
+{"pid": 526, "name": "코코체", "files": 1, "usable": 0.0}
+{"pid": 527, "name": "시우 귀여워", "files": 1, "usable": 0.0}
+{"pid": 528, "name": "다채사랑", "files": 1, "usable": 0.0}
+{"pid": 529, "name": "다행체", "files": 1, "usable": 0.0}
+{"pid": 530, "name": "다진체", "files": 1, "usable": 0.0}
+{"pid": 531, "name": "우리딸 손글씨", "files": 1, "usable": 0.0}
+{"pid": 532, "name": "따악단단", "files": 1, "usable": 0.0}
+{"pid": 533, "name": "또박또박", "files": 1, "usable": 0.0}
+{"pid": 534, "name": "대광유리", "files": 1, "usable": 0.0}
+{"pid": 535, "name": "잘하고 있어", "files": 1, "usable": 0.0}
+{"pid": 536, "name": "점꼴체", "files": 1, "usable": 0.0}
+{"pid": 537, "name": "동화또박", "files": 1, "usable": 0.0}
+{"pid": 538, "name": "아빠글씨", "files": 1, "usable": 0.0}
+{"pid": 539, "name": "아빠의 연애편지", "files": 1, "usable": 0.0}
+{"pid": 540, "name": "곰신체", "files": 1, "usable": 0.0}
+{"pid": 541, "name": "꽃내음", "files": 1, "usable": 0.0}
+{"pid": 542, "name": "고딕 아니고 고딩", "files": 1, "usable": 0.0}
+{"pid": 543, "name": "외할머니글씨", "files": 1, "usable": 0.0}
+{"pid": 544, "name": "할아버지의나눔", "files": 1, "usable": 0.0}
+{"pid": 545, "name": "하나손글씨", "files": 1, "usable": 0.0}
+{"pid": 546, "name": "손편지체", "files": 1, "usable": 0.0}
+{"pid": 547, "name": "한윤체", "files": 1, "usable": 0.0}
+{"pid": 548, "name": "행복한 도비", "files": 1, "usable": 0.0}
+{"pid": 549, "name": "하람체", "files": 1, "usable": 0.0}
+{"pid": 550, "name": "열일체", "files": 1, "usable": 0.0}
+{"pid": 551, "name": "노력하는 동희", "files": 1, "usable": 0.0}
+{"pid": 552, "name": "희망누리", "files": 1, "usable": 0.0}
+{"pid": 553, "name": "혜준체", "files": 1, "usable": 0.0}
+{"pid": 554, "name": "혁이체", "files": 1, "usable": 0.0}
+{"pid": 555, "name": "나는 이겨낸다", "files": 1, "usable": 0.0}
+{"pid": 556, "name": "아줌마 자유", "files": 1, "usable": 0.0}
+{"pid": 557, "name": "정은체", "files": 1, "usable": 0.0}
+{"pid": 558, "name": "칼국수", "files": 1, "usable": 0.0}
+{"pid": 559, "name": "강부장님체", "files": 1, "usable": 0.0}
+{"pid": 560, "name": "강인한 위로", "files": 1, "usable": 0.0}
+{"pid": 561, "name": "야근하는 김주임", "files": 1, "usable": 0.0}
+{"pid": 562, "name": "김유이체", "files": 1, "usable": 0.0}
+{"pid": 563, "name": "대한민국 열사체", "files": 1, "usable": 0.0}
+{"pid": 564, "name": "고려글꼴", "files": 1, "usable": 0.0}
+{"pid": 565, "name": "규리의 일기", "files": 1, "usable": 0.0}
+{"pid": 566, "name": "엄마사랑", "files": 1, "usable": 0.0}
+{"pid": 567, "name": "사랑해 아들", "files": 1, "usable": 0.0}
+{"pid": 568, "name": "마고체", "files": 1, "usable": 0.0}
+{"pid": 569, "name": "의미있는 한글", "files": 1, "usable": 0.0}
+{"pid": 570, "name": "중학생", "files": 1, "usable": 0.0}
+{"pid": 571, "name": "예쁜 민경체", "files": 1, "usable": 0.0}
+{"pid": 572, "name": "미니 손글씨", "files": 1, "usable": 0.0}
+{"pid": 573, "name": "딸에게 엄마가", "files": 1, "usable": 0.0}
+{"pid": 574, "name": "몽돌", "files": 0}
+{"pid": 575, "name": "무궁화", "files": 1, "usable": 0.0}
+{"pid": 576, "name": "무진장체", "files": 1, "usable": 0.0}
+{"pid": 577, "name": "나의 아내 손글씨", "files": 1, "usable": 0.0}
+{"pid": 578, "name": "신혼부부", "files": 1, "usable": 0.0}
+{"pid": 579, "name": "옥비체", "files": 1, "usable": 0.0}
+{"pid": 580, "name": "달의궤도", "files": 1, "usable": 0.0}
+{"pid": 581, "name": "진주 박경아체", "files": 1, "usable": 0.0}
+{"pid": 582, "name": "북극성", "files": 1, "usable": 0.0}
+{"pid": 583, "name": "왼손잡이도 예뻐", "files": 1, "usable": 0.0}
+{"pid": 584, "name": "자부심지우", "files": 1, "usable": 0.0}
+{"pid": 585, "name": "다시 시작해", "files": 1, "usable": 0.0}
+{"pid": 586, "name": "장미체", "files": 1, "usable": 0.0}
+{"pid": 587, "name": "둥근인연", "files": 1, "usable": 0.0}
+{"pid": 588, "name": "상해찬미체", "files": 1, "usable": 0.0}
+{"pid": 589, "name": "힘내라는 말보단", "files": 1, "usable": 0.0}
+{"pid": 590, "name": "세아체", "files": 1, "usable": 0.0}
+{"pid": 591, "name": "세화체", "files": 1, "usable": 0.0}
+{"pid": 592, "name": "반짝반짝 별", "files": 1, "usable": 0.0}
+{"pid": 593, "name": "수줍은 대학생", "files": 1, "usable": 0.0}
+{"pid": 594, "name": "느릿느릿체", "files": 1, "usable": 0.0}
+{"pid": 595, "name": "소미체", "files": 1, "usable": 0.0}
+{"pid": 596, "name": "여름글씨", "files": 1, "usable": 0.0}
+{"pid": 597, "name": "성실체", "files": 1, "usable": 0.0}
+{"pid": 598, "name": "열아홉의 반짝임", "files": 1, "usable": 0.0}
+{"pid": 599, "name": "나무정원", "files": 1, "usable": 0.0}
+{"pid": 600, "name": "효남 늘 화이팅", "files": 1, "usable": 0.0}
+{"pid": 601, "name": "소방관의 기도", "files": 1, "usable": 0.0}
+{"pid": 602, "name": "아름드리 꽃나무", "files": 1, "usable": 0.0}
+{"pid": 603, "name": "미래나무", "files": 1, "usable": 0.0}
+{"pid": 604, "name": "갈맷글", "files": 1, "usable": 0.0}
+{"pid": 605, "name": "가람연꽃", "files": 1, "usable": 0.0}
+{"pid": 606, "name": "금은보화", "files": 1, "usable": 0.0}
+{"pid": 607, "name": "끄트머리", "files": 1, "usable": 0.0}
+{"pid": 608, "name": "기쁨밝음", "files": 1, "usable": 0.0}
+{"pid": 609, "name": "세계적인 한글", "files": 1, "usable": 0.0}
+{"pid": 610, "name": "엉겅퀴체", "files": 1, "usable": 0.0}
+{"pid": 611, "name": "따뜻한 작별", "files": 1, "usable": 0.0}
+{"pid": 612, "name": "백의의 천사", "files": 1, "usable": 0.0}
+{"pid": 613, "name": "흰꼬리수리", "files": 1, "usable": 0.0}
+{"pid": 614, "name": "와일드", "files": 1, "usable": 0.0}
+{"pid": 615, "name": "맛있는체", "files": 1, "usable": 0.0}
+{"pid": 616, "name": "예당체", "files": 1, "usable": 0.0}
+{"pid": 617, "name": "유니 띵땅띵땅", "files": 1, "usable": 0.0}
+{"pid": 618, "name": "연지체", "files": 1, "usable": 0.0}
+{"pid": 619, "name": "달무리", "files": 1, "usable": 0.0}
+{"pid": 620, "name": "을유1945", "files": 2, "usable": -2}
+{"pid": 621, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 622, "name": "독립기념관체", "files": 1, "usable": 0.0}
+{"pid": 623, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 624, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 625, "name": "전주완판본 각체", "files": 3, "saved": ["Jeonju_gakR.woff", "Jeonju_gakL.woff", "Jeonju_gakB.woff"], "usable": 0.75}
+{"pid": 626, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 627, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 628, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 629, "name": "네이버 : 네이버 블로그", "files": 0}
+{"pid": 630, "name": "Rix열정도체", "files": 1, "usable": 0.0}
+{"pid": 631, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 632, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 633, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 634, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 635, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 636, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 637, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 638, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 639, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 640, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 641, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 642, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 643, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 644, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 645, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 646, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 647, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 648, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 649, "name": "티웨이항공체", "files": 1, "usable": 0.0}
+{"pid": 650, "name": "티웨이날다체", "files": 1, "usable": 0.0}
+{"pid": 651, "name": "티웨이하늘체", "files": 1, "usable": 0.0}
+{"pid": 652, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 653, "name": "문화재돌봄체", "files": 2, "usable": 0.0}
+{"pid": 654, "name": "함초롬바탕체", "files": 2, "saved": ["HANBatang.woff", "HANBatangB.woff"], "usable": 0.66}
+{"pid": 655, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 656, "name": "세방고딕", "files": 2, "usable": 0.0}
+{"pid": 657, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 658, "name": "서평원 꺾깎체", "files": 1, "usable": 0.0}
+{"pid": 659, "name": "강한육군", "files": 2, "usable": 0.0}
+{"pid": 660, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 661, "name": "어비 찌바체", "files": 1, "usable": 0.0}
+{"pid": 662, "name": "온글잎 보현체", "files": 1, "usable": 0.0}
+{"pid": 663, "name": "온글잎 경영체", "files": 1, "usable": 0.0}
+{"pid": 664, "name": "온글잎 해솜체", "files": 1, "usable": 0.0}
+{"pid": 665, "name": "밍기적체", "files": 1, "usable": 0.0}
+{"pid": 666, "name": "온글잎 석영체", "files": 1, "usable": 0.0}
+{"pid": 667, "name": "온글잎 의연체", "files": 1, "usable": 0.0}
+{"pid": 668, "name": "온글잎 윤우체", "files": 1, "usable": 0.0}
+{"pid": 669, "name": "카페24 써라운드", "files": 1, "usable": 0.0}
+{"pid": 670, "name": "카페24 써라운드에어", "files": 0}
+{"pid": 671, "name": "엘리스디지털배움체", "files": 2, "usable": 0.0}
+{"pid": 672, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 673, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 674, "name": "KoddiUD 온고딕", "files": 2, "usable": 0.0}
+{"pid": 675, "name": "온글잎 민혜체", "files": 1, "usable": 0.0}
+{"pid": 676, "name": "원스토어 모바일POP체", "files": 1, "usable": -2}
+{"pid": 677, "name": "원스토어 모바일고딕 본문체", "files": 1, "usable": -2}
+{"pid": 678, "name": "원스토어 모바일고딕 제목체", "files": 1, "usable": -2}
+{"pid": 679, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 680, "name": "1973미미월드", "files": 1, "usable": 0.0}
+{"pid": 681, "name": "칠곡할매 추유을체", "files": 1, "usable": 0.0}
+{"pid": 682, "name": "칠곡할매 권안자체", "files": 1, "usable": 0.0}
+{"pid": 683, "name": "칠곡할매 김영분체", "files": 1, "usable": 0.0}
+{"pid": 684, "name": "칠곡할매 이종희체", "files": 1, "usable": 0.0}
+{"pid": 685, "name": "칠곡할매 이원순체", "files": 1, "usable": 0.0}
+{"pid": 686, "name": "IM혜민체", "files": 2, "usable": 0.0}
+{"pid": 687, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 688, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 689, "name": "싸락눈체", "files": 1, "usable": 0.0}
+{"pid": 690, "name": "SF함박눈", "files": 1, "usable": 0.0}
+{"pid": 691, "name": "레몬빙수", "files": 1, "usable": 0.0}
+{"pid": 692, "name": "망고빙수", "files": 1, "usable": 0.0}
+{"pid": 693, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 694, "name": "프리텐다드", "files": 9, "usable": 0.0}
+{"pid": 695, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 696, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 697, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 698, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 699, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 700, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 701, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 702, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 703, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 704, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 705, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 706, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 707, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 708, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 709, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 710, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 711, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 712, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 713, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 714, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 715, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 716, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 717, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 718, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 719, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 720, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 721, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 722, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 723, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 724, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 725, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 726, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 727, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 728, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 729, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 730, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 731, "name": "창원단감아삭체", "files": 1, "usable": 0.0}
+{"pid": 732, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 733, "name": "고운바탕", "files": 2, "usable": 0.0}
+{"pid": 734, "name": "고운돋움", "files": 1, "usable": 0.0}
+{"pid": 735, "name": "HS가을생각체2.0", "files": 1, "usable": 0.0}
+{"pid": 736, "name": "HS새마을체", "files": 1, "usable": 0.0}
+{"pid": 737, "name": "HS유지체", "files": 1, "usable": 0.0}
+{"pid": 738, "name": "어그로체", "files": 3, "usable": 0.0}
+{"pid": 739, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 740, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 741, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 742, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 743, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 744, "name": "스포카 한 산스 네오", "files": 5, "usable": -2}
+{"pid": 745, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 746, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 747, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 748, "name": "동글", "files": 3, "usable": 0.0}
+{"pid": 749, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 750, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 751, "name": "을지로오래오래체", "files": 0}
+{"pid": 752, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 753, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 754, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 755, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 756, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 757, "name": "함렛", "files": 8, "usable": 0.0}
+{"pid": 758, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 759, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 760, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 761, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 762, "name": "J개구쟁이", "files": 3, "usable": 0.0}
+{"pid": 763, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 764, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 765, "name": "J해바라기", "files": 3, "usable": 0.0}
+{"pid": 766, "name": "송명", "files": 1, "usable": 0.0}
+{"pid": 767, "name": "코트라 희망체", "files": 1, "usable": 0.0}
+{"pid": 768, "name": "코트라 도약체", "files": 1, "usable": 0.0}
+{"pid": 769, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 770, "name": "웰컴체", "files": 2, "usable": 0.0}
+{"pid": 771, "name": "Y이드스트릿체", "files": 2, "usable": -2}
+{"pid": 772, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 773, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 774, "name": "나는야핵인싸체 최서연", "files": 1, "usable": 0.0}
+{"pid": 775, "name": "notcliche체 이현준", "files": 1, "usable": 0.0}
+{"pid": 776, "name": "설립체 유건욱", "files": 1, "usable": 0.0}
+{"pid": 777, "name": "칠백삼체 유서연", "files": 1, "usable": 0.0}
+{"pid": 778, "name": "가시가시체 백민주", "files": 1, "usable": 0.0}
+{"pid": 779, "name": "길벗체 BI", "files": 1, "usable": 0.0}
+{"pid": 780, "name": "길벗체 Rainbow", "files": 1, "usable": 0.0}
+{"pid": 781, "name": "길벗체 TG", "files": 1, "usable": 0.0}
+{"pid": 782, "name": "교보손글씨 2020 박도연", "files": 1, "usable": 0.0}
+{"pid": 783, "name": "상주다정다감체", "files": 1, "usable": 0.0}
+{"pid": 784, "name": "상주경천섬체", "files": 0}
+{"pid": 785, "name": "상주해례본체", "files": 1, "usable": 0.0}
+{"pid": 786, "name": "상주곶감체", "files": 1, "usable": 0.0}
+{"pid": 787, "name": "ACC 어린이 하늘맑은체", "files": 1, "usable": 0.0}
+{"pid": 788, "name": "ACC 어린이 마음고운체", "files": 1, "usable": 0.0}
+{"pid": 789, "name": "ACC 어린이 가을담은체", "files": 1, "usable": 0.0}
+{"pid": 790, "name": "팔칠엠엠 일상 기울임", "files": 1, "usable": -2}
+{"pid": 791, "name": "팔칠엠엠 일상 보통", "files": 1, "usable": -2}
+{"pid": 792, "name": "Y유니버스체", "files": 2, "usable": -2}
+{"pid": 793, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 794, "name": "KITA", "files": 1, "usable": 0.0}
+{"pid": 795, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 796, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 797, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 798, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 799, "name": "충북대70주년체", "files": 2, "usable": 0.0}
+{"pid": 800, "name": "갈무리9", "files": 0}
+{"pid": 801, "name": "갈무리11", "files": 1, "usable": 0.0}
+{"pid": 802, "name": "강원교육모두체", "files": 2, "usable": 0.0}
+{"pid": 803, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 804, "name": "강원교육현옥샘체", "files": 1, "usable": 0.0}
+{"pid": 805, "name": "강원교육튼튼체", "files": 1, "usable": 0.0}
+{"pid": 806, "name": "강원교육새음체", "files": 1, "usable": 0.0}
+{"pid": 807, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 808, "name": "김좌진장군체", "files": 2, "usable": 0.0}
+{"pid": 809, "name": "HS산토끼체", "files": 0}
+{"pid": 810, "name": "HS겨울눈꽃체2.0", "files": 1, "usable": 0.0}
+{"pid": 811, "name": "국립공원 반달이", "files": 1, "usable": 0.0}
+{"pid": 812, "name": "국립공원 꼬미", "files": 1, "usable": 0.0}
+{"pid": 813, "name": "KOHI배움", "files": 1, "usable": 0.0}
+{"pid": 814, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 815, "name": "KOHI나눔", "files": 2, "usable": 0.0}
+{"pid": 816, "name": "눈누", "maker": "", "files": 15, "usable": 0.0}
+{"pid": 817, "name": "레페리베이스", "files": 2, "usable": 0.0}
+{"pid": 818, "name": "레페리포인트", "files": 2, "usable": 0.0}
+{"pid": 819, "name": "레페리포인트 Oblique", "files": 2, "usable": 0.0}
+{"pid": 820, "name": "레페리포인트 Special", "files": 1, "usable": 0.0}
+{"pid": 821, "name": "레페리포인트 Special Italic", "files": 1, "usable": 0.0}
+{"pid": 822, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 823, "name": "레페리포인트 Oblique", "files": 2, "usable": 0.0}
+{"pid": 824, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 825, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 826, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 827, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 828, "name": "민산스", "files": 9, "usable": 0.0}
+{"pid": 829, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 830, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 831, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 832, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 833, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 834, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 835, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 836, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 837, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 838, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 839, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 840, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 841, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 842, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 843, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 844, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 845, "name": "수트", "files": 9, "usable": 0.0}
+{"pid": 846, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 847, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 848, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 849, "name": "바른공군체", "files": 2, "usable": 0.0}
+{"pid": 850, "name": "눈누", "maker": "", "files": 15, "usable": 0.0}
+{"pid": 851, "name": "강한공군체", "files": 2, "usable": 0.0}
+{"pid": 852, "name": "카페24 아네모네 에어", "maker": "Cafe24", "files": 1, "usable": 0.0}
+{"pid": 853, "name": "충북대직지체", "files": 1, "usable": 0.0}
+{"pid": 854, "name": "횡성한우체", "files": 1, "usable": 0.0}
+{"pid": 855, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 856, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 857, "name": "전주완판본 순체", "files": 3, "usable": 0.0}
+{"pid": 858, "name": "KCC정범체", "files": 1, "usable": 0.0}
+{"pid": 859, "name": "KCC김환기체", "files": 1, "usable": 0.0}
+{"pid": 860, "name": "KCC임권택체", "files": 1, "usable": -2}
+{"pid": 861, "name": "온글잎 무궁체", "files": 1, "usable": 0.0}
+{"pid": 862, "name": "문래러", "files": 1, "usable": 0.0}
+{"pid": 863, "name": "꽃집막내딸", "files": 1, "usable": 0.0}
+{"pid": 864, "name": "금면성실", "files": 1, "usable": 0.0}
+{"pid": 865, "name": "순악필여사", "files": 1, "usable": 0.0}
+{"pid": 866, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 867, "name": "김해가야체", "files": 2, "usable": 0.0}
+{"pid": 868, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 869, "name": "김포평화고딕", "files": 2, "usable": 0.0}
+{"pid": 870, "name": "해남체", "files": 1, "usable": 0.0}
+{"pid": 871, "name": "전화선체", "files": 1, "usable": 0.0}
+{"pid": 872, "name": "이서윤체", "files": 1, "usable": 0.0}
+{"pid": 873, "name": "심경하체", "files": 1, "usable": 0.0}
+{"pid": 874, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 875, "name": "순천체", "files": 2, "usable": 0.0}
+{"pid": 876, "name": "영도체", "files": 3, "usable": 0.0}
+{"pid": 877, "name": "한림고딕체", "files": 3, "usable": 0.0}
+{"pid": 878, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 879, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 880, "name": "한림명조체", "files": 2, "usable": 0.0}
+{"pid": 881, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 882, "name": "아도바 온리체", "files": 1, "usable": 0.0}
+{"pid": 883, "name": "추사 사랑체", "files": 2, "usable": 0.0}
+{"pid": 884, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 885, "name": "덕온공주체", "files": 1, "usable": 0.0}
+{"pid": 886, "name": "덕온공주옛체", "files": 1, "usable": 0.0}
+{"pid": 887, "name": "두넌체", "files": 1, "saved": ["Donoun-Medium.woff2"], "usable": 1.0}
+{"pid": 888, "name": "가비아 청연체", "files": 1, "usable": 0.0}
+{"pid": 889, "name": "가비아 마음결체", "files": 1, "usable": 0.0}
+{"pid": 890, "name": "고성금강누리체", "files": 1, "usable": 0.0}
+{"pid": 891, "name": "Gothic A1", "files": 9, "saved": ["GothicA1-Light.woff2", "GothicA1-Thin.woff2", "GothicA1-ExtraLight.woff2", "GothicA1-Regular.woff2", "GothicA1-Medium.woff2", "GothicA1-SemiBold.woff2", "GothicA1-Bold.woff2", "GothicA1-ExtraBold.woff2", "GothicA1-Black.woff2"], "usable": 1.0}
+{"pid": 892, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 893, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 894, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 895, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 896, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 897, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 898, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 899, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 900, "name": "해피니스 산스", "files": 2, "usable": -2}
+{"pid": 901, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 902, "name": "해피니스 산스 Title", "files": 1, "usable": -2}
+{"pid": 903, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 904, "name": "낼나 리지체", "files": 1, "usable": 0.0}
+{"pid": 905, "name": "수성바탕체", "files": 1, "usable": -2}
+{"pid": 906, "name": "수성돋움체", "files": 1, "usable": -2}
+{"pid": 907, "name": "수성혜정체", "files": 1, "usable": 0.0}
+{"pid": 908, "name": "마이쮸체", "files": 1, "usable": 0.0}
+{"pid": 909, "name": "안될과학 궤도체", "files": 1, "usable": 0.0}
+{"pid": 910, "name": "우리다움체", "files": 3, "usable": 0.0}
+{"pid": 911, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 912, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 913, "name": "ylee 추억은 잠들지 않는다", "files": 1, "usable": 0.0}
+{"pid": 914, "name": "한컴 울주 반구대 암각화체", "files": 1, "usable": 0.0}
+{"pid": 915, "name": "한컴 울주 천전리 각석체", "files": 1, "usable": 0.0}
+{"pid": 916, "name": "안될과학 유니랩장체", "files": 1, "usable": 0.0}
+{"pid": 917, "name": "안될과학 약체", "files": 1, "usable": 0.0}
+{"pid": 918, "name": "다이어리체", "files": 0}
+{"pid": 919, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 920, "name": "엘리스 디지털코딩체", "files": 2, "usable": 0.0}
+{"pid": 921, "name": "박용준투사회보체", "files": 0}
+{"pid": 922, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 923, "name": "갈무리7", "files": 0}
+{"pid": 924, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 925, "name": "혀니도로롱", "files": 1, "usable": 0.0}
+{"pid": 926, "name": "혀니고딕", "files": 1, "usable": 0.0}
+{"pid": 927, "name": "라디오고딕", "files": 1, "usable": 0.0}
+{"pid": 928, "name": "마초체", "maker": "얼리폰트", "files": 1, "usable": 0.0}
+{"pid": 929, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 930, "name": "정신차렷체", "files": 1, "usable": 0.0}
+{"pid": 931, "name": "유니폰트", "files": 1, "usable": 0.0}
+{"pid": 932, "name": "MICE고딕", "files": 1, "saved": ["MICEGothic.woff2"], "usable": 0.75}
+{"pid": 933, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 934, "name": "MICE명조", "files": 1, "saved": ["MICEMyungjo.woff2"], "usable": 0.665}
+{"pid": 935, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 936, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 937, "name": "조선100년체", "files": 0}
+{"pid": 938, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 939, "name": "환경체", "files": 1, "usable": 0.0}
+{"pid": 940, "name": "김제시체", "files": 1, "saved": ["GIMJE.woff2"], "usable": 0.75}
+{"pid": 941, "name": "밀양아리랑고딕체", "files": 1, "usable": 0.0}
+{"pid": 942, "name": "밀양아리랑체", "files": 1, "usable": 0.0}
+{"pid": 943, "name": "밀양해맑은상상체", "files": 1, "usable": 0.0}
+{"pid": 944, "name": "밀양영남루체", "files": 1, "usable": 0.0}
+{"pid": 945, "name": "읏맨체", "files": 1, "usable": 0.0}
+{"pid": 946, "name": "읏맨-엉뚱체", "files": 1, "usable": 0.0}
+{"pid": 947, "name": "읏맨-궁서체", "files": 1, "usable": 0.0}
+{"pid": 948, "name": "평창체", "files": 2, "usable": 0.0}
+{"pid": 949, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 950, "name": "평창평화체", "files": 2, "usable": 0.0}
+{"pid": 951, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 952, "name": "신라문화체", "files": 2, "usable": 0.0}
+{"pid": 953, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 954, "name": "신라고딕체", "files": 1, "usable": 0.0}
+{"pid": 955, "name": "울산중구전용서체", "files": 1, "usable": 0.0}
+{"pid": 956, "name": "윈도한글", "files": 1, "usable": 0.0}
+{"pid": 957, "name": "달서달링체", "files": 1, "usable": 0.0}
+{"pid": 958, "name": "달서힐링체", "files": 2, "usable": 0.0}
+{"pid": 959, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 960, "name": "HBIOS-SYS", "files": 1, "usable": 0.0}
+{"pid": 961, "name": "마비옛체", "files": 1, "saved": ["MabinogiClassicR.woff2"], "usable": 0.995}
+{"pid": 962, "name": "Rix이누아리두리네", "files": 1, "usable": 0.0}
+{"pid": 963, "name": "위드라이브 전용서체", "files": 1, "usable": 0.0}
+{"pid": 964, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 965, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 966, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 967, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 968, "name": "모노플렉스KR Italic", "files": 8, "usable": 0.0}
+{"pid": 969, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 970, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 971, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 972, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 973, "name": "모노플렉스KR", "files": 8, "usable": 0.0}
+{"pid": 974, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 975, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 976, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 977, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 978, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 979, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 980, "name": "미원체", "files": 1, "usable": -2}
+{"pid": 981, "name": "모노플렉스Nerd", "files": 8, "usable": 0.0}
+{"pid": 982, "name": "모노플렉스Nerd Italic", "files": 8, "usable": 0.0}
+{"pid": 983, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 984, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 985, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 986, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 987, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 988, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 989, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 990, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 991, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 992, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 993, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 994, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 995, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 996, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 997, "name": "모노플렉스Wide", "files": 8, "usable": 0.0}
+{"pid": 998, "name": "모노플렉스Wide Italic", "files": 8, "usable": 0.0}
+{"pid": 999, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1000, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1001, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1002, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1003, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1004, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1005, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1006, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1007, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1008, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1009, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1010, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1011, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1012, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1013, "name": "모노플렉스WideNerd", "files": 8, "usable": 0.0}
+{"pid": 1014, "name": "모노플렉스WideNerd Italic", "files": 8, "usable": 0.0}
+{"pid": 1015, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1016, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1017, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1018, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1019, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1020, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1021, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1022, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1023, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1024, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1025, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1026, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1027, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1028, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1029, "name": "A1 전용서체", "files": 1, "usable": 0.0}
+{"pid": 1030, "name": "오이냉체", "files": 1, "usable": 0.0}
+{"pid": 1031, "name": "피렌체", "files": 1, "usable": 0.0}
+{"pid": 1032, "name": "제주돌담체", "files": 1, "usable": 0.0}
+{"pid": 1033, "name": "레베카체", "files": 1, "usable": 0.0}
+{"pid": 1034, "name": "수박화체", "files": 1, "usable": 0.0}
+{"pid": 1035, "name": "카페24 클래식타입", "files": 1, "saved": ["Cafe24ClassicType-Regular.woff2"], "usable": 0.655}
+{"pid": 1036, "name": "꽃소금체", "files": 1, "usable": 0.0}
+{"pid": 1037, "name": "펀플로생존자", "files": 1, "usable": 0.0}
+{"pid": 1038, "name": "HS굴토끼체", "files": 1, "usable": 0.0}
+{"pid": 1039, "name": "휴먼범석체", "files": 1, "usable": 0.0}
+{"pid": 1040, "name": "KOFIH이종욱체", "files": 2, "usable": 0.0}
+{"pid": 1041, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1042, "name": "태나다체", "files": 1, "usable": 0.0}
+{"pid": 1043, "name": "던파 비트비트체", "files": 0}
+{"pid": 1044, "name": "안성탕면체", "files": 1, "usable": 0.0}
+{"pid": 1045, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1046, "name": "안성탕면 ESG에코체", "files": 1, "usable": 0.0}
+{"pid": 1047, "name": "좋은이웃체", "files": 2, "usable": 0.0}
+{"pid": 1048, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1049, "name": "귀염발랄체", "files": 1, "saved": ["insungitCutelivelyjisu.woff2"], "usable": 1.0}
+{"pid": 1050, "name": "LINE Seed", "files": 3, "usable": 0.0}
+{"pid": 1051, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1052, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1053, "name": "나눔스퀘어 네오", "files": 0}
+{"pid": 1054, "name": "선문대체", "files": 1, "usable": 0.0}
+{"pid": 1055, "name": "비트로 인스파이어체", "files": 1, "usable": 0.0}
+{"pid": 1056, "name": "Y콤퓨타체", "files": 1, "usable": 0.0}
+{"pid": 1057, "name": "푸라닭 젠틀 고딕", "files": 1, "saved": ["PuradakGentleGothicR.woff2"], "usable": 0.75}
+{"pid": 1058, "name": "기후위기-한글", "files": 8, "usable": -2}
+{"pid": 1059, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1060, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1061, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1062, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1063, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1064, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1065, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1066, "name": "기후위기-한글 VF", "files": 1, "usable": 0.0}
+{"pid": 1067, "name": "KCC손기정체", "files": 1, "usable": -2}
+{"pid": 1068, "name": "한국기계연구원", "files": 2, "usable": 0.0}
+{"pid": 1069, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1070, "name": "코레일체", "files": 3, "usable": 0.0}
+{"pid": 1071, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1072, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1073, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1074, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1075, "name": "교보손글씨 2021 성지영", "files": 1, "usable": 0.0}
+{"pid": 1076, "name": "생거진천체", "files": 1, "usable": 0.0}
+{"pid": 1077, "name": "땅스부대찌개체", "files": 3, "usable": 0.0}
+{"pid": 1078, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1079, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1080, "name": "빙그레 따옴체", "files": 2, "usable": 0.0}
+{"pid": 1081, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1082, "name": "부크크 고딕", "files": 2, "usable": 0.0}
+{"pid": 1083, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1084, "name": "부크크 명조", "files": 2, "usable": 0.0}
+{"pid": 1085, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1086, "name": "가톨릭중앙의료원체", "files": 1, "usable": 0.0}
+{"pid": 1087, "name": "거친둘기마요", "files": 1, "saved": ["Dovemayo_wild.woff2"], "usable": 1.0}
+{"pid": 1088, "name": "광양햇살체", "files": 2, "usable": 0.0}
+{"pid": 1089, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1090, "name": "광양감동체", "files": 1, "usable": 0.0}
+{"pid": 1091, "name": "HS봄바람체 2.1", "files": 1, "usable": 0.0}
+{"pid": 1092, "name": "HS집토끼체 블랙", "files": 1, "usable": 0.0}
+{"pid": 1093, "name": "HS집토끼체 라운드", "files": 1, "usable": 0.0}
+{"pid": 1094, "name": "KCC도담도담체", "files": 1, "usable": 0.0}
+{"pid": 1095, "name": "KCC간판체", "files": 1, "usable": -2}
+{"pid": 1096, "name": "KCC안중근체", "files": 1, "usable": -2}
+{"pid": 1097, "name": "KCC차쌤체", "files": 1, "usable": -2}
+{"pid": 1098, "name": "KCC무럭무럭체", "files": 1, "usable": -2}
+{"pid": 1099, "name": "KCC박경리체", "files": 1, "usable": 0.0}
+{"pid": 1100, "name": "롯데리아 촵땡겨체", "files": 1, "usable": 0.0}
+{"pid": 1101, "name": "롯데리아 딱붙어체", "files": 1, "usable": 0.0}
+{"pid": 1102, "name": "Neo둥근고딕Pro", "files": 1, "saved": ["NeoDunggeunmoPro-Regular.woff2"], "usable": 1.0}
+{"pid": 1103, "name": "오아고딕", "files": 2, "usable": 0.0}
+{"pid": 1104, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1105, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1106, "name": "Rix할매의꽃담요", "files": 1, "usable": 0.0}
+{"pid": 1107, "name": "태백 은하수체", "files": 1, "usable": 0.0}
+{"pid": 1108, "name": "둘기마요고딕", "files": 1, "saved": ["Dovemayo_gothic.woff2"], "usable": 1.0}
+{"pid": 1109, "name": "Yoon 하이멜로디", "files": 0}
+{"pid": 1110, "name": "Yoon 감자꽃", "files": 0}
+{"pid": 1111, "name": "DX단하루", "files": 0}
+{"pid": 1112, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1113, "name": "긱블 말랑이체", "files": 1, "usable": 0.0}
+{"pid": 1114, "name": "김정철고딕", "files": 3, "usable": 0.0}
+{"pid": 1115, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1116, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1117, "name": "김정철명조", "files": 3, "usable": 0.0}
+{"pid": 1118, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1119, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1120, "name": "김정철손글씨", "files": 3, "usable": 0.0}
+{"pid": 1121, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1122, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1123, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1124, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1125, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1126, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1127, "name": "더잠실체", "files": 6, "saved": ["TheJamsil5Bold.woff2", "TheJamsil1Thin.woff2", "TheJamsil2Light.woff2", "TheJamsil3Regular.woff2", "TheJamsil4Medium.woff2", "TheJamsil6ExtraBold.woff2"], "usable": 0.75}
+{"pid": 1128, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1129, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1130, "name": "건축조각 보통", "files": 1, "usable": 0.0}
+{"pid": 1131, "name": "116앵덕정직", "files": 1, "usable": 0.0}
+{"pid": 1132, "name": "고령딸기체", "files": 1, "usable": 0.0}
+{"pid": 1133, "name": "MBC1961굴림", "files": 1, "usable": 0.0}
+{"pid": 1134, "name": "MBC1961", "files": 1, "usable": 0.0}
+{"pid": 1135, "name": "느림보고딕", "files": 1, "usable": 0.0}
+{"pid": 1136, "name": "오뮤 다예쁨체", "files": 1, "usable": 0.0}
+{"pid": 1137, "name": "TiquiTaca", "files": 1, "usable": -1}
+{"pid": 1138, "name": "도봉옛길체", "files": 1, "usable": 0.0}
+{"pid": 1139, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1140, "name": "도스이야기", "files": 1, "usable": 0.0}
+{"pid": 1141, "name": "도스필기", "files": 1, "usable": 0.0}
+{"pid": 1142, "name": "가비아 흘돋체", "files": 1, "usable": 0.0}
+{"pid": 1143, "name": "가비아 온담체", "files": 1, "usable": 0.0}
+{"pid": 1144, "name": "하남다움체", "files": 2, "saved": ["HANAMDAUM.woff2", "HANAMDAUM_Body.woff2"], "usable": 0.75}
+{"pid": 1145, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1146, "name": "KBO 다이아고딕체", "files": 3, "usable": -2}
+{"pid": 1147, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1148, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1149, "name": "교보손글씨 2022 김혜남", "files": 1, "usable": 0.0}
+{"pid": 1150, "name": "스위트", "files": 7, "usable": 0.0}
+{"pid": 1151, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1152, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1153, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1154, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1155, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1156, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1157, "name": "완주대둔산체", "files": 1, "usable": 0.0}
+{"pid": 1158, "name": "완주누리체", "files": 1, "usable": 0.0}
+{"pid": 1159, "name": "Interop", "files": 0}
+{"pid": 1160, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1161, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1162, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1163, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1164, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1165, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1166, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1167, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1168, "name": "천안꿈누리터 꿈체", "files": 1, "usable": 0.0}
+{"pid": 1169, "name": "천안꿈누리터 모두체", "files": 1, "usable": 0.0}
+{"pid": 1170, "name": "청주대학교체", "files": 3, "usable": 0.0}
+{"pid": 1171, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1172, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1173, "name": "단조", "files": 1, "usable": 0.0}
+{"pid": 1174, "name": "자이언츠체", "files": 2, "usable": 0.0}
+{"pid": 1175, "name": "자이언츠체 Inline", "files": 1, "usable": 0.0}
+{"pid": 1176, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1177, "name": "한글재민체3.0", "files": 1, "usable": 0.0}
+{"pid": 1178, "name": "Intel One Mono Italic", "files": 4, "usable": -1}
+{"pid": 1179, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1180, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1181, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1182, "name": "Intel One Mono", "files": 4, "usable": -1}
+{"pid": 1183, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1184, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1185, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1186, "name": "파셜산스", "files": 1, "usable": 0.0}
+{"pid": 1187, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1188, "name": "램체", "files": 1, "saved": ["Ramche.woff2"], "usable": 1.0}
+{"pid": 1189, "name": "영덕블루로드체", "files": 1, "usable": 0.0}
+{"pid": 1190, "name": "영덕해파랑체", "files": 1, "usable": 0.0}
+{"pid": 1191, "name": "영덕바다체", "files": 1, "usable": 0.0}
+{"pid": 1192, "name": "영덕대게체", "files": 1, "usable": 0.0}
+{"pid": 1193, "name": "60’s STRIPE", "files": 1, "usable": -1}
+{"pid": 1194, "name": "BOKEH", "files": 1, "usable": -1}
+{"pid": 1195, "name": "카페24슈퍼매직", "files": 2, "usable": 0.0}
+{"pid": 1196, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1197, "name": "CROOKED", "files": 1, "usable": -1}
+{"pid": 1198, "name": "DeltaUniverse", "files": 1, "usable": -1}
+{"pid": 1199, "name": "강원특별자치도체", "files": 1, "usable": 0.0}
+{"pid": 1200, "name": "학교안심 바른바탕", "files": 2, "usable": 0.0}
+{"pid": 1201, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1202, "name": "학교안심 바른돋움", "files": 2, "usable": 0.0}
+{"pid": 1203, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1204, "name": "학교안심 봄방학", "files": 1, "usable": 0.0}
+{"pid": 1205, "name": "학교안심 분필", "files": 1, "usable": 0.0}
+{"pid": 1206, "name": "학교안심 붓펜", "files": 3, "usable": 0.0}
+{"pid": 1207, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1208, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1209, "name": "학교안심 돌담", "files": 3, "usable": 0.0}
+{"pid": 1210, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1211, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1212, "name": "학교안심 가을소풍", "files": 2, "usable": 0.0}
+{"pid": 1213, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1214, "name": "학교안심 꾸러기", "files": 1, "usable": 0.0}
+{"pid": 1215, "name": "학교안심 곧은제목", "files": 2, "usable": 0.0}
+{"pid": 1216, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1217, "name": "학교안심 맑은날", "files": 2, "usable": 0.0}
+{"pid": 1218, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1219, "name": "학교안심 산뜻바탕", "files": 2, "usable": 0.0}
+{"pid": 1220, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1221, "name": "학교안심 산뜻돋움", "files": 2, "usable": 0.0}
+{"pid": 1222, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1223, "name": "학교안심 우주", "files": 1, "usable": 0.0}
+{"pid": 1224, "name": "I AM A PLAYER", "files": 1, "usable": -1}
+{"pid": 1225, "name": "인천교육힘찬체", "files": 1, "usable": 0.0}
+{"pid": 1226, "name": "인천교육자람체", "files": 1, "usable": 0.0}
+{"pid": 1227, "name": "인천교육시민체", "files": 1, "usable": 0.0}
+{"pid": 1228, "name": "인천교육소통체", "files": 1, "usable": 0.0}
+{"pid": 1229, "name": "엘리스 DX널리체", "files": 0}
+{"pid": 1230, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1231, "name": "던파 연단된 칼날", "files": 0}
+{"pid": 1232, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1233, "name": "던파 비트비트체 v2", "files": 0}
+{"pid": 1234, "name": "전주공예명조체", "files": 2, "usable": 0.0}
+{"pid": 1235, "name": "전주공예고딕체", "files": 1, "usable": 0.0}
+{"pid": 1236, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1237, "name": "세종학당", "files": 2, "usable": 0.0}
+{"pid": 1238, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1239, "name": "국민연금체", "files": 3, "usable": 0.0}
+{"pid": 1240, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1241, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1242, "name": "Orbit", "files": 1, "usable": 0.0}
+{"pid": 1243, "name": "하늘보리체", "files": 1, "usable": 0.0}
+{"pid": 1244, "name": "소요단풍체", "files": 2, "usable": 0.0}
+{"pid": 1245, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1246, "name": "태백체", "files": 1, "usable": 0.0}
+{"pid": 1247, "name": "태백은하수체", "files": 1, "usable": 0.0}
+{"pid": 1248, "name": "영주풍기인삼체", "files": 1, "usable": 0.0}
+{"pid": 1249, "name": "카페24 모야모야 Face", "files": 1, "usable": 0.0}
+{"pid": 1250, "name": "카페24 모야모야", "files": 1, "usable": 0.0}
+{"pid": 1251, "name": "이스타체", "files": 3, "usable": 0.0}
+{"pid": 1252, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1253, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1254, "name": "여기어때 잘난체 고딕", "files": 1, "usable": 0.0}
+{"pid": 1255, "name": "오방주체", "files": 1, "usable": 0.0}
+{"pid": 1256, "name": "오방노포체", "files": 1, "usable": 0.0}
+{"pid": 1257, "name": "연일전통시장체", "files": 1, "usable": 0.0}
+{"pid": 1258, "name": "연제오방맛길체", "files": 1, "usable": 0.0}
+{"pid": 1259, "name": "신동엽 손글씨", "files": 2, "usable": 0.0}
+{"pid": 1260, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1261, "name": "정림사지", "files": 2, "usable": 0.0}
+{"pid": 1262, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1263, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1264, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1265, "name": "Y클로버체", "files": 2, "usable": -2}
+{"pid": 1266, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1267, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1268, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1269, "name": "Wanted Sans", "files": 0}
+{"pid": 1270, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1271, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1272, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1273, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1274, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1275, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1276, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1277, "name": "충주김생체", "files": 1, "usable": 0.0}
+{"pid": 1278, "name": "대암 이태준체", "files": 1, "usable": 0.0}
+{"pid": 1279, "name": "가평 한석봉 큰붓", "files": 3, "usable": 0.0}
+{"pid": 1280, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1281, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1282, "name": "가평 물결", "files": 1, "usable": 0.0}
+{"pid": 1283, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1284, "name": "넥슨 카트 고딕", "files": 3, "usable": 0.0}
+{"pid": 1285, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1286, "name": "경북대진리체", "files": 1, "usable": 0.0}
+{"pid": 1287, "name": "OG 르네상스 비밀", "files": 1, "usable": 0.0}
+{"pid": 1288, "name": "세종병원체", "files": 2, "usable": 0.0}
+{"pid": 1289, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1290, "name": "시원한 설레임체", "files": 1, "usable": 0.0}
+{"pid": 1291, "name": "서강체", "files": 1, "usable": 0.0}
+{"pid": 1292, "name": "넥슨 워헤이븐", "files": 2, "usable": 0.0}
+{"pid": 1293, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1294, "name": "와글와글체", "files": 1, "saved": ["WagleWagle.woff"], "usable": 1.0}
+{"pid": 1295, "name": "학교안심 돋보기", "files": 1, "usable": 0.0}
+{"pid": 1296, "name": "학교안심 은하수", "files": 1, "usable": 0.0}
+{"pid": 1297, "name": "학교안심 구름", "files": 1, "usable": 0.0}
+{"pid": 1298, "name": "학교안심 점심시간", "files": 1, "usable": 0.0}
+{"pid": 1299, "name": "학교안심 지우개", "files": 1, "usable": 0.0}
+{"pid": 1300, "name": "학교안심 꼬꼬마", "files": 1, "usable": 0.0}
+{"pid": 1301, "name": "학교안심 꽈배기", "files": 1, "usable": 0.0}
+{"pid": 1302, "name": "학교안심 콧수염", "files": 1, "usable": 0.0}
+{"pid": 1303, "name": "학교안심 마법사", "files": 1, "usable": 0.0}
+{"pid": 1304, "name": "학교안심 모험가", "files": 2, "usable": 0.0}
+{"pid": 1305, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1306, "name": "학교안심 몽글몽글", "files": 1, "usable": 0.0}
+{"pid": 1307, "name": "학교안심 물결", "files": 2, "usable": 0.0}
+{"pid": 1308, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1309, "name": "학교안심 나무", "files": 2, "usable": 0.0}
+{"pid": 1310, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1311, "name": "학교안심 리코더", "files": 1, "usable": 0.0}
+{"pid": 1312, "name": "학교안심 사물함", "files": 1, "usable": 0.0}
+{"pid": 1313, "name": "학교안심 소나기", "files": 1, "usable": 0.0}
+{"pid": 1314, "name": "학교안심 뜀틀", "files": 1, "usable": 0.0}
+{"pid": 1315, "name": "학교안심 투호", "files": 1, "usable": 0.0}
+{"pid": 1316, "name": "학교안심 운동장", "files": 1, "usable": 0.0}
+{"pid": 1317, "name": "학교안심 우산", "files": 1, "usable": 0.0}
+{"pid": 1318, "name": "학교안심 여행", "files": 1, "usable": 0.0}
+{"pid": 1319, "name": "Continuous", "files": 1, "usable": -1}
+{"pid": 1320, "name": "대화나눔체", "files": 3, "usable": 0.0}
+{"pid": 1321, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1322, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1323, "name": "감탄로드 바탕체", "files": 3, "usable": 0.0}
+{"pid": 1324, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1325, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1326, "name": "감탄로드 돋움체", "files": 3, "usable": 0.0}
+{"pid": 1327, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1328, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1329, "name": "감탄로드 감탄체", "files": 1, "usable": 0.0}
+{"pid": 1330, "name": "감탄로드 탄탄체", "files": 1, "usable": 0.0}
+{"pid": 1331, "name": "KCC 안창호체", "files": 1, "usable": -2}
+{"pid": 1332, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1333, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1334, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1335, "name": "밑미 폰트", "files": 1, "usable": 0.0}
+{"pid": 1336, "name": "사각사각", "files": 1, "usable": 0.0}
+{"pid": 1337, "name": "속초바다 바탕체", "files": 1, "usable": -2}
+{"pid": 1338, "name": "속초바다 손글씨체", "files": 1, "usable": -2}
+{"pid": 1339, "name": "속초바다 돋움체", "files": 1, "usable": -2}
+{"pid": 1340, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1341, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1342, "name": "스스로넷 손글씨체", "files": 1, "usable": 0.0}
+{"pid": 1343, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1344, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1345, "name": "베이글팻", "files": 1, "usable": 0.0}
+{"pid": 1346, "name": "산하엽", "files": 1, "usable": 0.0}
+{"pid": 1347, "name": "가석체", "files": 1, "usable": 0.0}
+{"pid": 1348, "name": "능소화", "files": 1, "usable": 0.0}
+{"pid": 1349, "name": "모이라이", "files": 1, "usable": 0.0}
+{"pid": 1350, "name": "쿨가이", "files": 1, "saved": ["CoolGuy-Medium.woff2"], "usable": 1.0}
+{"pid": 1351, "name": "온글잎 매일옥자체", "files": 1, "usable": 0.0}
+{"pid": 1352, "name": "온글잎 메모앤옥자체", "files": 1, "usable": 0.0}
+{"pid": 1353, "name": "와구리체", "files": 1, "usable": 0.0}
+{"pid": 1354, "name": "여주도자체", "files": 1, "usable": 0.0}
+{"pid": 1355, "name": "영주선비체", "files": 1, "usable": 0.0}
+{"pid": 1356, "name": "어른아이", "files": 1, "saved": ["AdultKid.woff2"], "usable": 0.75}
+{"pid": 1357, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1358, "name": "KCC한빛체", "files": 1, "usable": -2}
+{"pid": 1359, "name": "런드리고딕", "files": 2, "usable": 0.0}
+{"pid": 1360, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1361, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1362, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1363, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1364, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1365, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1366, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1367, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1368, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1369, "name": "프리젠테이션", "files": 9, "usable": 0.0}
+{"pid": 1370, "name": "웨이브 파도체", "files": 1, "usable": -2}
+{"pid": 1371, "name": "사월십육일체 생명", "files": 1, "usable": -2}
+{"pid": 1372, "name": "사월십육일체 안전", "files": 1, "usable": -2}
+{"pid": 1373, "name": "사월십육일체 약속", "files": 1, "usable": -2}
+{"pid": 1374, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1375, "name": "교보손글씨 2023 우선아", "files": 1, "usable": 0.0}
+{"pid": 1376, "name": "전기안전체", "files": 2, "usable": 0.0}
+{"pid": 1377, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1378, "name": "기상청달콤기후체", "files": 0}
+{"pid": 1379, "name": "양주별산체", "files": 1, "usable": 0.0}
+{"pid": 1380, "name": "HS여름물빛체2.0", "maker": "토끼네활자공장", "files": 1, "usable": 0.11666666666666667}
+{"pid": 1381, "name": "HS산토끼체2.0", "files": 1, "usable": 0.0}
+{"pid": 1382, "name": "태-흘림", "files": 1, "usable": 0.0}
+{"pid": 1383, "name": "태-조각", "files": 1, "usable": 0.0}
+{"pid": 1384, "name": "태-으뜸", "files": 1, "usable": 0.0}
+{"pid": 1385, "name": "온글잎 재건사", "files": 1, "usable": 0.0}
+{"pid": 1386, "name": "온글잎 주리손편지", "files": 1, "usable": 0.0}
+{"pid": 1387, "name": "온글잎 누카", "files": 1, "usable": 0.0}
+{"pid": 1388, "name": "온글잎 류류체", "files": 1, "usable": 0.0}
+{"pid": 1389, "name": "온글잎 류뚱체", "files": 1, "usable": 0.0}
+{"pid": 1390, "name": "온글잎 은별", "files": 1, "usable": 0.0}
+{"pid": 1391, "name": "MOVE Sans", "files": 3, "usable": -1}
+{"pid": 1392, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1393, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1394, "name": "Cafe24 Behappy", "files": 1, "usable": -1}
+{"pid": 1395, "name": "Cafe24 Decobox", "files": 1, "usable": -1}
+{"pid": 1396, "name": "Cafe24 Decoline", "files": 1, "usable": -1}
+{"pid": 1397, "name": "Cafe24 Decomilk", "files": 1, "usable": -1}
+{"pid": 1398, "name": "Cafe24 Decoschool", "files": 1, "usable": -1}
+{"pid": 1399, "name": "Cafe24 Decoshadow", "files": 1, "usable": -1}
+{"pid": 1400, "name": "Cafe24 Decozoo", "files": 1, "usable": -1}
+{"pid": 1401, "name": "Cafe24 Loving u", "files": 1, "usable": -1}
+{"pid": 1402, "name": "Cafe24 Meongi Black", "files": 1, "usable": -1}
+{"pid": 1403, "name": "Cafe24 Meongi White", "files": 1, "usable": -1}
+{"pid": 1404, "name": "망고보드 별별체", "files": 1, "usable": 0.0}
+{"pid": 1405, "name": "망고보드 또박체", "files": 3, "usable": 0.0}
+{"pid": 1406, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1407, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1408, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1409, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1410, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1411, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1412, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1413, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1414, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1415, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1416, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1417, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1418, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1419, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1420, "name": "한컴 훈민정음", "files": 1, "usable": 0.0}
+{"pid": 1421, "name": "한컴 말랑말랑", "files": 2, "usable": 0.0}
+{"pid": 1422, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1423, "name": "한컴 산스", "files": 2, "usable": 0.0}
+{"pid": 1424, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1425, "name": "온글잎 빈수체", "files": 1, "usable": 0.0}
+{"pid": 1426, "name": "온글잎 언즈체", "files": 1, "usable": 0.0}
+{"pid": 1427, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1428, "name": "피플퍼스트투쟁체", "files": 1, "usable": 0.0}
+{"pid": 1429, "name": "피플퍼스트또박체", "files": 1, "usable": 0.0}
+{"pid": 1430, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1431, "name": "윤초록우산어린이 만세", "files": 1, "usable": 0.0}
+{"pid": 1432, "name": "윤초록우산어린이 민국", "files": 1, "usable": 0.0}
+{"pid": 1433, "name": "윤초록우산어린이 대한", "files": 1, "usable": 0.0}
+{"pid": 1434, "name": "오케이티콘체", "files": 3, "usable": 0.0}
+{"pid": 1435, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1436, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1437, "name": "온글잎 김콩해", "files": 1, "usable": 0.0}
+{"pid": 1438, "name": "온글잎 지우쏘낭", "files": 1, "usable": 0.0}
+{"pid": 1439, "name": "온글잎 승훈체", "files": 1, "usable": 0.0}
+{"pid": 1440, "name": "평택 안보체", "files": 1, "usable": 0.0}
+{"pid": 1441, "name": "평택 반도체", "files": 2, "usable": 0.0}
+{"pid": 1442, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1443, "name": "평택 노을체", "files": 2, "usable": 0.0}
+{"pid": 1444, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1445, "name": "구름 산스 코드", "files": 1, "saved": ["goorm-sans-code.woff2"], "usable": 0.715}
+{"pid": 1446, "name": "구름 산스", "files": 3, "saved": ["goorm-sans-bold.woff2", "goorm-sans-regular.woff2", "goorm-sans-medium.woff2"], "usable": 0.715}
+{"pid": 1447, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1448, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1449, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1450, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1451, "name": "전남교육바른체", "files": 2, "usable": 0.0}
+{"pid": 1452, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1453, "name": "전남교육또박체", "files": 1, "usable": 0.0}
+{"pid": 1454, "name": "전남교육유나체", "files": 1, "usable": 0.0}
+{"pid": 1455, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1456, "name": "페이퍼로지", "files": 9, "usable": 0.0}
+{"pid": 1457, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1458, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1459, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1460, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1461, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1462, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1463, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1464, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1465, "name": "온글잎 때롬체", "files": 1, "usable": 0.0}
+{"pid": 1466, "name": "수박양체", "files": 1, "saved": ["RixXladywatermelonR.woff2"], "usable": 0.765}
+{"pid": 1467, "name": "삼립크리미 화이트체", "files": 1, "usable": 0.0}
+{"pid": 1468, "name": "학교안심 알림장", "files": 2, "usable": 0.0}
+{"pid": 1469, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1470, "name": "학교안심 받아쓰기", "files": 1, "usable": 0.0}
+{"pid": 1471, "name": "학교안심 별빛하늘", "files": 2, "usable": 0.0}
+{"pid": 1472, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1473, "name": "학교안심 별자리", "files": 2, "usable": 0.0}
+{"pid": 1474, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1475, "name": "학교안심 칠판지우개", "files": 2, "usable": 0.0}
+{"pid": 1476, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1477, "name": "학교안심 출석부", "files": 2, "usable": 0.0}
+{"pid": 1478, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1479, "name": "학교안심 둥근미소", "files": 2, "usable": 0.0}
+{"pid": 1480, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1481, "name": "학교안심 그림일기", "files": 1, "usable": 0.0}
+{"pid": 1482, "name": "학교안심 나들이", "files": 2, "usable": 0.0}
+{"pid": 1483, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1484, "name": "학교안심 퍼즐 블랙", "files": 1, "usable": 0.0}
+{"pid": 1485, "name": "학교안심 퍼즐 아웃라인", "files": 1, "usable": 0.0}
+{"pid": 1486, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1487, "name": "DEPARTURE_MONO", "files": 1, "usable": -1}
+{"pid": 1488, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1489, "name": "godo rounded", "files": 2, "usable": -1}
+{"pid": 1490, "name": "낙원어린나무체", "files": 1, "usable": 0.04}
+{"pid": 1491, "name": "EVECondom", "files": 1, "usable": 0.0}
+{"pid": 1492, "name": "가비아 고스란체", "files": 1, "usable": 0.0}
+{"pid": 1493, "name": "가비아 눌체", "files": 1, "usable": 0.0}
+{"pid": 1494, "name": "숙명눈꽃체", "files": 2, "usable": 0.0}
+{"pid": 1495, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1496, "name": "눈누 기초고딕", "files": 1, "usable": -2}
+{"pid": 1497, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1498, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1499, "name": "가물치 무료고딕", "files": 1, "usable": 0.0}
+{"pid": 1500, "name": "꾸불림체", "files": 1, "usable": 0.0}
+{"pid": 1501, "name": "보배섬진도체", "files": 1, "usable": 0.0}
+{"pid": 1502, "name": "Cafe24 Nyangi Black", "files": 1, "usable": -1}
+{"pid": 1503, "name": "Cafe24 Nyangi White", "files": 1, "usable": -1}
+{"pid": 1504, "name": "플라이트 산스", "files": 2, "usable": 0.0}
+{"pid": 1505, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1506, "name": "플라이트 산스 Title", "files": 1, "usable": 0.0}
+{"pid": 1507, "name": "구미돋움체", "files": 1, "usable": 0.0}
+{"pid": 1508, "name": "구미첨단산업체", "files": 1, "usable": 0.0}
+{"pid": 1509, "name": "낭만있구미체", "files": 1, "usable": 0.0}
+{"pid": 1510, "name": "리아체", "files": 1, "usable": 0.0}
+{"pid": 1511, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1512, "name": "삼육대체", "files": 2, "saved": ["TTSahmyookUniversityR.woff2", "TTSahmyookUniversityL.woff2"], "usable": 1.0}
+{"pid": 1513, "name": "영암월출산체", "files": 1, "usable": 0.0}
+{"pid": 1514, "name": "Y최애체", "files": 2, "usable": 0.0}
+{"pid": 1515, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1516, "name": "고서구체", "files": 1, "usable": -2}
+{"pid": 1517, "name": "세구세구체", "files": 1, "usable": -2}
+{"pid": 1518, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1519, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1520, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1521, "name": "문경감홍사과", "files": 1, "usable": 0.0}
+{"pid": 1522, "name": "낼나 예샘체", "files": 1, "usable": 0.0}
+{"pid": 1523, "name": "세종글꽃체", "files": 1, "usable": 0.0}
+{"pid": 1524, "name": "스터닝 산스", "files": 1, "usable": 0.0}
+{"pid": 1525, "name": "북엔드 바탕", "files": 2, "usable": 0.0}
+{"pid": 1526, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1527, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1528, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1529, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1530, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1531, "name": "하나서체", "files": 6, "usable": 0.0}
+{"pid": 1532, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1533, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1534, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1535, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1536, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1537, "name": "KCC방정환체", "files": 1, "usable": -2}
+{"pid": 1538, "name": "머니그라피-픽셀", "files": 1, "usable": -2}
+{"pid": 1539, "name": "머니그라피-라운디드", "files": 1, "usable": -2}
+{"pid": 1540, "name": "KCC혜림체", "files": 1, "usable": 0.0}
+{"pid": 1541, "name": "온글잎 박다현체", "files": 1, "usable": 0.0}
+{"pid": 1542, "name": "온글잎 공부잘하자나", "files": 1, "usable": 0.0}
+{"pid": 1543, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1544, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1545, "name": "온글잎 영롱", "files": 1, "usable": 0.0}
+{"pid": 1546, "name": "온글잎 콘콘체", "files": 1, "usable": 0.0}
+{"pid": 1547, "name": "온글잎 위씨리스트", "files": 1, "usable": 0.0}
+{"pid": 1548, "name": "피플퍼스트자립체", "files": 1, "usable": 0.0}
+{"pid": 1549, "name": "KOROAD", "files": 3, "usable": 0.0}
+{"pid": 1550, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1551, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1552, "name": "나눔휴먼", "files": 6, "usable": 0.0}
+{"pid": 1553, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1554, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1555, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1556, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1557, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1558, "name": "한게임포커 폰트", "files": 4, "usable": -2}
+{"pid": 1559, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1560, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1561, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1562, "name": "안동이육사체", "files": 1, "usable": 0.0}
+{"pid": 1563, "name": "비앤빛 라식체", "files": 1, "usable": 0.0}
+{"pid": 1564, "name": "대화나눔 본문체", "files": 3, "usable": 0.0}
+{"pid": 1565, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1566, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1567, "name": "아이디어회관", "files": 1, "usable": 0.0}
+{"pid": 1568, "name": "무적해병체", "files": 2, "usable": 0.0}
+{"pid": 1569, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1570, "name": "대구가톨릭대학체", "files": 1, "usable": 0.0}
+{"pid": 1571, "name": "카카오 큰글씨", "files": 3, "usable": 0.0}
+{"pid": 1572, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1573, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1574, "name": "카카오 작은글씨", "files": 3, "usable": 0.0}
+{"pid": 1575, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1576, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1577, "name": "신촌랩소디체", "files": 1, "usable": 0.0}
+{"pid": 1578, "name": "휴먼범석체 네오", "files": 1, "usable": 0.0}
+{"pid": 1579, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1580, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1581, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1582, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1583, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1584, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1585, "name": "동국체", "files": 1, "usable": 0.0}
+{"pid": 1586, "name": "펴진고딕", "files": 3, "usable": 0.0}
+{"pid": 1587, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1588, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1589, "name": "사물놀이체", "files": 1, "saved": ["CallifontSamulnori-Medium.woff2"], "usable": 1.0}
+{"pid": 1590, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1591, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1592, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1593, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1594, "name": "칠칠공 발사체", "maker": "칠칠공", "files": 1, "usable": 0.13}
+{"pid": 1595, "name": "아스타산스", "files": 6, "usable": 0.0}
+{"pid": 1596, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1597, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1598, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1599, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1600, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1601, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1602, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1603, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1604, "name": "서울알림체", "files": 4, "usable": 0.0}
+{"pid": 1605, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1606, "name": "굵은둥근모", "files": 1, "usable": 0.0}
+{"pid": 1607, "name": "엑큐", "files": 1, "saved": ["exqt.woff2"], "usable": 1.0}
+{"pid": 1608, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1609, "name": "갈무리11 Condensed", "files": 1, "usable": 0.0}
+{"pid": 1610, "name": "갈무리14", "files": 1, "usable": 0.0}
+{"pid": 1611, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1612, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1613, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1614, "name": "PF스타더스트 3.0", "files": 3, "saved": ["PFStardustExtraBold.woff2", "PFStardust.woff2", "PFStardustBold.woff2"], "usable": 1.0}
+{"pid": 1615, "name": "PF스타더스트 3.0 S", "files": 3, "saved": ["PFStardustS.woff2", "PFStardustSBold.woff2", "PFStardustSExtraBold.woff2"], "usable": 1.0}
+{"pid": 1616, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1617, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1618, "name": "사천항공체", "files": 1, "usable": 0.0}
+{"pid": 1619, "name": "사천우주체", "files": 1, "usable": 0.0}
+{"pid": 1620, "name": "유나의 화요일", "files": 1, "usable": 0.0}
+{"pid": 1621, "name": "카페24 PRO UP", "files": 1, "usable": -2}
+{"pid": 1622, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1623, "name": "은평사가독서체", "files": 2, "usable": 0.0}
+{"pid": 1624, "name": "그리운 김정원", "files": 1, "usable": 0.0}
+{"pid": 1625, "name": "한글재민체 6.0", "files": 1, "usable": 0.0}
+{"pid": 1626, "name": "Kopub 바탕 2.0", "files": 3, "saved": ["KoPubBatangBold.woff2", "KoPubBatangLight.woff2", "KoPubBatangMedium.woff2"], "usable": 0.75}
+{"pid": 1627, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1628, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1629, "name": "Kopub 돋움 2.0", "files": 3, "saved": ["KoPubDotumBold.woff2", "KoPubDotumLight.woff2", "KoPubDotumMedium.woff2"], "usable": 0.75}
+{"pid": 1630, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1631, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1632, "name": "Kopub World 바탕", "files": 3, "saved": ["KoPubWorldBatangBold.woff2", "KoPubWorldBatangLight.woff2", "KoPubWorldBatangMedium.woff2"], "usable": 0.75}
+{"pid": 1633, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1634, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1635, "name": "Kopub World 돋움", "files": 3, "saved": ["KoPubWorldDotumBold.woff2", "KoPubWorldDotumLight.woff2", "KoPubWorldDotumMedium.woff2"], "usable": 0.75}
+{"pid": 1636, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1637, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1638, "name": "교보손글씨 2024 박서우", "files": 1, "usable": 0.0}
+{"pid": 1639, "name": "프박 뽑았체", "files": 3, "usable": 0.0}
+{"pid": 1640, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1641, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1642, "name": "하늘내린 인제체", "files": 1, "usable": 0.0}
+{"pid": 1643, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1644, "name": "온글잎 대롱체", "files": 1, "usable": 0.0}
+{"pid": 1645, "name": "핑크퐁 아기상어 서체", "files": 3, "saved": ["TTPinkfongBabySharkR.woff2", "TTPinkfongBabySharkL.woff2", "TTPinkfongBabySharkB.woff2"], "usable": 0.75}
+{"pid": 1646, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1647, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1648, "name": "영월체", "files": 1, "usable": 0.0}
+{"pid": 1649, "name": "나눔명조옛한글", "files": 0}
+{"pid": 1650, "name": "나눔바른고딕옛한글", "files": 0}
+{"pid": 1651, "name": "나눔고딕에코", "files": 0}
+{"pid": 1652, "name": "나눔명조에코", "files": 0}
+{"pid": 1653, "name": "청도읍성체", "files": 2, "usable": 0.0}
+{"pid": 1654, "name": "그리운 사막의 연우체", "files": 1, "usable": 0.0}
+{"pid": 1655, "name": "광복 이은숙", "files": 1, "usable": 0.0}
+{"pid": 1656, "name": "학교안심 반달", "files": 1, "usable": 0.0}
+{"pid": 1657, "name": "학교안심 어항꾸미기", "files": 1, "usable": 0.0}
+{"pid": 1658, "name": "학교안심 자연", "files": 1, "usable": 0.0}
+{"pid": 1659, "name": "학교안심 자유시간", "files": 1, "usable": 0.0}
+{"pid": 1660, "name": "학교안심 몽당분필", "files": 1, "usable": 0.0}
+{"pid": 1661, "name": "학교안심 시간표", "files": 1, "usable": 0.0}
+{"pid": 1662, "name": "학교안심 수수깡", "files": 1, "usable": 0.0}
+{"pid": 1663, "name": "메모먼트 꾹꾹체", "files": 1, "usable": 0.0}
+{"pid": 1664, "name": "Ok단단체", "files": 1, "saved": ["OkDanDan-Bold.woff2"], "usable": 1.0}
+{"pid": 1665, "name": "콜디웹툰메이커 온글잎 폰트", "files": 1, "usable": 0.0}
+{"pid": 1666, "name": "온글잎 데이지", "files": 1, "usable": 0.0}
+{"pid": 1667, "name": "만년설체", "files": 1, "usable": 0.0}
+{"pid": 1668, "name": "유설체", "files": 1, "usable": 0.0}
+{"pid": 1669, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1670, "name": "샤우팅체", "maker": "캘리폰트", "files": 1, "usable": 0.18666666666666668}
+{"pid": 1671, "name": "가비아 던체", "files": 1, "usable": 0.0}
+{"pid": 1672, "name": "가비아 사이체", "files": 1, "usable": 0.0}
+{"pid": 1673, "name": "그리운 고씨네", "files": 1, "usable": 0.0}
+{"pid": 1674, "name": "그리운 규원체", "files": 1, "usable": 0.0}
+{"pid": 1675, "name": "학교안심 책갈피", "files": 1, "usable": 0.0}
+{"pid": 1676, "name": "학교안심 공룡알", "files": 1, "usable": 0.0}
+{"pid": 1677, "name": "학교안심 민들레홀씨", "files": 1, "usable": 0.0}
+{"pid": 1678, "name": "학교안심 상장", "files": 1, "usable": 0.0}
+{"pid": 1679, "name": "학교안심 스케치북", "files": 1, "usable": 0.0}
+{"pid": 1680, "name": "학교안심 떡볶이", "files": 1, "usable": 0.0}
+{"pid": 1681, "name": "학교안심 이어달리기", "files": 1, "usable": 0.0}
+{"pid": 1682, "name": "와일드각", "files": 1, "saved": ["KIMWILDgag-Bold.woff2"], "usable": 0.745}
+{"pid": 1683, "name": "온글잎 바닷바람", "files": 1, "usable": 0.0}
+{"pid": 1684, "name": "헌글", "files": 0}
+{"pid": 1685, "name": "승리의 그날까지", "files": 0}
+{"pid": 1686, "name": "ZEN SERIF", "files": 0}
+{"pid": 1687, "name": "[김씨]손글씨", "files": 1, "saved": ["[Kim]Handwriting.woff2"], "usable": 0.75}
+{"pid": 1688, "name": "클립아트코리아", "files": 4, "usable": -2}
+{"pid": 1689, "name": "HS잔다리체", "files": 1, "usable": 0.0}
+{"pid": 1690, "name": "김정대2벌체", "files": 1, "saved": ["KJD2Beol.woff2"], "usable": 0.88}
+{"pid": 1691, "name": "KNPS오대산체", "files": 1, "usable": 0.0}
+{"pid": 1692, "name": "남양주 다산체", "files": 2, "usable": 0.0}
+{"pid": 1693, "name": "남양주 고딕체", "files": 4, "usable": 0.0}
+{"pid": 1694, "name": "남양주 운허체", "files": 1, "usable": -2}
+{"pid": 1695, "name": "세종자으미모으미체 볼드", "files": 1, "usable": 0.0}
+{"pid": 1696, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1697, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1698, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1699, "name": "Cafe24 PRO SLIM", "files": 3, "usable": -2}
+{"pid": 1700, "name": "창원단감둥근체", "files": 1, "usable": 0.0}
+{"pid": 1701, "name": "대구북성로", "files": 2, "usable": 0.0}
+{"pid": 1702, "name": "대구동성로", "files": 2, "usable": 0.0}
+{"pid": 1703, "name": "대구중구읍성", "files": 1, "usable": 0.0}
+{"pid": 1704, "name": "그리운 심심체", "files": 1, "usable": 0.0}
+{"pid": 1705, "name": "학교안심 보드마카", "files": 1, "usable": 0.0}
+{"pid": 1706, "name": "학교안심 키다리풍선", "files": 1, "usable": 0.0}
+{"pid": 1707, "name": "학교안심 마니또", "files": 1, "usable": 0.0}
+{"pid": 1708, "name": "학교안심 날개", "files": 1, "usable": 0.0}
+{"pid": 1709, "name": "학교안심 오카리나", "files": 1, "usable": 0.0}
+{"pid": 1710, "name": "학교안심 포스터", "files": 1, "usable": 0.0}
+{"pid": 1711, "name": "학교안심 색연필", "files": 1, "usable": 0.0}
+{"pid": 1712, "name": "얇은둥근모", "files": 1, "usable": 0.0}
+{"pid": 1713, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1714, "name": "경복궁 수문장 본문체", "files": 3, "usable": 0.0}
+{"pid": 1715, "name": "경복궁 수문장 제목체", "files": 3, "usable": 0.0}
+{"pid": 1716, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1717, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1718, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1719, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1720, "name": "이야기 굵은체", "files": 1, "usable": 0.0}
+{"pid": 1721, "name": "손맛체", "files": 0}
+{"pid": 1722, "name": "네오현대", "files": 5, "saved": ["NeoHyundaiB.woff2", "NeoHyundaiL.woff2", "NeoHyundaiR.woff2", "NeoHyundaiEB.woff2", "NeoHyundaiEBK.woff2"], "usable": 0.725}
+{"pid": 1723, "name": "색동저고리체 블랙", "files": 2, "usable": 0.0}
+{"pid": 1724, "name": "타이틀체", "files": 1, "usable": 0.0}
+{"pid": 1725, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1726, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1727, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1728, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1729, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1730, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1731, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1732, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1733, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1734, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1735, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1736, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1737, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1738, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1739, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1740, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1741, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1742, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1743, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1744, "name": "Google Sans Flex", "files": 0}
+{"pid": 1745, "name": "그리운 코코초이툰", "files": 1, "usable": 0.0}
+{"pid": 1746, "name": "그리운 겔리롤", "files": 1, "usable": 0.0}
+{"pid": 1747, "name": "그리운 왼손자비슬기루체", "files": 1, "usable": 0.0}
+{"pid": 1748, "name": "그리운 몽토리체", "files": 1, "usable": 0.0}
+{"pid": 1749, "name": "그리운 묘은또박체", "files": 1, "usable": 0.0}
+{"pid": 1750, "name": "그리운 묘은흘림체", "files": 1, "usable": 0.0}
+{"pid": 1751, "name": "그리운 샥샥샥", "files": 1, "usable": 0.0}
+{"pid": 1752, "name": "그리운 유리 다꾸체", "files": 1, "usable": 0.0}
+{"pid": 1753, "name": "하이원 원추리체", "files": 2, "usable": 0.0}
+{"pid": 1754, "name": "하이원 원추리 제목체", "files": 3, "usable": 0.0}
+{"pid": 1755, "name": "케리스 배움체", "files": 4, "usable": 0.0}
+{"pid": 1756, "name": "케리스 케듀체", "files": 2, "usable": 0.0}
+{"pid": 1757, "name": "케리스 케듀체 Line", "files": 1, "usable": 0.0}
+{"pid": 1758, "name": "11번가 고딕", "files": 3, "usable": 0.0}
+{"pid": 1759, "name": "KBL코트체", "files": 1, "usable": 0.0}
+{"pid": 1760, "name": "KBL점프체", "files": 2, "usable": 0.0}
+{"pid": 1761, "name": "KBL점프체 Condensed", "files": 1, "usable": 0.0}
+{"pid": 1762, "name": "KBL점프체 Extended", "files": 1, "usable": 0.0}
+{"pid": 1763, "name": "물마루", "files": 1, "usable": 0.0}
+{"pid": 1764, "name": "물마루 Mono", "files": 1, "usable": 0.0}
+{"pid": 1765, "name": "대충쓴준우체", "files": 1, "saved": ["RFjunwooo.woff2"], "usable": 1.0}
+{"pid": 1766, "name": "림굴", "files": 1, "usable": 0.0}
+{"pid": 1767, "name": "서궁", "files": 1, "usable": 0.0}
+{"pid": 1768, "name": "탕바", "files": 1, "usable": 0.0}
+{"pid": 1769, "name": "움돋", "files": 1, "usable": 0.0}
+{"pid": 1770, "name": "문래양조 영철체", "files": 1, "usable": 0.0}
+{"pid": 1771, "name": "영남일보 구상시인체", "files": 1, "usable": 0.0}
+{"pid": 1772, "name": "영남일보 1945체", "files": 2, "usable": 0.0}
+{"pid": 1773, "name": "Y페어링체", "files": 2, "usable": 0.0}
+{"pid": 1774, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1775, "name": "그리운 경찰공평체", "files": 1, "usable": 0.0}
+{"pid": 1776, "name": "그리운 경찰인권체", "files": 1, "usable": 0.0}
+{"pid": 1777, "name": "그리운 경찰감성체", "files": 1, "usable": 0.0}
+{"pid": 1778, "name": "에이투지체", "maker": "오토노머스에이투지 X 이주임", "files": 9, "err": "'ascii' codec can't encode characters in position 33-37: ordinal not in range(12"}
+{"pid": 1779, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1780, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1781, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1782, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1783, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1784, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1785, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1786, "name": "Cafe24 Angbanana", "files": 1, "usable": -1}
+{"pid": 1787, "name": "카페24 동동 Light", "files": 1, "usable": -2}
+{"pid": 1788, "name": "카페24 쑥쑥 Light", "files": 1, "usable": -2}
+{"pid": 1789, "name": "[KIM] B-Class ENGLISH", "files": 1, "usable": 0.0}
+{"pid": 1790, "name": "Mona8x12", "files": 0}
+{"pid": 1791, "name": "Mona10x12", "files": 0}
+{"pid": 1792, "name": "Mona12", "files": 0}
+{"pid": 1793, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1794, "name": "Mona12Emoji", "files": 1, "usable": -1}
+{"pid": 1795, "name": "Ok Mallang B", "files": 1, "usable": -1}
+{"pid": 1796, "name": "Ok Mallang W", "files": 1, "usable": -1}
+{"pid": 1797, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1798, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1799, "name": "오뉴월의 꽃나무체 v.2.0 장혜리", "files": 1, "usable": 0.0}
+{"pid": 1800, "name": "우아한 세리프", "files": 2, "usable": 0.0}
+{"pid": 1801, "name": "그리운 연이나 둥둥", "files": 1, "usable": 0.0}
+{"pid": 1802, "name": "HS활공명조", "files": 1, "usable": -2}
+{"pid": 1803, "name": "하이틴체 최효령", "files": 1, "usable": 0.0}
+{"pid": 1804, "name": "문막초 별반체", "files": 1, "usable": 0.0}
+{"pid": 1805, "name": "문막초 달반체", "files": 1, "usable": 0.0}
+{"pid": 1806, "name": "문막초 해반체", "files": 1, "usable": 0.0}
+{"pid": 1807, "name": "둥글둥글체 김규리", "files": 1, "usable": 0.0}
+{"pid": 1808, "name": "송암 이형식체", "files": 1, "usable": 0.0}
+{"pid": 1809, "name": "sharppoint체 민하은", "files": 1, "usable": 0.0}
+{"pid": 1810, "name": "UwU체(으악체) 김륜아", "files": 1, "usable": 0.0}
+{"pid": 1811, "name": "wingbeat체 박서빈", "files": 1, "usable": 0.0}
+{"pid": 1812, "name": "교보문고 손글씨 2025 이유빈", "files": 1, "usable": 0.0}
+{"pid": 1813, "name": "LXGW 문해", "files": 3, "usable": 0.0}
+{"pid": 1814, "name": "LXGW 문해 모노", "files": 3, "usable": 0.0}
+{"pid": 1815, "name": "온글잎 긍정", "files": 1, "usable": 0.0}
+{"pid": 1816, "name": "마루미냐 한글", "files": 1, "usable": 0.0}
+{"pid": 1817, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1818, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1819, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1820, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1821, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1822, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1823, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1824, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1825, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1826, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1827, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1828, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1829, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1830, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1831, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1832, "name": "Mona10", "files": 0}
+{"pid": 1833, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1834, "name": "BC카드 글꼴", "files": 2, "usable": 0.0}
+{"pid": 1835, "name": "Brow pencil", "files": 1, "usable": -1}
+{"pid": 1836, "name": "하루일기체 젤리펜", "maker": "캘리폰트", "files": 3, "usable": 0.25}
+{"pid": 1837, "name": "날쌘돌이체", "files": 3, "usable": 0.0}
+{"pid": 1838, "name": "CLOUD SOFA", "files": 1, "usable": -1}
+{"pid": 1839, "name": "그리운 체리한스푼", "files": 1, "usable": 0.0}
+{"pid": 1840, "name": "퍼즐체", "files": 1, "usable": 0.0}
+{"pid": 1841, "name": "퍼즐체SUPER", "files": 1, "usable": 0.0}
+{"pid": 1842, "name": "Terrarum Sans Bitmap", "files": 1, "usable": -2}
+{"pid": 1843, "name": "카스퀘어코드", "files": 6, "usable": 0.0}
+{"pid": 1844, "name": "카스퀘어코드 이탤릭", "files": 6, "usable": 0.0}
+{"pid": 1845, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1846, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1847, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1848, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1849, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1850, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1851, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1852, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1853, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1854, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1855, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1856, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1857, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1858, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1859, "name": "유한킴벌리 푸른숲체", "files": 0}
+{"pid": 1860, "name": "국민대학교 해옹 산스", "files": 0}
+{"pid": 1861, "name": "국민대학교 해옹 세미산스", "files": 0}
+{"pid": 1862, "name": "국민대학교 성곡 세미세리프", "files": 0}
+{"pid": 1863, "name": "국민대학교 성곡 세리프", "files": 0}
+{"pid": 1864, "name": "고신고딕", "files": 0}
+{"pid": 1865, "name": "하이커체", "files": 0}
+{"pid": 1866, "name": "페어 큰부리새", "files": 0}
+{"pid": 1867, "name": "명원체", "files": 0}
+{"pid": 1868, "name": "투혼경남체", "files": 0}
+{"pid": 1869, "name": "군함이말문트였체", "files": 0}
+{"pid": 1870, "name": "평창월오개체", "files": 0}
+{"pid": 1871, "name": "평창아름다름체", "files": 0}
+{"pid": 1872, "name": "그리운 푸하체", "files": 0}
+{"pid": 1873, "name": "그리운 나람체", "files": 0}
+{"pid": 1874, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1875, "name": "원주체", "files": 0}
+{"pid": 1876, "name": "얇은물마루", "files": 0}
+{"pid": 1877, "name": "전기칩 한글", "files": 0}
+{"pid": 1878, "name": "그리운 놀토서기탱구체", "files": 0}
+{"pid": 1879, "name": "그리운 오미리 손글씨", "files": 0}
+{"pid": 1880, "name": "그리운 2019년도 아영의 손글씨", "files": 0}
+{"pid": 1881, "name": "그리운 정매일체", "files": 0}
+{"pid": 1882, "name": "그리운X국한박 다흘체", "files": 0}
+{"pid": 1883, "name": "그리운X국한박 제옹체", "files": 0}
+{"pid": 1884, "name": "그리운X국한박 송글손글 감성 흘림체", "files": 0}
+{"pid": 1885, "name": "그리운X국한박 글방구리체", "files": 0}
+{"pid": 1886, "name": "그리운 프롬솔", "files": 0}
+{"pid": 1887, "name": "그리운X국한박 낯선손글", "files": 0}
+{"pid": 1888, "name": "그리운X국한박 신고양이", "files": 0}
+{"pid": 1889, "name": "그리운X국한박 뚜레", "files": 0}
+{"pid": 1890, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1891, "name": "그리운X국한박 이꼴체", "files": 0}
+{"pid": 1892, "name": "그리운 두준두준체", "files": 0}
+{"pid": 1893, "name": "그리운 국한박 오춘기 김작가", "files": 0}
+{"pid": 1894, "name": "그리운 오엔손글씨체", "files": 0}
+{"pid": 1895, "name": "그리운 옥수니 손글씨", "files": 0}
+{"pid": 1896, "name": "그리운X국한박 사랑스러운", "files": 0}
+{"pid": 1897, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1898, "name": "온글잎 소피체", "files": 0}
+{"pid": 1899, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1900, "name": "자연산스", "files": 0}
+{"pid": 1901, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1902, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1903, "name": "뒤틀림", "files": 0}
+{"pid": 1904, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1905, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1906, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1907, "name": "스텔라체", "files": 0}
+{"pid": 1908, "name": "물방울체 유정연", "files": 0}
+{"pid": 1909, "name": "델타돋움체", "files": 0}
+{"pid": 1910, "name": "델타글라스체", "files": 0}
+{"pid": 1911, "name": "드림흐물체", "files": 0}
+{"pid": 1912, "name": "날선체", "files": 0}
+{"pid": 1913, "name": "연천 허목체", "files": 0}
+{"pid": 1914, "name": "연천 미수체", "files": 0}
+{"pid": 1915, "name": "쫌생이체", "files": 0}
+{"pid": 1916, "name": "서초바탕", "files": 0}
+{"pid": 1917, "name": "엘점선체", "files": 0}
+{"pid": 1918, "name": "온글잎 윤탱체", "files": 0}
+{"pid": 1919, "name": "서울사이버대학체", "files": 0}
+{"pid": 1920, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1921, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1922, "name": "미확인 비행접시체", "files": 0}
+{"pid": 1923, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1924, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1925, "name": "그리운 김탕체", "files": 0}
+{"pid": 1926, "name": "그리운 단정한 손글씨", "files": 0}
+{"pid": 1927, "name": "그리운 덕순씨", "files": 0}
+{"pid": 1928, "name": "그리운 돌체", "files": 0}
+{"pid": 1929, "name": "그리운 동구리체", "files": 0}
+{"pid": 1930, "name": "그리운 뱅이", "files": 0}
+{"pid": 1931, "name": "그리운 세인", "files": 0}
+{"pid": 1932, "name": "그리운 세종대왕바라기 김채은", "files": 0}
+{"pid": 1933, "name": "그리운 하제체", "files": 0}
+{"pid": 1934, "name": "그리운 미가 손글씨", "files": 0}
+{"pid": 1935, "name": "그리운 묘암리 기철이", "files": 0}
+{"pid": 1936, "name": "그리운 야옹이엄마 손글씨", "files": 0}
+{"pid": 1937, "name": "그리운 눌눌체", "files": 0}
+{"pid": 1938, "name": "그리운 예은체", "files": 0}
+{"pid": 1939, "name": "그리운 팝콘체", "files": 0}
+{"pid": 1940, "name": "단풍샘물", "files": 0}
+{"pid": 1941, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1942, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1943, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1944, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1945, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1946, "name": "세방고딕 2.0", "files": 0}
+{"pid": 1947, "name": "세방고딕 2.0 Italic", "files": 0}
+{"pid": 1948, "name": "그리운 손글씨", "files": 0}
+{"pid": 1949, "name": "그리운 알라", "files": 0}
+{"pid": 1950, "name": "그리운 소복희", "files": 0}
+{"pid": 1951, "name": "그리운 향수체", "files": 0}
+{"pid": 1952, "name": "그리운 향기체", "files": 0}
+{"pid": 1953, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1954, "name": "춤추는사람들 고정폭", "files": 0}
+{"pid": 1955, "name": "D2Coding WideChar Fix", "files": 0}
+{"pid": 1956, "name": "딩뱃폰트", "files": 0}
+{"pid": 1957, "name": "하다 산스", "files": 0}
+{"pid": 1958, "name": "하다 모노", "files": 0}
+{"pid": 1959, "name": "하다 콘덴스드", "files": 0}
+{"pid": 1960, "name": "하다 바탕", "files": 0}
+{"pid": 1961, "name": "JetBatang NF", "files": 0}
+{"pid": 1962, "name": "Presevka", "files": 0}
+{"pid": 1963, "name": "Covendard", "files": 0}
+{"pid": 1964, "name": "결고딕", "files": 0}
+{"pid": 1965, "name": "한굴림체", "files": 0}
+{"pid": 1966, "name": "느좋체", "files": 0}
+{"pid": 1967, "name": "히피체", "files": 0}
+{"pid": 1968, "name": "말모이체", "files": 0}
+{"pid": 1969, "name": "뚝딱감자체", "files": 0}
+{"pid": 1970, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1971, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1972, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1973, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1974, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1975, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1976, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1977, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1978, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1979, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1980, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1981, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1982, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1983, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1984, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1985, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1986, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1987, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1988, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1989, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1990, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1991, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1992, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1993, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1994, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1995, "name": "눈누", "files": 15, "usable": -2}
+{"pid": 1996, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1997, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1998, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 1999, "name": "눈누", "files": 15, "usable": 0.0}
+{"pid": 2000, "name": "눈누", "files": 15, "usable": 0.0}

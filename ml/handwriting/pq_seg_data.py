@@ -16,10 +16,15 @@
 
 실행: python ml/handwriting/pq_seg_data.py check [--fonts all] [--n 400]
       python ml/handwriting/pq_seg_data.py build [--per-font 3000]
+      python ml/handwriting/pq_seg_data.py build --group-cap 4000 --out ml/runs/piece_quality/seg_full
+        (fetch_composite.py가 모은 조합형까지 학습에 넣는다. 같은 디자인(굵기 묶음)마다 최대 4000자를 굵기별로 나눠 뽑고,
+         기존 학습 폰트도 폰트마다 4000자까지 쓴다. 검증·시험은 seg/의 것을 그대로 쓴다)
 """
 import argparse
+import csv
 import io
 import json
+import os
 import random
 import sys
 import time
@@ -38,6 +43,13 @@ import slot_split as ss  # noqa: E402
 from vg_measure import composite_parts, piece_contours as pq_contours  # noqa: E402
 
 FONTS = ROOT / "datasets/handwriting_fonts/ttf"
+EXTRA = ROOT / "datasets/handwriting_fonts/composite"  # fetch_composite.py가 모은 조합형(id "extra/<파일>")
+
+
+def font_path(font_id: str) -> Path:
+    if font_id.startswith("extra/"):
+        return EXTRA / "ttf" / f"{font_id[6:]}.ttf"
+    return FONTS / f"{font_id.replace('/', '__')}.ttf"
 OUT = ROOT / "ml/runs/piece_quality/seg"
 SIZE = 128
 
@@ -165,7 +177,7 @@ def touching(img: np.ndarray, masks: list) -> bool:
 
 def check_font(font_id: str, n: int, seed: int = 0) -> dict:
     from dmfont_try import FontProcessor
-    path = FONTS / f"{font_id.replace('/', '__')}.ttf"
+    path = font_path(font_id)
     proc = FontProcessor("kor")
     rr = RoleRenderer(path, proc)
     rng = random.Random(seed)
@@ -211,7 +223,15 @@ _REG: dict = {}
 
 
 def regions_of(ch: str):
-    """구역 표는 폰트와 무관하므로 글자별로 한 번만 구한다(못 구한 글자는 None)."""
+    """구역 표는 폰트와 무관하므로 글자별로 한 번만 구한다(못 구한 글자는 None).
+    pq_seg_contour가 전체 음절을 한 번에 구해 둔 표(seg_contour/regions.pkl)가 있으면 그것을 쓴다."""
+    if not _REG:
+        cache = ROOT / "ml/runs/piece_quality/seg_contour/regions.pkl"
+        if cache.exists():
+            import pickle
+            reg = pickle.loads(cache.read_bytes())
+            _REG.update({syllable(c, v, t): None for c in range(19) for v in range(21) for t in range(28)})  # 표에 없는 글자는 못 구한 글자
+            _REG.update(reg)
     if ch not in _REG:
         _REG[ch] = ss.noto_regions([ch]).get(ch)
     return _REG[ch]
@@ -220,7 +240,7 @@ def regions_of(ch: str):
 def build_font(font_id: str, n: int, seed: int = 0) -> dict:
     """폰트 하나에서 n개 음절의 (전체, 구역 3장, 정답 3장)을 만든다. 이진 배열은 packbits로 줄인다."""
     from dmfont_try import FontProcessor
-    path = FONTS / f"{font_id.replace('/', '__')}.ttf"
+    path = font_path(font_id)
     rr = RoleRenderer(path, FontProcessor("kor"))
     cand = [syllable(c, v, t) for c in range(19) for v in range(21) for t in range(28)]
     random.Random(seed).shuffle(cand)
@@ -252,15 +272,44 @@ def build_font(font_id: str, n: int, seed: int = 0) -> dict:
             "final": np.array(finals), "font": np.array([font_id] * len(fulls))}
 
 
+def build_job(a) -> str:
+    font_id, n, f = a
+    if not f.exists():
+        try:
+            d = build_font(font_id, n)
+        except Exception as e:  # 폰트별로 기록하고 계속한다
+            return f"{font_id} 실패: {e!r}"
+        np.savez_compressed(f, **d)
+        return f"{font_id} {len(d['full'])}장"
+    return f"{font_id} 있음"
+
+
 def main() -> None:
+    global OUT
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["check", "build"])
     ap.add_argument("--n", type=int, default=400)
     ap.add_argument("--per-font", type=int, default=3000)
+    ap.add_argument("--extra", type=int, default=0, help="조합형 추가 폰트(composite/list.csv)에서 파일마다 뽑을 음절 수(0이면 안 씀)")
+    ap.add_argument("--group-cap", type=int, default=0, help="같은 디자인 묶음당 음절 상한(굵기 수로 나눠 뽑는다). 주면 --extra·--per-font 대신 쓴다")
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--jobs", type=int, default=8)
     args = ap.parse_args()
+    old_out, OUT = OUT, args.out
     OUT.mkdir(parents=True, exist_ok=True)
     comp = json.loads((ROOT / "ml/runs/piece_quality/composite_fonts.json").read_text())["fonts"]
     fonts = [r for r in comp if r["composite_ratio"] >= 0.5]
+    if args.group_cap:
+        extra = list(csv.DictReader(open(EXTRA / "list.csv", encoding="utf-8")))
+        size = {g: sum(r["group"] == g for r in extra) for g in {r["group"] for r in extra}}
+        for r in fonts:  # 기존 조합형은 폰트 하나가 묶음 하나다. 학습 폰트만 늘리고 검증·시험은 그대로 둔다
+            if r["split"] == "train":
+                r["n"] = args.group_cap
+        fonts += [{"font": r["id"], "split": "train", "maker": r["maker"], "n": -(-args.group_cap // size[r["group"]])}
+                  for r in extra]
+    elif args.extra:
+        fonts += [{"font": r["id"], "split": "train", "maker": r["maker"], "n": args.extra}
+                  for r in csv.DictReader(open(EXTRA / "list.csv", encoding="utf-8"))]
     if args.cmd == "check":
         res, t0 = [], time.time()
         for r in fonts:
@@ -277,18 +326,26 @@ def main() -> None:
                 res.append({"font": r["font"], "error": repr(e)})
         (OUT / "check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     else:
+        from multiprocessing import Pool
         parts_dir = OUT / "parts"
         parts_dir.mkdir(exist_ok=True)
         t0 = time.time()
+        jobs = []
         for r in fonts:  # 폰트별로 저장해 두어 중간에 끊겨도 이어서 할 수 있다
             f = parts_dir / f"{r['split']}__{r['font'].replace('/', '__')}.npz"
-            if not f.exists():
-                d = build_font(r["font"], args.per_font)
-                np.savez_compressed(f, **d)
-            print(f"{r['split']:5s} {r['font']:30s} ({time.time() - t0:.0f}s)", flush=True)
+            old = old_out / "parts" / f.name
+            # 검증·시험(그리고 글자 수를 늘리지 않는 학습 폰트)은 seg/에서 만든 것을 그대로 쓴다
+            if not f.exists() and old.exists() and OUT != old_out and "n" not in r:
+                f.symlink_to(old)
+            jobs.append((r["font"], r.get("n", args.per_font), f))
+        with Pool(args.jobs) as pool:
+            for i, msg in enumerate(pool.imap_unordered(build_job, jobs)):
+                print(f"[{i + 1}/{len(jobs)}] {msg} ({time.time() - t0:.0f}s)", flush=True)
         for name in ("train", "val", "test"):
             zs = [np.load(p) for p in sorted(parts_dir.glob(f"{name}__*.npz"))]
-            np.savez_compressed(OUT / f"data_{name}.npz", **{k: np.concatenate([z[k] for z in zs]) for k in zs[0].files})
+            tmp = OUT / f"data_{name}.tmp.npz"  # 다 쓴 뒤에 이름을 바꾼다(중간에 멈추면 data_*.npz가 없으므로 다시 만든다)
+            np.savez_compressed(tmp, **{k: np.concatenate([z[k] for z in zs]) for k in zs[0].files})
+            os.replace(tmp, OUT / f"data_{name}.npz")
 
 
 if __name__ == "__main__":

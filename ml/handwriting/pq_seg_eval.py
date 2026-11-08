@@ -58,6 +58,15 @@ def main() -> None:
     a_gt = (a_gt > 0.5).float()
     print("기준선(변형 입력)", " ".join(f"{v:.3f}" for v in iou((a_reg > 0.5) & (a_ink > 0.5), a_gt, a_ink, final)))
     print("모델(변형 입력)  ", " ".join(f"{v:.3f}" for v in iou(run(model, a_ink, a_reg), a_gt, a_ink, final)))
+    # 덩어리 정답을 못 만드는 글자(한 덩어리가 두 역할에 걸침) = 자모가 붙은 글자. 덩어리 정답 폰트로는 배우지 못하는 경우다.
+    from pq_seg_contour import contour_roles
+    touch = np.array([contour_roles((ink[i, 0].numpy() < 0.5).astype(np.uint8) * 255, list(reg[i].numpy() > 0.5),
+                                    3 if final[i] else 2) is None for i in range(len(ink))])
+    pred = run(model, ink, reg)
+    for name, s in (("붙은 글자", touch), ("떨어진 글자", ~touch)):
+        t = torch.from_numpy(s)
+        print(f"  {name} {int(s.sum())}장", " ".join(f"{v:.3f}" for v in iou(pred[t], gt[t], ink[t], final[s])),
+              "| 기준선", " ".join(f"{v:.3f}" for v in iou(base[t], gt[t], ink[t], final[s])))
     for f in sorted(set(font)):
         s = font == f
         print(f"  {f:28s}", " ".join(f"{v:.3f}" for v in iou(run(model, ink[s], reg[s]), gt[s], ink[s], final[s])),
